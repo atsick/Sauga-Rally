@@ -1,0 +1,30 @@
+// (28 Nov, step 28) the start clock and lights, the rally HUD during a run (clock, gap to a seeded record, next split), the finish:
+// node test/starthud.mjs outPrefix [stage]
+import puppeteer from 'puppeteer-core';
+import { fileURLToPath } from 'node:url';
+const [out = '/tmp/sh', stage = '0'] = process.argv.slice(2);
+const html = fileURLToPath(new URL('../dist/gravel-road-rally.html', import.meta.url));
+const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', protocolTimeout: 1800000, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage(); await page.setViewport({ width: 1280, height: 720 });
+const logs = []; page.on('pageerror', (e) => logs.push('PAGEERROR ' + e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/GL Driver|GPU stall/.test(m.text())) logs.push(m.text().slice(0, 200)); });
+await page.evaluateOnNewDocument(() => { try { localStorage.setItem('rally_records_epoch', '2'); localStorage.setItem('rally_stage_best_v1', JSON.stringify({ sauga1: { all: { t: 290, car: 'ridgeN', name: 'Mari', splits: [3, 200] }, byCar: {}, runs: [{ t: 290, car: 'ridgeN', name: 'Mari', splits: [3, 200] }] } })); } catch (e) { /* */ } });
+await page.goto('file://' + html + '?q=low&stage=' + stage + '&weather=sun&police=0&traffic=0');
+await page.waitForFunction(() => window.__game && window.__game.rally && document.getElementById('loading').classList.contains('hide'), { timeout: 900000, polling: 1000 });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await page.evaluate(() => window.__game.rally.start());
+await page.waitForFunction(() => window.__game.rally.state === 'count', { timeout: 300000, polling: 100 });
+await page.keyboard.down('ArrowUp'); await wait(1600);
+const rev = await page.evaluate(() => window.__game.rally.rev);
+await page.screenshot({ path: out + '_1lights.jpg', type: 'jpeg', quality: 85 });
+await page.waitForFunction(() => window.__game.rally.state === 'run', { timeout: 300000, polling: 100 });
+await wait(9000); await page.keyboard.up('ArrowUp');
+const run = await page.evaluate(() => ({ t: window.__game.rally.time, prog: window.__game.rally.progress, speed: window.__game.car.speed }));
+await page.screenshot({ path: out + '_2run.jpg', type: 'jpeg', quality: 85 });
+await page.evaluate(() => { const g = window.__game, W = g.world, R = W.road, s = W.stage.finishS - 70, i = Math.round(s / W.DS); g.car.reset(R.rx[i], R.rz[i], Math.atan2(-R.tx[i], -R.tz[i])); });
+await page.keyboard.down('ArrowUp');
+await page.waitForFunction(() => window.__game.rally.state === 'done', { timeout: 300000, polling: 100 }); await page.keyboard.up('ArrowUp');
+await wait(600); await page.screenshot({ path: out + '_3finish.jpg', type: 'jpeg', quality: 85 });
+const t0 = Date.now(); await page.waitForFunction(() => window.__game.rally.resultsShown, { timeout: 120000, polling: 200 });
+const fin = { cardAfterMs: Date.now() - t0, speed: await page.evaluate(() => window.__game.car.speed) };
+console.log(JSON.stringify({ rev, run, fin, logs }));
+await browser.close();

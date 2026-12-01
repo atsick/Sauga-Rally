@@ -1,0 +1,981 @@
+// Game loop, input, chase camera, HUD, effects, tuning panel.
+import * as THREE from 'three';
+import { createWorld, SURF_NAMES, SURF } from './world.js';
+import { createCar, DEFAULTS } from './car.js';
+import { SURF_PARAMS, WEATHER } from './tire.js';
+import { createScene, QUALITY, setSnowShaders } from './scene.js';
+import { createCarMesh, BODY_NAMES as ALL_BODIES, TYRE_LOOK } from './carmesh.js';
+import { createGlbCarMesh, isGlbCar, glbCredit, glbSuit } from './carglb.js';
+import { makePlan, tyreGrip, tyreById, wxLabel, WINTER } from './weather.js';
+import { createHud } from './hud.js';
+import { createFx } from './fx.js';
+import { createAudio } from './audio.js';
+import { createPost } from './post.js';
+import { createMenu } from './menu.js';
+import { createTraffic } from './traffic.js';
+import { createPolice } from './police.js';
+import { FLAGS } from './flags.js';
+import { createBench } from './bench.js';
+import { createMirror } from './mirror.js';
+import { STAGES } from './stages.js';
+import { createStageFx } from './stagefx.js';
+import { createRally } from './rally.js';
+import { createGarage, GARAGE_LAYER } from './garage.js';
+import { createMusic } from './music.js';
+import { createStageCare } from './stagecare.js';
+import { createTyres, TYRE, WHEEL_NAMES, WHEEL_SHORT } from './tyres.js';
+// The same source builds two games (build.mjs): the open-world one, and the rally one (__RALLY__ true): a timed stage on a real route,
+// no traffic, no police, no rear-view mirror.
+const RALLY = typeof __RALLY__ !== 'undefined' ? __RALLY__ : false;
+// the rally game offers its own six rally cars (15 Nov; fewer cars built = quicker loading, less memory)
+const BODY_NAMES = RALLY ? ['ridgeN', 'cubN', 'sapphireN', 'trioN', 'solarN', 'savannaN'] : ALL_BODIES; // (28 Nov, step 25: the old procedural rally cars are out of the rally game, only the model cars) // trioN / ridgeN / solarN / savannaN / sapphireN / cubN = the Trio / Ridge / Solar / Savanna / Sapphire / Cub from imported 3D models (steps 19-24, carglb.js)
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
+
+// ---------- setup ----------
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !FLAGS.post, powerPreference: 'high-performance' });
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.9;
+const stageIndex = Math.max(0, Math.min(STAGES.length - 1, Number(params.get('stage')) || 0));
+const world = RALLY ? createWorld(11, { stage: STAGES[stageIndex] }) : createWorld(Number(params.get('seed')) || 11);
+// WEATHER (16 Nov, Ats: 'truly random: mostly sunny or cloudy, at times rain, very rarely snow'): picked afresh at every page load, so every stage
+// of a rally gets its own. About 38 % sunny, 36 % cloudy, 22 % rain (a random strength, drizzle to downpour), 4 % snow. ?weather=sun|cloud|rain|snow
+// forces one (the tests do), ?rain=N (the old switch) still forces rain. The open-world game keeps its always-dry look.
+const WEATHER_NAMES = { sun: 'Sunny', cloud: 'Cloudy', rain: 'Rain', snow: 'Snow' };
+// (15 Nov) every stage now has a FORECAST PLAN (weather.js makePlan): the start weather (as before: 38 / 36 / 22 / 4 %) and the change that
+// may come during the stage. In a rally the plan of the next stage is made at the service park (so it can be shown before the tyres are
+// chosen) and travels to the next page load inside the rally event; otherwise it is made here. ?wchange=rain|cloud|sun|none forces the change.
+const wxPlan = (() => {
+  if (!RALLY) return { start: 'sun', rainK: 0.8, alt: null, p: 0 };
+  const f = { start: params.get('weather'), change: params.get('wchange') };
+  if (params.get('rain')) { f.start = 'rain'; f.rainK = Number(params.get('rain')) || 1; }
+  // (a rally in progress wins over the URL switches: the URL keeps them from stage to stage, the forecast shown at the service park must hold)
+  // (28 Nov) also before SS1: the plan made for the season chosen on the rally page
+  try { const ev = JSON.parse(sessionStorage.getItem('rally_event_v1') || 'null'); if (ev && ev.wx && ev.wxFor === stageIndex && ev.next === stageIndex && ev.legs && (ev.legs.length || ev.season)) return ev.wx; } catch (e) { /* no session storage */ }
+  return makePlan(f);
+})();
+const weatherKind = wxPlan.start, WINTER_NOW = WINTER[weatherKind]; // (28 Nov) a winter stage: snow / frozen / slush
+const snowRoad = WINTER_NOW ? WINTER_NOW.snowRoad : 0; // how much of the road's grip is snow grip
+setSnowShaders(!!WINTER_NOW);
+const sc = createScene(world, renderer);
+sc.setWeather(weatherKind, wxPlan.rainK, WINTER_NOW ? { snowG: WINTER_NOW.snowG, snowR: WINTER_NOW.snowR, over: WINTER_NOW.over, fall: weatherKind === 'snow' ? (wxPlan.fall === undefined ? 1 : wxPlan.fall) : 0 } : undefined);
+// the weather of the stage as it is now (it may turn during a run: rally.js calls wxSet), and the road wetness the tyres feel: it follows the
+// rain up at once but dries slowly once the rain stops
+let wxNow = weatherKind, roadWet = sc.wet;
+function wxSet(kind, rainK, now) {
+  wxNow = kind;
+  if (sc.snowy) return;
+  sc.setWet(kind === 'rain' ? Math.max(0.3, Math.min(1, rainK || 0.8)) : 0, now);
+  sc.setOver(kind === 'cloud' || kind === 'rain' ? 0.6 : 0, now);
+  if (now) roadWet = sc.wetTarget;
+}
+// the tyres on the car (rally game): grip through WEATHER.gk, look through TYRE_LOOK (the shader on the tyres)
+let tyreId = 'gravel'; try { tyreId = tyreById(localStorage.getItem('rally_tyre') || 'gravel').id; } catch (e) { /* private mode */ }
+function setTyre(id) { const T = tyreById(id); tyreId = T.id; TYRE_LOOK.uTread.value = T.tread; TYRE_LOOK.uBand.value.set(T.col); try { localStorage.setItem('rally_tyre', T.id); } catch (e) { /* private mode */ } }
+setTyre(tyreId);
+const { scene, camera } = sc;
+const car = createCar(world);
+const P = car.P;
+let carMesh = null, bodyName = RALLY ? BODY_NAMES[0] : 'rally';
+const bodyMeshes = {}; // each body is built once and then only shown or hidden (swapping cars would otherwise build, and leak, a mesh every time)
+const showMesh = (m, v) => { m.root.visible = v; for (const w of m.wheels) w.group.visible = v; };
+function buildBody(name) {
+  if (!bodyMeshes[name]) { const m = __RALLY__ && isGlbCar(name) ? createGlbCarMesh({ body: name, rallyKit: RALLY }) : createCarMesh({ body: name, rallyKit: RALLY, plate: RALLY ? 'random' : undefined }); if (FLAGS.carlod) { const sm = (n) => { if (n.isMesh) { if (!n.geometry.boundingSphere) n.geometry.computeBoundingSphere(); if (n.geometry.boundingSphere.radius < 0.1) n.castShadow = false; } }; m.root.traverse(sm); for (const w of m.wheels) w.group.traverse(sm); } scene.add(m.root); for (const w of m.wheels) scene.add(w.group); if (RALLY) { m.root.traverse((o) => o.layers.enable(GARAGE_LAYER)); for (const w of m.wheels) w.group.traverse((o) => o.layers.enable(GARAGE_LAYER)); } showMesh(m, false); bodyMeshes[name] = m; }
+  return bodyMeshes[name];
+}
+var audioReady = false; // (the first car is set before the sound exists)
+function setBody(name, noSave) {
+  if (!BODY_NAMES.includes(name)) name = RALLY ? BODY_NAMES[0] : 'rally';
+  if (carMesh) showMesh(carMesh, false);
+  bodyName = name;
+  carMesh = buildBody(name);
+  if (audioReady) audio.setCar(name, car.P.redline); // (29 Nov) each car sounds like itself
+  showMesh(carMesh, true);
+  if (!noSave) try { localStorage.setItem('rally_body', name); } catch (e) { /* private mode */ }
+}
+{
+  let b = params.get('car');
+  if (!b) { try { b = localStorage.getItem('rally_body'); } catch (e) { b = null; } }
+  setBody(b || (RALLY ? BODY_NAMES[0] : 'muscle'));
+}
+const fx = createFx(scene);
+const post = createPost(renderer, scene, camera);
+addEventListener('resize', () => post.resize());
+// rear-view mirror (X, or Esc menu > Camera): on unless switched off; remembered in the browser
+const mirror = createMirror({ renderer, scene, sc, car });
+{ let v = null; try { v = localStorage.getItem('rally_mirror'); } catch (e) { v = null; } mirror.setEnabled(RALLY ? false : FLAGS.mirror === null ? v !== '0' : FLAGS.mirror); }
+function setMirror(v) { mirror.setEnabled(v); try { localStorage.setItem('rally_mirror', v ? '1' : '0'); } catch (e) { /* private mode */ } }
+let manualQ = false; // a quality the player picked is never auto-lowered
+function applyQuality(name, manual, noSave) {
+  if (manual) manualQ = true;
+  if (!noSave) try { const o = JSON.parse(localStorage.getItem('rally_tune_v1') || '{}'); o.quality = name; localStorage.setItem('rally_tune_v1', JSON.stringify(o)); } catch (e) { /* private mode */ }
+  sc.setQuality(name);
+  post.setQuality(name, QUALITY[name].pixelRatio);
+  mirror.setQuality(name);
+  sc.prime(camera.position.x, camera.position.z);
+}
+const audio = createAudio();
+audio.setCar(bodyName, car.P.redline); audioReady = true;
+// (20 Nov) garage-punk loop in the rally menus; 'rally_music' = '0' turns it off (Settings > Sound)
+const music = RALLY ? createMusic(audio) : null;
+let musicOn = true; try { musicOn = localStorage.getItem('rally_music') !== '0'; } catch (e) { /* private mode */ }
+function setMusic(v) { musicOn = v; try { localStorage.setItem('rally_music', v ? '1' : '0'); } catch (e) { /* private mode */ } }
+addEventListener('pointerdown', () => audio.start()); // (browsers only allow sound after a click or a key; the menus are mostly clicked)
+// traffic on the loop road (?traffic=0 turns it off, ?traffic=N sets how many cars)
+const trafficN = params.get('traffic') === null ? undefined : Number(params.get('traffic'));
+const traffic = RALLY || trafficN === 0 ? null : createTraffic({ world, scene, car, fx, bodyNames: BODY_NAMES, makeMesh: (name, opts) => createCarMesh(Object.assign({ body: name }, opts)), spawnDebris, cfg: trafficN ? { count: trafficN } : undefined });
+
+// ---------- tuning panel ----------
+const DEF = JSON.parse(JSON.stringify({ P: { ...P, surf: undefined }, mu: SURF_PARAMS.map((s) => s.mu) }));
+const SLIDERS = [
+  ['Handling', null],
+  ['Grip, all surfaces', 'grip', 0.6, 1.6, 0.01],
+  ['Steering assist (counter-steer)', 'steerAssist', 0, 1, 0.01],
+  ['Steering lock, low speed (rad)', 'steerMaxAngle', 0.3, 0.8, 0.01],
+  ['Steering lock, high speed (rad)', 'steerMinAngle', 0.03, 0.4, 0.01],
+  ['Speed where lock shrinks (m/s)', 'steerSpeedRef', 8, 50, 1],
+  ['Steering key speed', 'steerRate', 1, 8, 0.1],
+  ['High speed (fades in above about 80 km/h)', null],
+  ['Steering key speed at high speed (x)', 'steerRateHigh', 0.3, 1.2, 0.01],
+  ['Yaw stability (anti-spin)', 'yawDamp', 0, 4, 0.05],
+  ['Extra grip at high speed', 'hsGrip', 0, 0.6, 0.01],
+  ['Drivetrain and brakes', null],
+  ['Engine power', 'engineScale', 0.5, 2, 0.01],
+  ['AWD front torque share', 'awdFront', 0, 1, 0.01],
+  ['Diff lock (Nm per rad/s)', 'diffLock', 0, 300, 5],
+  ['Brake strength (Nm)', 'brakeTorque', 2000, 7000, 100],
+  ['Brake bias to front', 'brakeBias', 0.4, 0.8, 0.01],
+  ['Suspension', null],
+  ['Ride height: spring length (m)', 'lfree', 0.28, 0.42, 0.005],
+  ['Front spring (N/m)', 'kF', 15000, 60000, 500],
+  ['Rear spring (N/m)', 'kR', 15000, 60000, 500],
+  ['Front anti-roll', 'arbF', 0, 60000, 500],
+  ['Rear anti-roll', 'arbR', 0, 60000, 500],
+  ['Roll damper (per axle)', 'rollDamp', 0, 5000, 100],
+  ['Ride height front (m, +/-)', 'rideF', -0.05, 0.06, 0.005],
+  ['Ride height rear (m, +/-)', 'rideR', -0.05, 0.06, 0.005],
+  ['Damper, compression', 'cBump', 800, 6000, 100],
+  ['Damper, rebound', 'cReb', 800, 8000, 100],
+  ['Damage', null],
+  ['Damage amount', 'damageScale', 0, 3, 0.05],
+];
+const panel = $('tune');
+const ui = { rows: [], saved: {} };
+try { ui.saved = JSON.parse(localStorage.getItem('rally_tune_v1') || '{}'); } catch (e) { ui.saved = {}; }
+let hourSet = false;
+function save() {
+  const o = { P: {}, mu: SURF_PARAMS.map((s) => s.mu), drive: P.drive, abs: P.abs, hour: sc.state.hour, hourSet, quality: sc.quality, police: police ? police.enabled : true };
+  for (const s of SLIDERS) if (s[1]) o.P[s[1]] = P[s[1]];
+  try { localStorage.setItem('rally_tune_v1', JSON.stringify(o)); } catch (e) { /* private mode */ }
+  return o;
+}
+function addHeader(text) { const h = document.createElement('h4'); h.textContent = text; panel.appendChild(h); }
+function addSlider(label, get, set, min, max, step, fmtFn) {
+  const row = document.createElement('label');
+  const name = document.createElement('span'); name.textContent = label;
+  const val = document.createElement('b');
+  const inp = document.createElement('input'); inp.type = 'range'; inp.min = min; inp.max = max; inp.step = step;
+  const fmt = fmtFn || ((v) => (step < 0.1 ? v.toFixed(2) : step < 1 ? v.toFixed(1) : String(Math.round(v))));
+  inp.value = get(); val.textContent = fmt(Number(inp.value));
+  inp.addEventListener('input', () => { set(Number(inp.value)); val.textContent = fmt(Number(inp.value)); save(); });
+  inp.addEventListener('keydown', (e) => { if (e.code !== 'Escape') e.stopPropagation(); }); // (Esc still closes the menu with a slider in hand)
+  row.append(name, val, inp);
+  panel.appendChild(row);
+  ui.rows.push({ inp, val, get, fmt });
+}
+function addSelect(label, options, get, set) {
+  const row = document.createElement('label');
+  const name = document.createElement('span'); name.textContent = label;
+  const sel = document.createElement('select');
+  for (const o of options) { const op = document.createElement('option'); op.value = o; op.textContent = o; sel.appendChild(op); }
+  sel.value = get();
+  sel.addEventListener('change', () => { set(sel.value); save(); sel.blur(); });
+  row.append(name, sel);
+  panel.appendChild(row);
+  ui.rows.push({ sel, get });
+}
+function addCheck(label, get, set) {
+  const row = document.createElement('label');
+  const name = document.createElement('span'); name.textContent = label;
+  const c = document.createElement('input'); c.type = 'checkbox'; c.checked = get();
+  c.addEventListener('change', () => { set(c.checked); save(); c.blur(); });
+  row.append(name, c);
+  panel.appendChild(row);
+  ui.rows.push({ chk: c, get });
+}
+// one-click starting points for the High speed section; Original is the handling as it always was
+const HS_PRESETS = {
+  Original: { steerMinAngle: DEF.P.steerMinAngle, steerRateHigh: DEF.P.steerRateHigh, yawDamp: DEF.P.yawDamp, hsGrip: DEF.P.hsGrip },
+  Light: { steerMinAngle: 0.15, steerRateHigh: 0.85, yawDamp: 1.0, hsGrip: 0.1 },
+  Calm: { steerMinAngle: 0.12, steerRateHigh: 0.7, yawDamp: 1.5, hsGrip: 0.2 },
+};
+function addPresetRow() {
+  const b = document.createElement('div'); b.className = 'btns';
+  for (const [name, vals] of Object.entries(HS_PRESETS)) {
+    const btn = document.createElement('button'); btn.textContent = name;
+    btn.onclick = () => { const top = panel.scrollTop; Object.assign(P, vals); save(); buildPanel(); panel.scrollTop = top; };
+    b.appendChild(btn);
+  }
+  panel.appendChild(b);
+}
+function applySaved() {
+  const s = ui.saved;
+  if (!s || !s.P) return;
+  const OLD = { arbF: 9000, arbR: 5000 }; // (28 Nov, step 27) anti-roll bars still at the old standard values take the new standard ones
+  for (const k in s.P) if (k in P && !(k in OLD && s.P[k] === OLD[k])) P[k] = s.P[k];
+  if (s.mu) s.mu.forEach((m, i) => { if (SURF_PARAMS[i]) SURF_PARAMS[i].mu = m; });
+  if (s.drive) P.drive = s.drive;
+  if (typeof s.abs === 'boolean') P.abs = s.abs;
+}
+applySaved();
+// (28 Nov, step 26, Ats: 'the handling editor is too detailed for a regular user') SIMPLE car setup: a few controls in plain words over the
+// same values the full list sets (so both always agree), and starting points for the surface; 'Advanced' shows the full list as before
+let tuneMode = 'simple'; try { tuneMode = localStorage.getItem('rally_tune_mode') === 'advanced' ? 'advanced' : 'simple'; } catch (e) { /* private mode */ }
+const SIMPLE_PRESETS = {
+  Standard: {},
+  Gravel: { lfree: 0.37, kF: 26000, kR: 23500, cBump: 2100, cReb: 3200, steerRate: 2.8, brakeBias: 0.6 },
+  Tarmac: { lfree: 0.31, kF: 38000, kR: 34000, cBump: 2900, cReb: 4300, steerRate: 3.3, brakeBias: 0.64 },
+  Snow: { lfree: 0.38, kF: 24000, kR: 21500, cBump: 2000, cReb: 3000, steerRate: 2.3, yawDamp: 1.0, brakeBias: 0.58 },
+};
+function addTitleRow() {
+  const t = document.createElement('div'); t.className = 'ttl'; t.innerHTML = 'Car setup <small>(T to hide)</small>'; panel.appendChild(t);
+  const b = document.createElement('div'); b.className = 'btns';
+  for (const m of ['simple', 'advanced']) {
+    const x = document.createElement('button'); x.textContent = m === 'simple' ? 'Simple' : 'Advanced';
+    if (m === tuneMode) x.style.cssText = 'background:#f2c14e;color:#111;font-weight:bold';
+    x.onclick = () => { tuneMode = m; try { localStorage.setItem('rally_tune_mode', m); } catch (e) { /* private mode */ } buildPanel(); };
+    b.appendChild(x);
+  }
+  b.style.margin = '6px 0 10px'; panel.appendChild(b);
+}
+function buildSimple() {
+  addHeader('Starting points');
+  const b = document.createElement('div'); b.className = 'btns';
+  for (const [name, vals] of Object.entries(SIMPLE_PRESETS)) {
+    const x = document.createElement('button'); x.textContent = name;
+    x.onclick = () => { for (const k of ['lfree', 'rideF', 'rideR', 'kF', 'kR', 'cBump', 'cReb', 'steerRate', 'brakeBias', 'yawDamp']) P[k] = DEF.P[k]; Object.assign(P, vals); save(); buildPanel(); };
+    b.appendChild(x);
+  }
+  b.style.margin = '4px 0 8px'; panel.appendChild(b);
+  const pct = (v, d) => (v === d ? 'standard' : (v > d ? '+' : '') + Math.round((v / d - 1) * 100) + ' %');
+  addHeader('Car');
+  addSlider('Ride height, all round', () => P.lfree, (v) => (P.lfree = v), 0.28, 0.42, 0.005, (v) => { const cm = Math.round((v - DEF.P.lfree) * 100); return cm === 0 ? 'standard' : (cm > 0 ? '+' : '') + cm + ' cm'; });
+  const cmF = (v) => { const cm = Math.round(v * 100); return cm === 0 ? 'standard' : (cm > 0 ? '+' : '') + cm + ' cm'; };
+  addSlider('Ride height front', () => P.rideF, (v) => (P.rideF = v), -0.05, 0.06, 0.005, cmF);
+  addSlider('Ride height rear', () => P.rideR, (v) => (P.rideR = v), -0.05, 0.06, 0.005, cmF);
+  addSlider('Front suspension: soft - stiff', () => P.kF, (v) => { P.kF = v; }, 15000, 60000, 500, (v) => pct(v, DEF.P.kF));
+  addSlider('Rear suspension: soft - stiff', () => P.kR, (v) => { P.kR = v; }, 15000, 60000, 500, (v) => pct(v, DEF.P.kR));
+  addSlider('Steering: calm - quick', () => P.steerRate, (v) => (P.steerRate = v), 1.5, 5, 0.1, (v) => pct(v, DEF.P.steerRate));
+  addSlider('Stability at speed (anti-spin)', () => P.yawDamp, (v) => (P.yawDamp = v), 0, 3, 0.05, (v) => (v < 0.05 ? 'off' : v < 1 ? 'light' : v < 2 ? 'medium' : 'strong'));
+  addSlider('Engine power', () => P.engineScale, (v) => (P.engineScale = v), 0.6, 1.4, 0.01, (v) => pct(v, DEF.P.engineScale));
+  addSlider('Brakes: strength', () => P.brakeTorque, (v) => (P.brakeTorque = v), 2500, 6500, 100, (v) => pct(v, DEF.P.brakeTorque));
+  addSlider('Brakes: rear - front', () => P.brakeBias, (v) => (P.brakeBias = v), 0.45, 0.75, 0.01, (v) => Math.round(v * 100) + ' % front');
+  addSelect('Drive', ['AWD', 'FWD', 'RWD'], () => P.drive, (v) => (P.drive = v));
+  addCheck('ABS', () => P.abs, (v) => (P.abs = v));
+  const r = document.createElement('div'); r.className = 'btns';
+  const reset = document.createElement('button'); reset.textContent = 'Back to standard';
+  reset.onclick = () => { for (const k in DEF.P) if (DEF.P[k] !== undefined) P[k] = JSON.parse(JSON.stringify(DEF.P[k])); DEF.mu.forEach((m, i) => (SURF_PARAMS[i].mu = m)); save(); buildPanel(); };
+  r.appendChild(reset); panel.appendChild(r);
+  const n = document.createElement('div'); n.style.cssText = 'opacity:.65;font-size:12px;margin-top:6px'; n.textContent = 'Advanced: every value (grip, steering lock, springs, dampers, anti-roll bars, differential ...).'; panel.appendChild(n);
+}
+function buildPanel() {
+  panel.innerHTML = '';
+  ui.rows.length = 0;
+  addTitleRow();
+  if (tuneMode === 'simple') { buildSimple(); return; }
+  addSelect('Drivetrain', ['FWD', 'RWD', 'AWD'], () => P.drive, (v) => (P.drive = v));
+  addCheck('ABS', () => P.abs, (v) => (P.abs = v));
+  for (const s of SLIDERS) {
+    if (!s[1]) { addHeader(s[0]); if (s[0].startsWith('High speed')) addPresetRow(); }
+    else addSlider(s[0], () => P[s[1]], (v) => (P[s[1]] = v), s[2], s[3], s[4]);
+  }
+  addHeader('Grip per surface');
+  SURF_PARAMS.forEach((sp) => addSlider(sp.name + ' grip', () => sp.mu, (v) => (sp.mu = v), 0.2, 1.6, 0.01));
+  addHeader('World');
+  addSlider('Time of day (hour)', () => sc.state.hour, (v) => { hourSet = true; sc.setTimeOfDay(v); }, 0, 24, 0.25);
+  addSelect('Graphics quality', ['low', 'medium', 'high'], () => sc.quality, (v) => applyQuality(v));
+  if (police) addCheck('Police patrols and chases', () => police.enabled, (v) => police.setEnabled(v));
+  const b = document.createElement('div'); b.className = 'btns';
+  const copy = document.createElement('button'); copy.textContent = 'Copy my settings';
+  copy.onclick = () => {
+    const txt = JSON.stringify(save(), null, 1);
+    (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => (copy.textContent = 'Copied!'), () => { window.prompt('Copy these settings:', txt); });
+    setTimeout(() => (copy.textContent = 'Copy my settings'), 1500);
+  };
+  const reset = document.createElement('button'); reset.textContent = 'Reset to defaults';
+  reset.onclick = () => {
+    for (const k in DEF.P) if (DEF.P[k] !== undefined) P[k] = JSON.parse(JSON.stringify(DEF.P[k]));
+    DEF.mu.forEach((m, i) => (SURF_PARAMS[i].mu = m));
+    try { localStorage.removeItem('rally_tune_v1'); } catch (e) { /* ignore */ }
+    buildPanel();
+  };
+  b.append(copy, reset);
+  panel.appendChild(b);
+}
+
+// ---------- input ----------
+const input = { up: false, down: false, left: false, right: false, hand: false };
+const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand' };
+let paused = false, camMode = 0, helpShown = true;
+let menuPaused = false, photo = false, lookBack = false, orbitKey = 0;
+addEventListener('keydown', (e) => {
+  audio.start();
+  if (e.code === 'Escape') { if (rally && rally.closePreview()) { e.preventDefault(); return; } if (hudUI.mapOpen) hudUI.openMap(false); else if (photo) photo = false; else menu.toggle(); e.preventDefault(); return; }
+  if (menu.isOpen) return;
+  if (e.code === 'KeyM' && !e.repeat) { if (!hudUI.mapOpen && rally && rally.mapKey()) return; hudUI.openMap(!hudUI.mapOpen); return; } // (rally menus: M shows the map of the stage on the page)
+  if (hudUI.mapOpen) return;
+  if (rally && !e.repeat && rally.key(e.code)) { e.preventDefault(); return; }
+  const stageBusy = rally && (rally.state === 'run' || rally.state === 'count'); // (no car changes in the middle of a run; F repairs at any time)
+  if (KEYMAP[e.code]) { input[KEYMAP[e.code]] = true; e.preventDefault(); }
+  if (e.code === 'KeyB') lookBack = true;
+  if (e.code === 'KeyQ') orbitKey = 1; else if (e.code === 'KeyZ') orbitKey = -1;
+  if (e.repeat) return;
+  if (e.code === 'KeyR') backOnRoad();
+  else if (e.code === 'KeyF') roadsideRepair();
+  else if (e.code === 'KeyJ') changeWheel(); // (step 37: change a damaged wheel, standing still, with a spare)
+  else if (e.code === 'KeyC') camMode = (camMode + 1) % 3;
+  else if (e.code === 'KeyE' && !RALLY) { if (!sc.snowy) sc.setWet(sc.wetTarget > 0.5 ? 0 : 1); } // (rally: the weather comes from the stage's forecast)
+  else if (e.code === 'KeyO') { photo = !photo; }
+  else if (e.code === 'KeyG') swapCar();
+  else if (e.code === 'KeyV' && !stageBusy) { setBody(BODY_NAMES[(BODY_NAMES.indexOf(bodyName) + 1) % BODY_NAMES.length]); carMesh.reset(); carMesh.sync(car); if (rally) rally.refresh(); }
+  else if (e.code === 'KeyT') { if (rally && rally.state === 'ready') rally.setup(); else panel.classList.toggle('open'); } // (rally menus: the setup panel docks on the right)
+  else if (e.code === 'KeyH') { if (!RALLY) $('help').classList.toggle('hide'); else menu.open('Controls'); } // (rally: the keys are in the menu)
+  else if (e.code === 'KeyN') audio.setMuted(!audio.muted);
+  else if (e.code === 'KeyP' && !RALLY) { paused = !paused; $('paused').classList.toggle('hide', !paused); } // (rally game: no P; Esc pauses and opens the menu, where the car and its setup are)
+  else if (e.code === 'KeyK') fx.clearSkids();
+  else if (e.code === 'KeyX' && !RALLY) { setMirror(!mirror.enabled); swapSay('Rear-view mirror ' + (mirror.enabled ? 'on' : 'off'), 1.4); }
+  else if (e.code === 'BracketLeft') { hourSet = true; sc.setTimeOfDay((sc.state.hour + 23) % 24); }
+  else if (e.code === 'BracketRight') { hourSet = true; sc.setTimeOfDay((sc.state.hour + 1) % 24); }
+  else if (/^Digit[1-4]$/.test(e.code)) { applyQuality(['low', 'medium', 'high', 'ultra'][Number(e.code.slice(5)) - 1], true); }
+  if (!RALLY && helpShown && !['KeyH'].includes(e.code)) { helpShown = false; setTimeout(() => $('help').classList.add('hide'), 4000); }
+});
+addEventListener('keyup', (e) => { if (e.code === 'KeyB') lookBack = false; if ((e.code === 'KeyQ' && orbitKey > 0) || (e.code === 'KeyZ' && orbitKey < 0)) orbitKey = 0; });
+// mouse: drag to orbit the camera around the car, wheel to zoom
+{
+  const cv = $('view'); let dragging = null;
+  cv.addEventListener('pointerdown', (e) => { dragging = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', (e) => { if (!dragging) return; cam.orbitYaw -= (e.clientX - dragging[0]) * 0.006; cam.orbitPitch = clamp(cam.orbitPitch + (e.clientY - dragging[1]) * 0.004, -0.15, 1.2); dragging = [e.clientX, e.clientY]; cam.lastTouch = performance.now(); });
+  cv.addEventListener('pointerup', () => { dragging = null; cam.lastTouch = performance.now(); });
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); cam.zoom = clamp(cam.zoom * Math.exp(e.deltaY * 0.001), 0.45, 3); }, { passive: false });
+}
+addEventListener('keyup', (e) => { if (KEYMAP[e.code]) { input[KEYMAP[e.code]] = false; e.preventDefault(); } });
+addEventListener('blur', () => { for (const k in input) input[k] = false; });
+window.__input = input; // used by automated tests
+
+function recover() {
+  const tr = world.nearestTrack(car.px, car.pz, 120), rr = world.nearestRoad(car.px, car.pz);
+  if (tr && (!rr || tr.d < rr.d)) {
+    const T = world.tracks[tr.ti], k = Math.min(tr.k, T.n - 2);
+    car.reset(T.x[k], T.z[k], Math.atan2(-(T.x[k + 1] - T.x[k]), -(T.z[k + 1] - T.z[k])));
+    fx.clearSkids(); return;
+  }
+  let r = rr;
+  if (!r) { let bd = 1e18, bi = 0; const R0 = world.road; for (let i = 0; i < world.M; i += 2) { const d = (R0.rx[i] - car.px) ** 2 + (R0.rz[i] - car.pz) ** 2; if (d < bd) { bd = d; bi = i; } } r = { idx: bi }; }
+  const i = r ? r.idx : 0, rd = world.road;
+  const yaw = Math.atan2(-rd.tx[i], -rd.tz[i]);
+  car.reset(rd.rx[i], rd.rz[i], yaw);
+  fx.clearSkids();
+}
+
+// ---------- debris ----------
+const debris = [];
+function spawnDebris(mesh, vx, vy, vz) {
+  mesh.traverse((n) => { if (n.userData.mirrorOnly) n.visible = false; else n.layers.mask = 1; }); // (a part that came off a far traffic car may have been switched off for distance; its mirror stand-in stays behind)
+  scene.add(mesh);
+  debris.push({ mesh, v: new THREE.Vector3(vx, vy, vz), w: new THREE.Vector3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8), age: 0 });
+  if (debris.length > 30) { const d = debris.shift(); scene.remove(d.mesh); }
+}
+function updateDebris(dt) {
+  for (let i = debris.length - 1; i >= 0; i--) {
+    const d = debris[i];
+    d.age += dt;
+    d.v.y -= 9.8 * dt;
+    d.mesh.position.addScaledVector(d.v, dt);
+    const gy = world.heightAt(d.mesh.position.x, d.mesh.position.z) + 0.12;
+    if (d.mesh.position.y < gy) {
+      d.mesh.position.y = gy;
+      if (d.v.y < -1) d.v.y *= -0.3; else d.v.y = 0;
+      d.v.x *= 0.7; d.v.z *= 0.7; d.w.multiplyScalar(0.6);
+    }
+    d.mesh.rotation.x += d.w.x * dt; d.mesh.rotation.y += d.w.y * dt; d.mesh.rotation.z += d.w.z * dt;
+    if (d.age > 120) { scene.remove(d.mesh); debris.splice(i, 1); }
+  }
+}
+
+// ---------- chase camera ----------
+const cam = { yaw: car.yaw, shake: 0, fov: 62, init: false, orbitYaw: 0, orbitPitch: 0, zoom: 1, lastTouch: -1e9, back: 0 };
+const lookAt = new THREE.Vector3();
+const glide = new THREE.Vector3(), glideL = new THREE.Vector3(); // after a car swap the camera slides from the old car to the new one
+function updateCamera(dt) {
+  const sp = car.speed, fwd = car.u;
+  let target = car.yaw;
+  if (sp > 3 && fwd > -2) {
+    const velYaw = Math.atan2(-car.vx, -car.vz);
+    target = car.yaw + angDiff(velYaw, car.yaw) * 0.5 * smooth(sp / 14);
+  }
+  if (!cam.init) { cam.yaw = target; cam.init = true; }
+  cam.yaw += angDiff(target, cam.yaw) * (1 - Math.exp(-dt * 4.5));
+  // orbiting: mouse drag, Q / Z keys, photo mode; springs back to the chase view when left alone
+  if (orbitKey) { cam.orbitYaw += orbitKey * dt * 1.8; cam.lastTouch = performance.now(); }
+  const showcase = !!(rally && rally.showcase);
+  if (photo || showcase) { cam.orbitYaw += dt * (photo ? 0.25 : 0.09); cam.lastTouch = performance.now(); }
+  if (rally && rally.state === 'count') cam.lastTouch = 0; // (the countdown: the camera swings back behind the car at once)
+  if (performance.now() - cam.lastTouch > 2200) { cam.orbitYaw *= Math.exp(-dt * 2.2); cam.orbitPitch *= Math.exp(-dt * 2.2); }
+  cam.back += ((lookBack ? 1 : 0) - cam.back) * (1 - Math.exp(-dt * 14));
+  const oy = cam.orbitYaw + Math.PI * cam.back;
+  const orb = clamp(Math.abs(angDiff(oy, 0)) / 0.6 + cam.orbitPitch * 1.5, 0, 1);
+  const vy = cam.yaw + oy;
+  const fx_ = -Math.sin(vy), fz_ = -Math.cos(vy);
+  const dist = [6.4, 8.6, 4.6][camMode] * cam.zoom * (photo ? 1.15 : showcase ? 1.3 : 1), height = [2.1, 2.8, 1.6][camMode] * Math.sqrt(cam.zoom);
+  const pull = (dist + clamp(sp * 0.03, 0, 1.2) * (1 - orb)) * Math.cos(cam.orbitPitch);
+  let cx = car.px - fx_ * pull, cz = car.pz - fz_ * pull;
+  let cy = car.y + height - 0.4 + Math.sin(cam.orbitPitch) * dist;
+  const gy = world.heightAt(cx, cz) + 0.9;
+  if (cy < gy) cy = gy;
+  cam.shake *= Math.exp(-dt * 6);
+  const rough = car.wheels.reduce((a, w) => a + SURF_PARAMS[w.surf].rough, 0) / 4;
+  const sh = cam.shake + rough * 0.6 * clamp(sp / 30, 0, 1);
+  camera.position.set(cx + (Math.random() - 0.5) * sh, cy + (Math.random() - 0.5) * sh, cz + (Math.random() - 0.5) * sh);
+  const ahead = 5 * (1 - orb);
+  lookAt.set(car.px + fx_ * ahead, car.y + 0.9 - 0.3 * orb, car.pz + fz_ * ahead);
+  camera.lookAt(lookAt);
+  if (glide.lengthSq() > 1e-3) { camera.position.add(glide); lookAt.add(glideL); camera.lookAt(lookAt); const k = Math.exp(-dt * 4.5); glide.multiplyScalar(k); glideL.multiplyScalar(k); } else { glide.set(0, 0, 0); glideL.set(0, 0, 0); }
+  if (window.__camOverride) { const o = window.__camOverride; camera.position.set(o.pos[0], o.pos[1], o.pos[2]); camera.lookAt(o.target[0], o.target[1], o.target[2]); }
+  const fovT = 62 + 15 * smooth(sp / 50);
+  cam.fov += (fovT - cam.fov) * (1 - Math.exp(-dt * 3));
+  if (Math.abs(camera.fov - cam.fov) > 0.05) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
+}
+
+// ---------- effects from physics state ----------
+const DUST = [[0.8, 0.8, 0.8], [0.66, 0.6, 0.5], [0.5, 0.38, 0.25], [0.34, 0.44, 0.2], [0.28, 0.2, 0.14]];
+const acc = [0, 0, 0, 0], cAcc = [0, 0, 0, 0], sAcc = [0, 0, 0, 0];
+let engAcc = 0, exAcc = 0;
+// (step 28) a light breeze for the stage (1.5-3 m/s, its direction by chance): the gravel dust drifts off the road instead of hanging over it
+const WIND = (() => { const a = Math.random() * 6.283, v = 1.5 + Math.random() * 1.5; return [Math.cos(a) * v, Math.sin(a) * v]; })();
+function emitFx(dt) {
+  const sp = car.speed, dry = 1 - 0.85 * clamp(roadWet, 0, 1), fxQ = sc.quality === 'low' ? 0.7 : 1;
+  for (let i = 0; i < 4; i++) {
+    const W = car.wheels[i];
+    const spin = Math.abs(W.slipLong), skidI = W.grounded ? clamp((W.slip - 0.85) / 1.1, 0, 1) : 0;
+    if (skidI > 0.06) {
+      const vx = car.vx, vz = car.vz, l = Math.hypot(vx, vz) || 1;
+      fx.skid(i, W.x, W.h + 0.04, W.z, vx / l, vz / l, skidI, W.surf);
+    } else fx.endSkid(i);
+    if (!W.grounded) continue;
+    if (tyres && tyres.T[i].state === 'rim' && sp > 4 && W.surf === 0 && Math.random() < dt * 30) fx.spark(W.x, W.h + 0.05, W.z, car.vx * 0.5 + (Math.random() - 0.5) * 3, 0.5 + Math.random() * 2, car.vz * 0.5 + (Math.random() - 0.5) * 3); // (step 37: the rim on tarmac)
+    let rate = 0, c = DUST[W.surf], size = 1.2, alpha = 0.3;
+    if (W.surf === 0) { rate = skidI * 45; size = 1.1; alpha = 0.32 * skidI; }
+    else {
+      const base = (W.front ? 0.35 : 1) * clamp(sp / 28, 0, 1) * 16;
+      rate = base + skidI * 50; size = 1.4 + skidI * 1.2; alpha = 0.18 + 0.2 * skidI;
+      if (W.surf === 3) alpha *= 0.6;
+      if (W.surf === 1 || W.surf === 2) { alpha *= 0.15 + 0.85 * dry; if (dry < 0.95) { const w = 1 - dry; c = [c[0] + (0.72 - c[0]) * w, c[1] + (0.73 - c[1]) * w, c[2] + (0.75 - c[2]) * w]; } } // (wet gravel throws a grey spray, not dust)
+    }
+    // (20 Nov) gravel / dirt at speed: a long lingering cloud from the rear wheels and stones flicked out behind the tyres
+    if ((W.surf === 1 || W.surf === 2) && sp > 5) {
+      const fxv = -Math.sin(car.yaw), fzv = -Math.cos(car.yaw), sf = clamp((sp - 5) / 25, 0, 1);
+      if (!W.front) {
+        cAcc[i] += sf * 7 * dry * fxQ * dt;
+        while (cAcc[i] >= 1) {
+          cAcc[i] -= 1;
+          const k = 1.06 + Math.random() * 0.08, cc = [Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k)];
+          fx.cloud(W.x - fxv * 0.6 + (Math.random() - 0.5) * 0.8, W.h + 0.35, W.z - fzv * 0.6 + (Math.random() - 0.5) * 0.8,
+            car.vx * 0.1 + WIND[0] + (Math.random() - 0.5) * 1.6, 0.25 + Math.random() * 0.45, car.vz * 0.1 + WIND[1] + (Math.random() - 0.5) * 1.6,
+            cc, 1.9 + Math.random() * 1.0, 3.4 + Math.random() * 1.8, (0.15 + 0.07 * skidI) * dry); // (step 28: less carried along with the car, drifting off with the wind)
+        }
+      }
+      sAcc[i] += ((W.front ? 2 : 7) * sf + spin * 18) * fxQ * dt;
+      while (sAcc[i] >= 1) {
+        sAcc[i] -= 1;
+        const kick = 1.5 + Math.random() * 3 + spin * 4, g0 = 0.3 + Math.random() * 0.12;
+        fx.stone(W.x - fxv * 0.35, W.h + 0.08, W.z - fzv * 0.35, car.vx * 0.35 - fxv * kick + (Math.random() - 0.5) * 2.2, 1.4 + Math.random() * 3.2, car.vz * 0.35 - fzv * kick + (Math.random() - 0.5) * 2.2, [g0 * 1.05, g0, g0 * 0.92]);
+      }
+    }
+    acc[i] += rate * dt;
+    while (acc[i] >= 1) {
+      acc[i] -= 1;
+      const back = 0.3 * clamp(sp / 20, 0, 1);
+      fx.dust(W.x + (Math.random() - 0.5) * 0.4, W.h + 0.15, W.z + (Math.random() - 0.5) * 0.4, car.vx * 0.15 + (Math.random() - 0.5) * 1.2 * (1 + back), 0.6 + Math.random() * 0.8, car.vz * 0.15 + (Math.random() - 0.5) * 1.2 * (1 + back), c, size, 1.6 + Math.random() * 0.9, alpha);
+      if ((W.surf === 4 || W.surf === 3 || W.surf === 2) && spin > 0.25 && Math.random() < 0.5) {
+        const fxv = -Math.sin(car.yaw), fzv = -Math.cos(car.yaw);
+        fx.clod(W.x, W.h + 0.2, W.z, -fxv * (2 + Math.random() * 4) + (Math.random() - 0.5) * 2, 3 + Math.random() * 4, -fzv * (2 + Math.random() * 4) + (Math.random() - 0.5) * 2, [c[0] * 0.6, c[1] * 0.6, c[2] * 0.6]);
+      }
+    }
+  }
+  // damaged engine: steam, then black smoke
+  if (car.smoke.amount > 0) {
+    engAcc += (8 + 30 * car.smoke.amount) * dt;
+    const f = [-Math.sin(car.yaw), -Math.cos(car.yaw)];
+    while (engAcc >= 1) {
+      engAcc -= 1;
+      const dk = car.smoke.dark;
+      const col = dk > 0.2 ? [0.12, 0.12, 0.12] : [0.9, 0.9, 0.92];
+      fx.smoke(car.px + f[0] * 1.35, car.y + 0.45, car.pz + f[1] * 1.35, col, 0.9 + dk, 2.2, 0.4 + 0.3 * dk, 1.8);
+    }
+  }
+  // exhaust puffs
+  exAcc += (car.thr > 0.5 ? 6 : 1.5) * dt;
+  while (exAcc >= 1) {
+    exAcc -= 1;
+    const f = [-Math.sin(car.yaw), -Math.cos(car.yaw)], r = [Math.cos(car.yaw), -Math.sin(car.yaw)];
+    fx.smoke(car.px - f[0] * 2.4 - r[0] * 0.5, car.y - 0.2, car.pz - f[1] * 2.4 - r[1] * 0.5, [0.7, 0.7, 0.72], 0.35, 0.9, 0.1 + 0.1 * car.thr, 0.5);
+  }
+}
+
+// (29 Nov) how loud the crowd is here (0..1) and which side it is on (-1 left .. 1 right): the people standing near, by the car
+const soundState = { rally: '', pod: false, lights: -1 };
+const crowdOut = { k: 0, pan: 0 };
+function crowdNear() {
+  crowdOut.k = 0; crowdOut.pan = 0;
+  const spots = stageFx && stageFx.crowdSpots; if (!spots || paused || menuPaused) return crowdOut;
+  const rx = Math.cos(car.yaw), rz = -Math.sin(car.yaw);
+  let sw = 0, sp = 0;
+  for (const c of spots) { const dx = c.x - car.px, dz = c.z - car.pz, d2 = dx * dx + dz * dz; if (d2 > 14400) continue;
+    const w = c.n / (1 + d2 / 144), d = Math.sqrt(d2) + 0.1; sw += w; sp += w * (dx * rx + dz * rz) / d; }
+  crowdOut.k = Math.min(1, sw / 8); crowdOut.pan = sw > 0 ? sp / sw : 0;
+  return crowdOut;
+}
+function handleEvents() {
+  const ev = car.events;
+  for (const e of ev) {
+    if (e.type === 'impact') {
+      const f = [-Math.sin(car.yaw), -Math.cos(car.yaw)], r = [Math.cos(car.yaw), -Math.sin(car.yaw)];
+      const x = car.px + f[0] * e.lon + r[0] * e.lat, z = car.pz + f[1] * e.lon + r[1] * e.lat;
+      const n = Math.min(24, 4 + Math.floor(e.speed * 1.6));
+      for (let k = 0; k < n; k++) fx.spark(x, car.y - 0.1, z, (Math.random() - 0.5) * 8 + car.vx * 0.3, 1 + Math.random() * 5, (Math.random() - 0.5) * 8 + car.vz * 0.3);
+      const dustCol = e.kind === 1 ? [0.35, 0.4, 0.2] : [0.6, 0.58, 0.55];
+      for (let k = 0; k < 5; k++) fx.dust(x, car.y, z, (Math.random() - 0.5) * 3, 0.5 + Math.random(), (Math.random() - 0.5) * 3, dustCol, 1.4, 1.6, 0.4);
+      audio.impact(e.rock ? e.speed * (0.6 + 0.4 * e.mech) : e.snap ? e.speed * 0.45 : e.speed, e.rock ? 3 : e.kind); // (step 36: a stone thuds, a small one softer; step 38: a thin tree snaps, a crack)
+      if (e.snap) for (let k = 0; k < 10; k++) fx.dust(x, car.y + 0.6 + Math.random() * 1.5, z, (Math.random() - 0.5) * 4 + car.vx * 0.4, 0.5 + Math.random() * 2, (Math.random() - 0.5) * 4 + car.vz * 0.4, [0.3, 0.38, 0.16], 1.1, 1.3, 0.5); // (leaves and bits)
+      cam.shake = Math.min(0.5, cam.shake + e.speed * (e.snap ? 0.008 : 0.025));
+    } else if (e.type === 'part') audio.part(e.name, e.state);
+    else if (e.type === 'repair') { carMesh.reset(); Object.assign(car.bodyCos, { front: 0, rear: 0, left: 0, right: 0 }); }
+  }
+  ev.length = 0;
+  if (tyres) tyreEvents();
+  for (const d of carMesh.debris) spawnDebris(d.mesh, car.vx * 0.7 + (Math.random() - 0.5) * 4, 2 + Math.random() * 3, car.vz * 0.7 + (Math.random() - 0.5) * 4);
+  carMesh.debris.length = 0;
+}
+
+// (step 37) what the tyres did this frame: announced on the HUD (and a bang for a burst); when the car stands still with a damaged tyre, a
+// prompt says J changes it (or that there is no spare). The change itself shows the crew out at the wheel (carMesh.setWheelChange).
+const holdKeys = { up: false, down: false, left: false, right: false, hand: true };
+const tyreMsg = document.createElement('div');
+tyreMsg.style.cssText = 'position:fixed;z-index:15;left:50%;bottom:21%;transform:translateX(-50%);pointer-events:none;font:600 15px system-ui,sans-serif;color:#fff;white-space:nowrap;padding:8px 16px;border-radius:9px;background:rgba(14,18,24,.84);border:1px solid rgba(255,255,255,.22);display:none;text-align:center';
+document.body.appendChild(tyreMsg);
+let tyreMsgKey = '';
+const KJ = '<kbd style="background:#f2c14e;color:#111;border-radius:4px;padding:1px 7px;margin-right:6px">J</kbd>';
+function tyreEvents() {
+  for (const e of tyres.events) {
+    const nm = WHEEL_NAMES[e.k];
+    if (e.type === 'puncture') { hudUI.announce(e.slow ? 'PUNCTURE' : 'FLAT TYRE', (e.slow ? 'Slow puncture, ' : 'Burst, ') + nm + (tyres.sparesLeft ? ' · stop and press J to change it' : ' · no spare: drive on'), 'bad'); if (!e.slow) audio.impact(9, 0); }
+    else if (e.type === 'flat') hudUI.announce('FLAT TYRE', nm + ': the air is gone', 'bad');
+    else if (e.type === 'rim') { hudUI.announce('ON THE RIM', 'The ' + nm + ' tyre has come off', 'bad'); audio.part('bumperR', 2); }
+    else if (e.type === 'changed') { hudUI.announce('WHEEL CHANGED', nm + ' · ' + Math.round(e.dur) + ' s · ' + tyres.sparesLeft + ' spare' + (tyres.sparesLeft === 1 ? '' : 's') + ' left', 'good'); if (rally) rally.addStop('wheel change ' + WHEEL_SHORT[e.k], Math.round(e.dur)); }
+  }
+  tyres.events.length = 0;
+  const chg = tyres.change, run = rally && rally.state === 'run';
+  if (carMesh.setWheelChange) carMesh.setWheelChange(chg ? chg.k : -1, chg ? chg.t / chg.dur : 0);
+  let key = '', html = '';
+  if (chg) { key = 'c' + Math.floor(chg.t); html = `WHEEL CHANGE · ${WHEEL_NAMES[chg.k]}<div style="margin-top:6px;height:6px;border-radius:3px;background:rgba(255,255,255,.2);width:260px"><div style="height:6px;border-radius:3px;background:#f2c14e;width:${Math.round(100 * chg.t / chg.dur)}%"></div></div><div style="font-size:12px;opacity:.75;margin-top:4px">${Math.floor(chg.t)} / ${Math.round(chg.dur)} s (the clock runs on)</div>`; }
+  else if (run && car.speed < 1 && tyres.worst() >= 0) { const k = tyres.worst(); key = 'p' + k + tyres.sparesLeft; html = tyres.sparesLeft ? `${KJ}Change the ${WHEEL_NAMES[k]} wheel · about 30-45 s · ${tyres.sparesLeft} spare${tyres.sparesLeft === 1 ? '' : 's'}` : 'No spare wheel: drive on to the finish'; }
+  if (key !== tyreMsgKey) { tyreMsgKey = key; tyreMsg.innerHTML = html; tyreMsg.style.display = html ? 'block' : 'none'; }
+}
+function changeWheel() {
+  if (!tyres || !rally || rally.state !== 'run') return;
+  if (tyres.startChange()) hudUI.announce('WHEEL CHANGE', 'Driver and co-driver out: ' + WHEEL_NAMES[tyres.change.k], 'good');
+  else if (tyres.worst() >= 0 && !tyres.sparesLeft) swapSay('No spare wheel left', 1.6);
+  else if (tyres.worst() >= 0 && car.speed >= 0.8) swapSay('Stop the car first', 1.4);
+}
+
+// ---------- HUD ----------
+const hud = { fps: $('fps') };
+const hudUI = createHud({ world, car, P, SURF_NAMES });
+const stageFx = RALLY ? createStageFx(world, scene) : null;
+let rally = null; // (made in start(), once everything it uses exists)
+// (step 29) the car's damage as plain data (a rally carries it from stage to stage; the service park fixes what is chosen)
+// (step 36) `bw` = bodywork-only damage (dents from small stones, stagecare.js): it costs service time but does not change how the car drives
+// (step 37) the tyres and wheels (tyres.js): wear, punctures, flats, the rim, the spare wheels and the roadside wheel change
+const tyres = RALLY ? createTyres(car) : null;
+car.tyreInfo = tyres; // (hud.js shows them in the damage panel)
+const care = RALLY ? createStageCare(car, world, tyres) : null;
+car.bodyCos = car.bodyCos || { front: 0, rear: 0, left: 0, right: 0 };
+function getDamage() { return JSON.parse(JSON.stringify({ dmg: car.dmg, eh: car.engineHealth, parts: car.parts, dents: car.dents, w: car.wheels.map((w) => w.dmg), bw: car.bodyCos, ty: tyres ? tyres.get().t : null })); }
+function setDamage(D) {
+  Object.assign(car.dmg, D.dmg); car.engineHealth = D.eh; car.parts = Object.assign({}, D.parts); car.dents.length = 0; for (const d of D.dents) car.dents.push(d);
+  D.w.forEach((v, k) => { car.wheels[k].dmg = v; });
+  Object.assign(car.bodyCos, { front: 0, rear: 0, left: 0, right: 0 }, D.bw || {});
+  if (tyres) tyres.set(D.ty ? { t: D.ty } : null); // (step 37: the tyres as they left the service park; none = a new set)
+  carMesh.reset(); carMesh.sync(car); carMesh.debris.length = 0; // (parts already off stay off, they do not fly again)
+}
+// R and F in the rally game (step 29, firm rules): back on the road during a stage costs 10 s, a roadside repair 60 s; in a rally the car
+// is only repaired at the service park otherwise
+function backOnRoad() { if (rally && rally.state === 'run') rally.penalty(10, 'back on the road'); recover(); }
+function roadsideRepair() {
+  if (rally) { if (rally.state === 'run') rally.penalty(60, 'roadside repair'); else if (rally.event) return; }
+  car.repair(); carMesh.reset(); dirtAmt = 0;
+}
+function restartStage(keep) { if (!keep) { car.repair(); carMesh.reset(); dirtAmt = 0; if (tyres) tyres.newSet(); } if (tyres) tyres.cancelChange(); car.reset(world.spawn.x, world.spawn.z, world.spawn.yaw); fx.clearSkids(); cam.yaw = car.yaw; }
+// police: patrols on the loop, heat, chases (?police=0 turns it off, ?heat=N starts with N stars of heat)
+const police = traffic && params.get('police') !== '0' ? createPolice({ world, car, traffic, hud: hudUI, audio, onBusted: () => recover() }) : null;
+if (!police && params.get('heat')) hudUI.setHeat(Number(params.get('heat')));
+let hudT = 0, frames = 0, fpsT = 0;
+// the car picks up mud and dust on loose surfaces
+let dirtAmt = 0;
+const DIRT_RATE = [-0.002, 0.012, 0.025, 0.006, 0.06];
+function updateDirt(dt) {
+  const counts = [0, 0, 0, 0, 0];
+  for (const w of car.wheels) if (w.grounded) counts[w.surf]++;
+  let r = 0; for (let i = 0; i < 5; i++) r += DIRT_RATE[i] * counts[i] / 4;
+  dirtAmt = clamp(dirtAmt + r * dt * clamp(car.speed / 8, 0, 1), 0, 1);
+  carMesh.setDirt(dirtAmt);
+}
+// if the machine cannot keep up, step the graphics down once and say so
+let slowT = 0, warm = 0, toastEl = null;
+function autoQuality(dt, fps) {
+  warm += dt;
+  if (warm < 6 || sc.quality === 'low' || manualQ) return;
+  if (post.adaptive && post.scale > FLAGS.minRes + 0.02) return; // the adaptive resolution gets to work first
+  slowT = fps < 20 ? slowT + dt : 0;
+  if (slowT > 4) {
+    const next = sc.quality === 'ultra' ? 'high' : sc.quality === 'high' ? 'medium' : 'low';
+    applyQuality(next); slowT = 0; warm = 0;
+    if (!toastEl) { toastEl = document.createElement('div'); toastEl.style.cssText = 'position:fixed;left:50%;top:140px;transform:translateX(-50%);background:rgba(20,22,26,.85);color:#fff;font:13px system-ui;padding:8px 14px;border-radius:8px;z-index:9;transition:opacity .6s'; document.body.appendChild(toastEl); }
+    toastEl.textContent = 'Running slowly, switched graphics to ' + next + '. Press 1 / 2 / 3 to change.'; toastEl.style.opacity = 1;
+    setTimeout(() => { toastEl.style.opacity = 0; }, 6000);
+  }
+}
+function updateHud(dt) {
+  frames++; fpsT += dt;
+  if (fpsT >= 1) { const f = frames / fpsT; hud.fps.textContent = Math.round(f) + ' fps' + (post.scale < 0.995 ? ' \u00b7 ' + Math.round(post.scale * 100) + '% res' : ''); autoQuality(fpsT, f); frames = 0; fpsT = 0; }
+  hudUI.update(dt);
+}
+
+// ---------- places to find and crates to collect ----------
+// Driving up to a place marks it as found (it gets its name on the M map; until then it is a '?'), driving through a crate collects it.
+// Both are remembered in the browser (per world seed).
+const FOUND_KEY = 'rally_found_v1_' + (Number(params.get('seed')) || 11);
+let foundT = 0;
+function saveFound() { try { localStorage.setItem(FOUND_KEY, JSON.stringify({ p: world.pois.filter((p) => p.found).map((p) => p.id), c: world.crates.filter((c) => c.got).map((c) => c.id) })); } catch (e) { /* private mode */ } }
+{
+  let o = {}; try { o = JSON.parse(localStorage.getItem(FOUND_KEY) || '{}'); } catch (e) { o = {}; }
+  for (const p of world.pois) p.found = !!(o.p && o.p.includes(p.id));
+  world.crates.forEach((c, i) => { c.got = !!(o.c && o.c.includes(c.id)); sc.places.crates[i].visible = !c.got; });
+}
+function updateFound(dt) {
+  foundT += dt;
+  for (let i = 0; i < world.crates.length; i++) {
+    const c = world.crates[i];
+    if (c.got || Math.abs(c.x - car.px) > 2.4 || Math.abs(c.z - car.pz) > 2.4) continue;
+    c.got = true; sc.places.crates[i].visible = false;
+    const n = world.crates.filter((k) => k.got).length;
+    hudUI.announce('Crate ' + n + ' / ' + world.crates.length, n === world.crates.length ? 'All crates found!' : '', 'good');
+    for (let k = 0; k < 14; k++) fx.spark(c.x, c.y + 1, c.z, (Math.random() - 0.5) * 7, 2 + Math.random() * 5, (Math.random() - 0.5) * 7);
+    saveFound();
+  }
+  if (foundT < 0.3) return;
+  foundT = 0;
+  for (const p of world.pois) {
+    if (p.found || Math.hypot(p.x - car.px, p.z - car.pz) > p.r + 14) continue;
+    p.found = true;
+    hudUI.announce(p.name, 'Place found: ' + world.pois.filter((k) => k.found).length + ' / ' + world.pois.length, 'good');
+    saveFound();
+  }
+}
+
+// ---------- swapping into traffic cars (G) ----------
+// A civilian car within reach is marked on screen. G takes it over: the player is put where that car was, moving as it moved, in its body,
+// paint, dirt and damage; the car he leaves stays in traffic with his damage. The driving physics (car.js / tire.js) are not touched: every
+// car drives the same, as with V.
+const SWAP_NAMES = { rally: 'rally car', muscle: 'muscle car', sedan: 'sedan', hatch: 'hatchback', suv: 'SUV', van: 'van', estate: 'estate', pickup: 'pickup', coupe: 'coupé', mini: 'small hatchback', lada: 'old saloon', niva: 'little 4x4', jeep: 'field car', loaf: 'loaf van', truck: 'hay truck' };
+let swapCool = 0, swapMsgT = 0, tagState = '';
+const swapCss = 'position:fixed;z-index:15;pointer-events:none;font:600 13px system-ui,sans-serif;color:#fff;white-space:nowrap;';
+const swapTag = document.createElement('div');
+swapTag.style.cssText = swapCss + 'display:none;transform:translate(-50%,-100%);padding:5px 10px;border-radius:8px;background:rgba(14,18,24,.8);border:1px solid rgba(255,255,255,.3)';
+const swapMsg = document.createElement('div');
+swapMsg.style.cssText = swapCss + 'left:50%;bottom:17%;transform:translateX(-50%);padding:7px 14px;border-radius:8px;background:rgba(14,18,24,.82);opacity:0;transition:opacity .35s';
+document.body.append(swapTag, swapMsg);
+function swapSay(txt, secs) { swapMsg.textContent = txt; swapMsg.style.opacity = 1; swapMsgT = secs; }
+const swapBlocked = () => paused || menuPaused || menu.isOpen || hudUI.mapOpen || !!(police && police.state !== 'play');
+function swapCar() {
+  if (!traffic || swapCool > 0 || swapBlocked()) return false;
+  const c = traffic.swapTarget();
+  if (!c || !c.ok) { swapSay(!c || c.d > traffic.cfg.swapShow * 0.5 ? 'No car close enough: pull up next to one' : c.d > traffic.cfg.swapRange ? 'Get closer to the car' : 'Too fast: match its speed', 1.8); return false; }
+  const cam0 = camera.position.clone(), look0 = lookAt.clone();
+  const r = traffic.swap(c.T, { name: bodyName, color: carMesh.paintMat.color.getHex(), dirt: dirtAmt }); // damage goes both ways in here
+  setBody(r.name, true);
+  carMesh.paintMat.color.setHex(r.color);
+  car.reset(r.px, r.pz, r.yaw);
+  car.vx = r.vx; car.vz = r.vz;
+  const v = Math.hypot(r.vx, r.vz);
+  for (const w of car.wheels) w.omega = v / P.wheelR;
+  car.gear = v > 25 ? 4 : v > 12 ? 3 : v > 4 ? 2 : 1;
+  dirtAmt = r.dirt; carMesh.setDirt(dirtAmt);
+  carMesh.reset(); carMesh.sync(car); carMesh.debris.length = 0; carMesh.update(car, 0, sc.state.night); // (parts already off stay off, they do not fly again)
+  fx.clearSkids();
+  glide.set(0, 0, 0); glideL.set(0, 0, 0); updateCamera(0);
+  glide.copy(cam0).sub(camera.position); glideL.copy(look0).sub(lookAt);
+  swapCool = 1.2; tagState = '';
+  swapSay('Now driving: ' + SWAP_NAMES[r.name], 2.2);
+  return true;
+}
+const tagV = new THREE.Vector3();
+function updateSwapUi(dt) {
+  swapCool = Math.max(0, swapCool - dt);
+  if (swapMsgT > 0 && (swapMsgT -= dt) <= 0) swapMsg.style.opacity = 0;
+  const c = traffic && !photo && !swapBlocked() ? traffic.swapTarget() : null;
+  if (c) {
+    camera.updateMatrixWorld();
+    tagV.set(c.T.A.px, c.T.A.y + 1.7, c.T.A.pz).project(camera);
+    if (tagV.z > 1 || Math.abs(tagV.x) > 1.05 || Math.abs(tagV.y) > 1.05) { swapTag.style.display = 'none'; return; }
+    const st = c.ok && swapCool <= 0 ? 'ok' : 'near';
+    if (st !== tagState) {
+      tagState = st;
+      swapTag.innerHTML = st === 'ok' ? '<kbd style="background:#f2c14e;color:#111;border-radius:4px;padding:1px 7px;margin-right:6px">G</kbd>Take this car' : '<span style="opacity:.7">&#9670;</span>';
+      swapTag.style.opacity = st === 'ok' ? 1 : 0.6;
+    }
+    swapTag.style.display = 'block';
+    swapTag.style.left = (tagV.x * 0.5 + 0.5) * innerWidth + 'px'; swapTag.style.top = (-tagV.y * 0.5 + 0.5) * innerHeight + 'px';
+  } else swapTag.style.display = 'none';
+}
+
+// ---------- main loop ----------
+const STEP = 1 / 240;
+let accT = 0, last = performance.now();
+// Frame times from the browser jitter by a millisecond or two around the screen's refresh period; fed straight into the motion that
+// shows up as judder. When a frame is close to a whole number of refresh periods it is treated as exactly that.
+const dtHist = new Float32Array(24); let dtN = 0, vsync = 1 / 60;
+const RATES = [1 / 240, 1 / 165, 1 / 144, 1 / 120, 1 / 90, 1 / 75, 1 / 60, 1 / 50];
+function steadyDt(raw) {
+  dtHist[dtN++ % 24] = raw;
+  if (dtN >= 24 && dtN % 12 === 0) {
+    let mn = 1; for (let i = 0; i < 24; i++) if (dtHist[i] > 0.003 && dtHist[i] < mn) mn = dtHist[i];
+    let b = RATES[0]; for (const r of RATES) if (Math.abs(r - mn) < Math.abs(b - mn)) b = r;
+    if (Math.abs(b - mn) < b * 0.1) vsync = b;
+  }
+  const k = Math.round(raw / vsync);
+  return k >= 1 && k <= 8 && Math.abs(raw - k * vsync) < vsync * 0.2 ? k * vsync : raw;
+}
+const noInput = { up: false, down: false, left: false, right: false, hand: false };
+const held = { on: false, px: 0, pz: 0, y: 0, yaw: 0 };
+const focus = { x: 0, y: 0, z: 0 };
+let bench = null;
+// (20 Nov) the rally menus: the garage behind the garage pages (garage.js), the car turned on its table; the menu panel on the left, so the
+// picture is shifted right (setViewOffset); the car sounds fade out in every menu, over the results, when paused and on the map
+let garage = null, gWas = false, offOn = false, hemiL = null, ambL = null;
+const gPose = [0, 0, 0];
+function viewShift(on, k) { const w = innerWidth, h = innerHeight; if (on && k > 0.001) { camera.setViewOffset(w, h, -w * k, 0, w, h); offOn = true; } else if (offOn) { camera.clearViewOffset(); offOn = false; } }
+// (step 38) leaving for another stage (rally.js toStage): the frame just drawn (the garage) is kept, small, as the next page's loading picture
+let leaveSnap = null;
+function takeLeaveSnap() {
+  const go = leaveSnap; leaveSnap = null;
+  try { const src = renderer.domElement, w = Math.min(1280, src.width), h = Math.round((src.height * w) / src.width), c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(src, 0, 0, w, h); sessionStorage.setItem('rally_snap', c.toDataURL('image/jpeg', 0.78)); } catch (e) { /* no storage: the plain loading screen */ }
+  go();
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  const gOn = !!(garage && rally && rally.garage && !hudUI.mapOpen && !photo);
+  const rawDt = (now - last) / 1000;
+  let dt = rawDt;
+  last = now;
+  dt = clamp(dt, 0, 0.1); // (the first frame can arrive with a time stamp from before `last`: a negative step)
+  if (FLAGS.interp) dt = steadyDt(dt);
+  const benching = bench && bench.running;
+  if (bench) bench.frameStart();
+  if (!paused && !menuPaused && !hudUI.mapOpen) {
+    if (benching) bench.drive(dt);
+    else {
+      accT += dt;
+      let steps = 0;
+      const keys = rally ? rally.input(input) : input;
+      const done = !!(rally && rally.state === 'done'); // (step 36: past the finish the car stops by itself and nothing counts as damage)
+      if (care) care.frame(done);
+      const running = !!(rally && rally.state === 'run');
+      while (accT >= STEP && steps < 20) {
+        const n0 = care ? care.before() : 0;
+        const chg = tyres && tyres.change; // (step 37: during a wheel change the car stands on the handbrake and the clock runs 4x)
+        car.step(STEP, chg ? holdKeys : done && care ? care.autoStop(input) : keys);
+        if (care) care.after(n0);
+        if (tyres) { if (chg) { if (running) rally.addTime(STEP * (TYRE.changeSpeed - 1)); tyres.changeStep(STEP * TYRE.changeSpeed); } else tyres.step(STEP, running); }
+        if (traffic) traffic.collidePlayer(); accT -= STEP; steps++;
+      }
+      if (steps === 20) accT = 0;
+      if (rally) rally.update(steps * STEP); // (the stage clock runs on physics time)
+    }
+    if (traffic) traffic.update(dt, { camera, night: sc.state.night });
+    if (police) police.update(dt, { camera });
+    if (stageFx) stageFx.update(dt, car.px, car.pz);
+    if (rally) rally.setVisible(!photo && !hudUI.mapOpen && rally.state !== 'ready');
+    handleEvents();
+    // The physics runs in fixed 1/240 s steps, so a frame shows 3, 4 or 5 of them and the scenery would move unevenly. Draw the car
+    // where it will be at the true frame time (the part of a step that is left over), and put the real state back after drawing.
+    if (FLAGS.interp && !benching && accT > 0) {
+      held.on = true; held.px = car.px; held.pz = car.pz; held.y = car.y; held.yaw = car.yaw;
+      car.px += car.vx * accT; car.pz += car.vz * accT; car.y += car.vy * accT; car.yaw += car.yawRate * accT;
+    }
+    if (gOn) { gPose[0] = car.yaw; gPose[1] = car.pitch; gPose[2] = car.roll; car.yaw = garage.yaw; car.pitch = 0; car.roll = 0; } // (the turntable)
+    carMesh.sync(car);
+    carMesh.update(car, dt, RALLY && world.stage && world.stage.lamps && sc.state.hour === world.stage.hour ? Math.max(0.5, sc.state.night) : sc.state.night); // (29 Nov) a sunset stage runs with the lamps on
+    if (carMesh.setCheer) carMesh.setCheer(rally && rally.cheer ? 1 : 0, dt); // (step 30: the crew bounce in their seats after a top-3 stage time)
+    if (gOn) { car.yaw = gPose[0]; car.pitch = gPose[1]; car.roll = gPose[2]; }
+    updateDebris(dt);
+    if (!benching) updateFound(dt);
+    updateDirt(dt);
+    emitFx(dt);
+    updateCamera(dt);
+    if (gOn) { // (28 Nov, step 25) the turntable's top (2.8 cm up) at the ground height, all four tyres standing on it (the car is parked on a
+      // sloping stage road, so its wheels hang at different heights; the picture is level)
+      const fY = car.wheels.reduce((a, w) => a + w.h, 0) / 4;
+      for (const wm of carMesh.wheels) wm.group.position.y = fY + car.P.wheelR;
+      garage.setPodium(rally.podium); // (step 30: the podium after a top-3 rally)
+      garage.update(dt, car, camera, fY - 0.028);
+    }
+    const rough = car.wheels.reduce((a, w) => a + SURF_PARAMS[w.surf].rough, 0) / 4;
+    let skid = 0, skidSurf = 0;
+    for (const w of car.wheels) { const s = w.grounded ? clamp((w.slip - 0.85) / 1.1, 0, 1) : 0; if (s > skid) { skid = s; skidSurf = w.surf; } }
+    const rv = rally && rally.rev; // (step 28: revs held at the start line: the sound only, the car is held)
+    const loose = car.wheels.reduce((a, w) => a + (w.grounded && (w.surf === SURF.GRAVEL || w.surf === SURF.DIRT) ? 0.25 : 0), 0), D = car.dmg;
+    const cw = crowdNear();
+    audio.update({ rpm: rv ? rv.rpm : car.rpm, thr: rv ? rv.thr : car.thr, speed: car.speed, skid, skidSurf, rough, gear: car.gear, eh: car.engineHealth, dmg: (D.front + D.rear + D.left + D.right) / 4,
+      air: car.airborne, vy: car.vy, loose, snow: sc.snowy, wet: sc.wet, rain: sc.weather === 'rain' ? sc.wet : 0, hour: sc.state.hour, windK: Math.hypot(WIND[0], WIND[1]) / 3, crowd: cw.k, crowdPan: cw.pan });
+    if (rally) { // (29 Nov) the finish cheer, and the podium's
+      const rs = rally.state; if (rs === 'done' && soundState.rally !== 'done') audio.cheer(1, 3); soundState.rally = rs;
+      const pod = !!(gOn && rally.podium); if (pod && !soundState.pod) audio.cheer(0.9, 5); soundState.pod = pod;
+    }
+  }
+  audio.quiet(paused || menuPaused || hudUI.mapOpen || !!(rally && rally.quiet));
+  if (music) music.set(musicOn && !!(rally && rally.quiet) && !photo);
+  if (RALLY) {
+    if (gOn !== gWas) { gWas = gOn; camera.layers.set(gOn ? GARAGE_LAYER : 0); if (!gOn) sc.setTimeOfDay(sc.state.hour); } // (leaving: the lights of the hour come back)
+    { const v = rally && rally.state === 'ready' ? 'hidden' : ''; if (hudUI.el.style.visibility !== v) hudUI.el.style.visibility = v; } // (no driving HUD on the menu pages)
+    viewShift(!!rally && !hudUI.mapOpen && !photo, rally ? rally.viewShift : 0);
+  }
+  focus.x = car.px; focus.y = car.y; focus.z = car.pz;
+  sc.update(camera.position.x, camera.position.z, focus, dt, 4);
+  if (gOn) { // garage light: the same lights as on the stage (same shaders), set for a hall: high soft sun through the roof, more fill, no fog
+    hemiL.intensity = 0.62; ambL.intensity = 0.55; sc.sun.intensity = 2.4; sc.sun.color.setRGB(1, 0.95, 0.88);
+    sc.sun.position.set(focus.x + 28, focus.y + 85, focus.z + 40); sc.sun.target.position.set(focus.x, focus.y, focus.z);
+    scene.environmentIntensity = 0.55; scene.fog.near = 400; scene.fog.far = 3000;
+  }
+  if (RALLY) { // (15 Nov) the tyre choice: grip multiplier by tyre x surface x weather; snow keeps the old base grip (like pouring rain)
+    roadWet = snowRoad >= 1 ? 1 : sc.wet >= roadWet ? sc.wet : Math.max(sc.wet, roadWet - dt * 0.012);
+    // (28 Nov) winter's frozen and slushy roads: part snow grip (snowRoad), part dry / wet; full snow as before (base grip of pouring rain)
+    WEATHER.wet = Math.max(roadWet, snowRoad); WEATHER.gk = tyreGrip(tyreId, snowRoad, snowRoad >= 1 ? 0 : roadWet);
+  } else WEATHER.wet = sc.snowy ? 1 : sc.wet;
+  { const day = 1 - sc.state.night; const k = 0.07 + 0.93 * day; fx.setLight(k * 1.0, k * 0.97, k * 0.93 + 0.02 * (1 - day)); }
+  fx.update(dt, camera);
+  { const st = sc.state, low = clamp(1 - st.sunDir.y * 1.8, 0.25, 1); post.setSun(st.sunDir, sc.sun.color, gOn ? 0 : (1 - st.night) * (1 - sc.overcast) * low * (sc.quality === 'high' ? 1 : 0.8)); }
+  // the mirror: not in photo mode, not on the map, and not in the benchmark (unless ?mirror=1 asks for it there)
+  const mirrorOn = mirror.enabled && !photo && !hudUI.mapOpen && !(benching && FLAGS.mirror !== true);
+  if (mirrorOn) mirror.update(dt, !paused && !menuPaused); else mirror.hide();
+  post.render(dt, clamp((car.speed - 22) / 45, 0, 1));
+  if (leaveSnap) takeLeaveSnap();
+  if (mirrorOn) mirror.draw();
+  if (held.on) { held.on = false; car.px = held.px; car.pz = held.pz; car.y = held.y; car.yaw = held.yaw; }
+  if (!benching) post.adapt(rawDt);
+  updateHud(dt);
+  updateSwapUi(dt);
+  if (bench) bench.frameEnd(rawDt);
+}
+
+function start() {
+  buildPanel();
+  if (params.get('hour')) sc.setTimeOfDay(Number(params.get('hour')));
+  else if (RALLY && world.stage && typeof world.stage.hour === 'number') { sc.setTimeOfDay(world.stage.hour); sc.setMist(world.stage.mist); } // (29 Nov) each rally stage has its own hour
+  else if (ui.saved && ui.saved.hourSet && typeof ui.saved.hour === 'number') { hourSet = true; sc.setTimeOfDay(ui.saved.hour); }
+  else sc.setTimeOfDay(16.5);
+  const q = params.get('q') || (ui.saved && ui.saved.quality) || 'medium';
+  applyQuality(QUALITY[q] ? q : 'medium');
+  if (params.get('tune') === '1') panel.classList.add('open');
+  hudUI.prepare();
+  recover();
+  car.reset(world.spawn.x, world.spawn.z, world.spawn.yaw);
+  updateCamera(0.016); cam.yaw = car.yaw; updateCamera(0.016);
+  sc.prime(camera.position.x, camera.position.z);
+  if (traffic) { traffic.populate(); traffic.warm(renderer, camera, () => mirror.warm()); } else if (!RALLY) mirror.warm();
+  if (RALLY) {
+    $('heat').style.display = 'none';
+    hudUI.el.classList.add('rally'); // (step 28: the rally HUD - no mission box, a small damage outline that lights up only when hurt)
+    const RALLY_CARS = { ridgeN: ['Ridge Turbo', '90s four-door turbo saloon, red slash, big wing'], cubN: ['Cub Sport', 'Small 60s two-door, white roof, spotlights'], sapphireN: ['Sapphire WR', '2000s four-door turbo saloon, gold wheels, crescents'], trioN: ['Trio Hatch', 'Boxy 80s five-door hatch, lamp pod'], solarN: ['Solar S1', 'Mid-engine 80s wedge, two-level wing'], savannaN: ['Savanna GT', '70s GT coupé, bull bar, snorkel'] };
+    rally = createRally({ world, car, hud: hudUI, stages: STAGES, stageIndex, onRestart: restartStage, onStart: () => { if (tyres) { tyres.cancelChange(); tyres.setSpares(rally.spares); } }, /* (step 37) spares go in the boot */ weather: wxLabel(weatherKind, wxPlan.rainK), wxPlan, wxSet, get wxNow() { return wxNow; }, get roadWet() { return roadWet; },
+      tyre: () => tyreId, setTyre,
+      cars: BODY_NAMES.map((id) => ({ id, name: (RALLY_CARS[id] || [id])[0], desc: (RALLY_CARS[id] || ['', ''])[1], credit: __RALLY__ ? glbCredit(id) : undefined })),
+      carId: () => bodyName, setCar: (id) => { setBody(id); carMesh.reset(); carMesh.sync(car); },
+      setup: (v) => { panel.classList.toggle('dock', v); panel.classList.toggle('open', v); }, get setupOpen() { return panel.classList.contains('dock'); },
+      openSettings: () => menu.open('Settings'), openMap: () => hudUI.openMap(true), leave: (go) => { leaveSnap = go; setTimeout(() => { if (leaveSnap === go) { leaveSnap = null; go(); } }, 500); }, startLights: (n, go) => { if (stageFx) stageFx.startLights(n, go); const v = go ? 99 : n; if (v !== soundState.lights) { if (go) audio.beep(true); else if (n > 0) audio.beep(false); soundState.lights = v; } }, getDamage, setDamage, suitOf: (id) => (__RALLY__ ? glbSuit(id) : 0) });
+    $('help').classList.add('hide'); helpShown = false; // (no keyboard box over the screen: the game opens on the main menu, the keys are its Controls page)
+  }
+  // every body the player can switch to (V, or swapping into a traffic car) is built and its shaders compiled now, behind the loading screen
+  for (const n of BODY_NAMES) showMesh(buildBody(n), true);
+  try { renderer.compile(scene, camera); } catch (e) { /* the first frame compiles instead */ }
+  mirror.tagLights(); // (the six bodies have head lamps of their own)
+  if (RALLY) {
+    garage = createGarage('Sauga Rally'); scene.add(garage.group);
+    scene.traverse((o) => { if (o.isLight) { o.layers.enable(GARAGE_LAYER); if (o.isHemisphereLight) hemiL = o; if (o.isAmbientLight) ambL = o; } });
+    camera.layers.set(GARAGE_LAYER); try { renderer.compile(scene, camera); } catch (e) { /* compiled on first use */ } camera.layers.set(0);
+  }
+  for (const n of BODY_NAMES) if (bodyMeshes[n] !== carMesh) showMesh(bodyMeshes[n], false);
+  if (police) {
+    if (ui.saved && ui.saved.police === false) police.setEnabled(false);
+    if (params.get('heat')) police.setHeat(Number(params.get('heat')));
+  }
+  $('loading').classList.add('hide');
+  if (RALLY) try { localStorage.setItem('rally_load_ms', String(Math.round(performance.now()))); sessionStorage.removeItem('rally_snap'); } catch (e) { /* no storage */ } // (step 38: how long a stage takes to load, for the next loading bar)
+  if (FLAGS.bench) {
+    const before = manualQ;
+    bench = createBench({ world, car, renderer, sc, post, traffic, police, params, noInput, bodyNames: BODY_NAMES,
+      setQuality: (q) => { manualQ = true; applyQuality(q, false, true); },
+      resetCamera: () => { cam.init = false; cam.orbitYaw = 0; cam.orbitPitch = 0; glide.set(0, 0, 0); glideL.set(0, 0, 0); fx.clearSkids(); },
+      onDone: () => { manualQ = before; recover(); cam.init = false; } });
+    $('help').classList.add('hide'); helpShown = false;
+    bench.start();
+  }
+  last = performance.now();
+  requestAnimationFrame(frame);
+}
+function teleport(frac, speedKmh, side) {
+  const rd = world.road, i = Math.floor(frac * world.M) % world.M;
+  const yaw = Math.atan2(-rd.tx[i], -rd.tz[i]);
+  car.reset(rd.rx[i] + (side || 0) * -rd.tz[i], rd.rz[i] + (side || 0) * rd.tx[i], yaw);
+  const v = (speedKmh || 0) / 3.6;
+  car.vx = -Math.sin(yaw) * v; car.vz = -Math.cos(yaw) * v;
+  for (const w of car.wheels) w.omega = v / P.wheelR;
+  car.gear = v > 25 ? 4 : v > 12 ? 3 : v > 4 ? 2 : 1;
+  cam.init = false;
+  fx.clearSkids();
+  if (traffic) { traffic.clear(); traffic.populate(); }
+  if (police) police.reset();
+}
+const menu = createMenu({
+  bodies: BODY_NAMES,
+  state: () => ({ tyre: tyreId, wxNow, body: bodyName, quality: sc.quality, hour: sc.state.hour, wet: sc.wetTarget, weather: weatherKind, muted: audio.muted, music: musicOn, camMode, fps: hud.fps.textContent, mirror: mirror.enabled }),
+  setBody: (n) => { setBody(n); carMesh.reset(); carMesh.sync(car); },
+  setQuality: (q) => applyQuality(q, true),
+  setHour: (h) => { hourSet = true; sc.setTimeOfDay(h); },
+  setWet: (w) => sc.setWet(w),
+  setCam: (m) => { camMode = m; },
+  setMirror: (v) => setMirror(v),
+  repair: () => roadsideRepair(),
+  setDirt: (v) => { dirtAmt = v; carMesh.setDirt(v); }, // (test tools: test/carstand.mjs)
+  recover: () => backOnRoad(),
+  tune: () => panel.classList.add('open'),
+  // rally game: the tuning panel is part of the Esc menu's 'Car setup' tab (docked on the right while that tab is open)
+  dockTune: RALLY ? (v) => { panel.classList.toggle('dock', v); panel.classList.toggle('open', v); } : null,
+  carLocked: () => (rally ? (rally.state === 'run' || rally.state === 'count' || rally.state === 'done' ? 'The car cannot be changed during a stage.' : rally.event && rally.event.car ? 'The car is fixed for the whole rally.' : '') : ''),
+  afterCar: () => { if (rally) rally.refresh(); },
+  mute: () => audio.setMuted(!audio.muted),
+  music: () => setMusic(!musicOn),
+  photo: () => { photo = true; },
+  openMap: () => hudUI.openMap(true),
+  pause: (v) => { menuPaused = v; },
+  rally: RALLY, inStage: () => !!(rally && rally.state !== 'ready'),
+  running: () => !!(rally && (rally.state === 'run' || rally.state === 'count')), inEvent: () => !!(rally && rally.event),
+  restart: () => { if (rally) rally.restart(); }, toMain: () => { if (rally) rally.toMain(); },
+});
+window.__game = { get rally() { return rally; }, tyres, audio, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
+setTimeout(start, 30);

@@ -1,0 +1,225 @@
+// Rally stage world: built from the GPX route in stages.js (no rendering).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createWorld, SURF } from '../src/world.js';
+import { STAGES } from '../src/stages.js';
+
+const W = createWorld(11, { stage: STAGES[0] }), R = W.road;
+const OLD = STAGES[0].sOld; // the stage notes are in the 13-14 Nov video distances; sOld maps them (28 Nov: to the real places on the ETAK road)
+test('stage 1 is an open road of about 7.1 km plus a run-out on road 92, with splits in order before the finish', () => {
+  assert.equal(W.closed, false);
+  assert.ok(Math.abs(W.stage.finishS - 7120) < 5 && Math.abs(STAGES[0].km - W.stage.finishS / 1000) < 0.01, 'finish at ' + W.stage.finishS); // (28 Nov: 185 m before the real junction with road 92)
+  assert.ok(W.L - W.stage.finishS > 300 && W.L - W.stage.finishS < 420, 'the road runs ' + (W.L - W.stage.finishS) + ' m on past the line (onto road 92, his GPX)');
+  { const T = W.tracks.find((t) => t.name === 'Tartu - Viljandi - Kilingi-Nõmme tee'); assert.ok(T && T.surf === SURF.TARMAC, 'road 92 (ETAK) is there as a side road, tarmac'); }
+  assert.ok(W.stage.splits[0] < W.stage.splits[1] && W.stage.splits[1] < W.stage.finishS);
+  assert.ok(Math.hypot(R.rx[0] - R.rx[W.M - 1], R.rz[0] - R.rz[W.M - 1]) > 3000, 'the ends are far apart');
+});
+test('no corner tighter than a car can take, and heights follow the GPX (river valley low point, climb to the finish)', () => {
+  let minR = 1e9; for (let i = 2; i < W.M - 2; i++) minR = Math.min(minR, 1 / Math.max(1e-6, Math.abs(R.curv[i])));
+  assert.ok(minR > 5.5, 'tightest radius ' + minR.toFixed(1));
+  const lo = Math.min(...R.ry), hi = Math.max(...R.ry);
+  assert.ok(lo > 26 && lo < 30 && hi > 63 && hi < 68, lo + ' ' + hi);
+  for (let i = 0; i < W.M; i += 7) assert.ok(Math.abs(W.heightAt(R.rx[i], R.rz[i]) - R.ry[i] - (W.crownA ? W.crownA[i] : 0)) < 0.05);
+});
+test('gravel to Tohvri, asphalt through the village and the farm complex, gravel again after; the river runs under the bridge below the deck', () => {
+  assert.equal(W.roadSurfAt(1000), SURF.GRAVEL); assert.equal(W.roadSurfAt(OLD(1750)), SURF.TARMAC); assert.equal(W.roadSurfAt(OLD(2300)), SURF.TARMAC); assert.equal(W.roadSurfAt(OLD(2700)), SURF.GRAVEL); assert.equal(W.roadSurfAt(OLD(3300)), SURF.GRAVEL); assert.equal(W.roadSurfAt(4500), SURF.GRAVEL);
+  const rv = W.rivers[0]; assert.ok(rv && Math.abs(rv.s - 945) < 220);
+  assert.ok(R.ry[rv.idx] - rv.waterY > 2);
+  const mid = rv.pts[rv.mid]; assert.ok(Math.hypot(mid[0] - R.rx[rv.idx], mid[1] - R.rz[rv.idx]) < 1);
+  const far = rv.pts[10]; assert.ok(W.heightAt(far[0], far[1]) < rv.waterY, 'channel below the water upstream');
+});
+test('the start house (his photo), the Tohvri brick blocks and the long farm building are there, clear of the road; forest and fields from the LiDAR', () => {
+  const sOfPt = (x, z) => { let bi = 0, bd = 1e18; for (let i = 0; i < W.M; i++) { const d = (R.rx[i] - x) ** 2 + (R.rz[i] - z) ** 2; if (d < bd) { bd = d; bi = i; } } return bi * W.DS; };
+  const st = W.houses.filter((h) => h.kind === 'start'); assert.ok(st.length === 1 && Math.hypot(st[0].x - R.rx[0], st[0].z - R.rz[0]) < 20, 'the start house by the start (ETAK, 12 m)');
+  const fl = W.houses.filter((h) => h.kind === 'flats'); assert.ok(fl.length >= 7 && fl.every((h) => { const s = sOfPt(h.x, h.z); return s > 1700 && s < 1870; }), 'the Tohvri brick blocks (ETAK): ' + fl.length);
+  { const lb = W.houses.find((h) => h.w >= 60 && h.kind === 'barn'); assert.ok(lb, 'the long farm building'); const sl = sOfPt(lb.x, lb.z); assert.ok(sl > W.stage.tower.s && sl < 2400, 'long building right after the water tower: ' + sl); }
+  for (const h of W.houses) {
+    const c = Math.cos(h.rot), sn = Math.sin(h.rot);
+    for (let i = 0; i < W.M; i += 2) { const dx = R.rx[i] - h.x, dz = R.rz[i] - h.z; if (dx * dx + dz * dz > 6400) continue; const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      assert.ok(Math.hypot(Math.max(0, Math.abs(lx) - h.w / 2), Math.max(0, Math.abs(lz) - h.d / 2)) > W.halfW, h.kind + ' on the road at s ' + i * W.DS); }
+  }
+  assert.equal(W.villages[0].name, 'Tohvri');
+  const side = (s, o) => { const i = Math.round(s / W.DS); return W.forestAt(R.rx[i] + R.tz[i] * o, R.rz[i] - R.tx[i] * o); }; // o > 0: left of travel
+  assert.ok(side(600, 30) > 0.6 && side(600, -30) > 0.6, 'forest at 0.6 km');
+  assert.ok(side(30, 60) > 0.4, 'start: the forest behind the house');
+  assert.ok(side(6400, 40) < 0.1 && side(6400, -40) < 0.1, 'fields at 6.4 km');
+  assert.ok(W.inCorridor(R.rx[100], R.rz[100]) && !W.inCorridor(R.rx[100] + 900, R.rz[100]), 'land only along the road');
+});
+
+// ---- 14 Nov: solid fences / rails / stones (world.addCollider, world.addWall) and the second stage ----
+test('extra colliders: a round stone and a straight wall stop a circle, also across a 40 m cell border', () => {
+  const i0 = Math.round(OLD(5760) / W.DS), x = R.rx[i0] + R.tz[i0] * 50, z = R.rz[i0] - R.tx[i0] * 50; // out in the open field left of the road at 5.76 km
+  const free = (px, pz) => { const h = W.collideCircle(px, pz, 0.9); return !h || h.kind === 1; }; // (a tree may stand anywhere)
+  W.addCollider(x, z, 0.7);
+  const h1 = W.collideCircle(x + 1.2, z, 0.9);
+  assert.ok(h1 && h1.kind === 2 && Math.abs(h1.pen - 0.4) < 1e-6 && h1.nx > 0.99, 'stone pushes the circle straight back out');
+  assert.ok(free(x + 3, z), 'clear of the stone');
+  const wx = Math.floor(x / 40) * 40 + 39.5, wz = z + 20; // a wall that crosses a cell border
+  W.addWall(wx - 6, wz, wx + 6, wz, 0.1);
+  for (const px of [wx - 5, wx - 0.4, wx + 0.6, wx + 5]) { const h = W.collideCircle(px, wz + 0.6, 0.9); assert.ok(h && h.kind === 2 && h.nz > 0.99 && Math.abs(h.pen - 0.4) < 1e-6, 'wall hit at ' + (px - wx)); }
+  assert.ok(free(wx, wz + 1.2) && free(wx + 7.2, wz), 'clear beside and past the end of the wall');
+  assert.ok(W.extraColliders >= 2);
+});
+
+test('stage 2 (SS2 Kõidama; 28 Nov: from open map data): the ETAK route, LiDAR heights carried over the viaduct, the junction turns, all asphalt, the real railway and level crossing, every building off the road, the measured trees', () => {
+  const W2 = createWorld(11, { stage: STAGES[1] }), R2 = W2.road, S2 = STAGES[1];
+  assert.equal(S2.id, 'sauga2'); assert.equal(W2.closed, false); assert.ok(S2.geo && S2.pts.length === 315, 'the ETAK centre line (315 points) and the map data');
+  assert.ok(Math.abs(W2.stage.finishS - 11495) < 15 && W2.L - W2.stage.finishS > 200 && W2.L - W2.stage.finishS < 320, 'finish and run-out: road ends ' + (W2.L - W2.stage.finishS) + ' m after the line');
+  assert.ok(Math.abs(S2.km - W2.stage.finishS / 1000) < 0.01, 'km on the cards = the finish');
+  assert.ok(W2.stage.splits.length === 2 && W2.stage.splits.every((s, k) => s > (k ? W2.stage.splits[k - 1] : 0) && s < W2.stage.finishS));
+  let worst = 0; for (let i = 0; i < W2.M - 20; i++) { const d = Math.abs(Math.atan2(R2.tx[i] * R2.tz[i + 20] - R2.tz[i] * R2.tx[i + 20], R2.tx[i] * R2.tx[i + 20] + R2.tz[i] * R2.tz[i + 20])); if (d > worst) worst = d; }
+  assert.ok(worst < 150 * Math.PI / 180, 'no lap of the roundabout: sharpest 60 m turn ' + (worst * 57.3).toFixed(0) + ' deg');
+  let k = 0; for (let i = 5; i < W2.M - 5; i++) k = Math.max(k, Math.abs(R2.curv[i]));
+  assert.ok(1 / k > 8, 'tightest corner ' + (1 / k).toFixed(1) + ' m (the hairpin)');
+  // the corners at the REAL junctions (ETAK): the roundabout, right onto road 115, the hairpin onto road 112, right at the manor
+  const turn = (s0, s1) => { const a = Math.round(s0 / W2.DS), b = Math.round(s1 / W2.DS); return Math.atan2(R2.tx[a] * R2.tz[b] - R2.tz[a] * R2.tx[b], R2.tx[a] * R2.tx[b] + R2.tz[a] * R2.tz[b]) * 57.3; }; // > 0 = right
+  for (const [s, dir, min] of [[973, 1, 80], [1890, 1, 55], [6990, 1, 115], [10365, 1, 80]]) { const t = turn(s - 45, s + 45); assert.ok(Math.sign(t) === dir && Math.abs(t) > min, 'turn at ' + s + ': ' + t.toFixed(0) + ' deg'); }
+  for (let i = 0; i < W2.M; i += 4) for (let j = i + 100; j < W2.M; j += 2) assert.ok(Math.hypot(R2.rx[i] - R2.rx[j], R2.rz[i] - R2.rz[j]) > 100, 'road near itself at ' + i * 3 + ' / ' + j * 3);
+  // heights: the LiDAR profile (80.6 m at Kõidama, 56-85 m), driveable grades, the viaduct deck carried level over the railway
+  assert.ok(Math.abs(R2.ry[0] - 80.6) < 0.3, 'start height ' + R2.ry[0].toFixed(2));
+  let g = 0; for (let i = 10; i < W2.M - 10; i++) g = Math.max(g, Math.abs(R2.ry[i + 10] - R2.ry[i - 10]) / 60);
+  assert.ok(g < 0.08, 'steepest grade over 60 m ' + (g * 100).toFixed(1) + ' %');
+  assert.ok(Math.min(...R2.ry) > 55.8 && Math.max(...R2.ry) < 85.5, 'heights 56-85 m');
+  for (let s = 0; s < W2.L; s += 150) assert.equal(W2.roadSurfAt(s), SURF.TARMAC);
+  const rv = W2.rivers[0]; assert.ok(rv && rv.rail && Math.abs(rv.s - 9136) < 4 && R2.ry[rv.idx] - rv.waterY > 4.5, 'the ETAK railway under the deck at 9.14 km');
+  assert.ok(W2.bridges.length === 1 && W2.bridges[0].s0 < 9136 && W2.bridges[0].s1 > 9136);
+  assert.ok(W2.stage.railx === 11570 && W2.stage.railx - W2.stage.finishS > 60, 'the level crossing where ETAK has it, after the finish');
+  // water: the road never in a lake
+  for (const LK of W2.lakes) for (let i = 0; i < W2.M; i += 3) assert.ok(LK.sd(R2.rx[i], R2.rz[i]) > W2.halfW, 'road out of ' + LK.name + ' at ' + i * W2.DS);
+  // every building near the road, all clear of it and out of the water
+  assert.ok(W2.houses.length > 600, 'buildings ' + W2.houses.length);
+  for (const h of W2.houses) {
+    const c = Math.cos(h.rot), sn = Math.sin(h.rot);
+    for (let i = 0; i < W2.M; i += 2) { const dx = R2.rx[i] - h.x, dz = R2.rz[i] - h.z; if (dx * dx + dz * dz > 6400) continue; const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      assert.ok(Math.hypot(Math.max(0, Math.abs(lx) - h.w / 2), Math.max(0, Math.abs(lz) - h.d / 2)) > W2.halfW, h.kind + ' on the road at s ' + i * W2.DS); }
+    for (const LK of W2.lakes) assert.ok(LK.sd(h.x, h.z) > -2, 'no house in ' + LK.name);
+  }
+  assert.deepEqual(W2.villages.map((v) => v.name), ['Kõidama', 'Reegoldi', 'Olustvere']);
+  // the trees the LiDAR shows within ~35 m; forest cover (open fields at 3 km, forest right at 5 km, the Olustvere alley left at 10 km)
+  const seen = new Set(); let nt = 0;
+  for (let i = 0; i < W2.M; i++) for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) { const cx = Math.floor(R2.rx[i] / W2.TC) + a, cz = Math.floor(R2.rz[i] / W2.TC) + b, key = cx + ',' + cz; if (seen.has(key)) continue; seen.add(key); nt += W2.treesInCell(cx, cz).length; }
+  assert.ok(nt > 2000, 'trees within ~35 m: ' + nt);
+  const side = (s, sd, off) => { const i = Math.round(s / W2.DS); return W2.forestAt(R2.rx[i] + R2.tz[i] * sd * off, R2.rz[i] - R2.tx[i] * sd * off); };
+  assert.ok(side(3000, 1, 40) < 0.15 && side(3000, -1, 40) < 0.15, 'fields at 3 km'); assert.ok(side(5000, -1, 40) > 0.5, 'forest at 5 km'); assert.ok(side(10000, 1, 30) > 0.5, 'trees at 10 km');
+  assert.ok(W2.tracks.length > 100, 'side roads ' + W2.tracks.length);
+});
+
+test('SS1 from open map data (28 Nov): the ETAK route along his new GPX, the notes moved to the real places, LiDAR heights, Tohvri bridge, the landmarks where ETAK has them', () => {
+  const S = STAGES[0];
+  assert.ok(S.geo && S.pts.length === 307, 'the ETAK centre line (307 points)');
+  assert.ok(OLD(0) === 0 && OLD(945) === 1013 && OLD(1475) === 1668 && OLD(4880) === 4875 && OLD(7300) === 7305, 'old pins -> the real junctions');
+  for (let k = 1; k < S.zones.length; k++) assert.ok(S.zones[k][0] === S.zones[k - 1][1], 'zones still join up at ' + S.zones[k][0]);
+  assert.ok(Math.abs(R.ry[0] - 39.6) < 0.3, 'start height ' + R.ry[0].toFixed(2));
+  let g = 0; for (let i = 10; i < W.M - 10; i++) g = Math.max(g, Math.abs(R.ry[i + 10] - R.ry[i - 10]) / 60);
+  assert.ok(g < 0.08, 'steepest grade over 60 m ' + (g * 100).toFixed(1) + ' %');
+  const rv = W.rivers[0]; assert.ok(rv && Math.abs(rv.s - 1013) < 4 && W.bridges[0].s0 < 1013 && W.bridges[0].s1 > 1013, 'Tohvri bridge over the Raudna where ETAK crosses it');
+  assert.ok(Math.abs(W.stage.gate - 66) < 3, 'the gate at the end of the drive');
+  assert.ok(W.stage.tower.off === 32 && Math.abs(W.stage.tower.s - 2087) < 3 && W.stage.chimney.off === 23, 'water tower and chimney where ETAK has them');
+  let worst = 0; for (let i = 0; i < W.M - 20; i++) { const d = Math.abs(Math.atan2(R.tx[i] * R.tz[i + 20] - R.tz[i] * R.tx[i + 20], R.tx[i] * R.tx[i + 20] + R.tz[i] * R.tz[i + 20])); if (d > worst) worst = d; }
+  assert.ok(worst < 140 * Math.PI / 180, 'no turn-back: sharpest 60 m turn ' + (worst * 57.3).toFixed(0));
+  const seen = new Set(); let nt = 0;
+  for (let i = 0; i < W.M; i++) for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) { const cx = Math.floor(R.rx[i] / W.TC) + a, cz = Math.floor(R.rz[i] / W.TC) + b, key = cx + ',' + cz; if (seen.has(key)) continue; seen.add(key); nt += W.treesInCell(cx, cz).length; }
+  assert.ok(nt > 3000, 'trees within ~35 m: ' + nt);
+  assert.ok(W.tracks.length > 40, 'side roads ' + W.tracks.length);
+});
+
+test('stage 3 (SS3 Suure-Jaani; 27 Nov: from open map data): the ETAK route along Lõhavere allee, LiDAR heights, the junction turns, gravel / asphalt by the notes, the lakes, every building off the road, the measured trees', () => {
+  const W3 = createWorld(11, { stage: STAGES[2] }), R3 = W3.road, S3 = STAGES[2];
+  assert.equal(S3.id, 'sauga3'); assert.equal(W3.closed, false); assert.ok(S3.geo && S3.pts.length === 201, 'the ETAK centre line (201 points) and the map data');
+  assert.ok(Math.abs(W3.stage.finishS - 5372) < 15 && W3.L - W3.stage.finishS > 100 && W3.L - W3.stage.finishS < 160, 'finish and run-out: road ends ' + (W3.L - W3.stage.finishS) + ' m after the line');
+  assert.ok(Math.abs(S3.km - W3.stage.finishS / 1000) < 0.02, 'km on the cards = the finish');
+  assert.ok(W3.stage.splits.every((s, k) => s > (k ? W3.stage.splits[k - 1] : 0) && s < W3.stage.finishS));
+  let worst = 0; for (let i = 0; i < W3.M - 20; i++) { const d = Math.abs(Math.atan2(R3.tx[i] * R3.tz[i + 20] - R3.tz[i] * R3.tx[i + 20], R3.tx[i] * R3.tx[i + 20] + R3.tz[i] * R3.tz[i + 20])); if (d > worst) worst = d; }
+  assert.ok(worst < 150 * Math.PI / 180, 'sharpest 60 m turn ' + (worst * 57.3).toFixed(0) + ' deg');
+  let k = 0; for (let i = 5; i < W3.M - 5; i++) k = Math.max(k, Math.abs(R3.curv[i]));
+  assert.ok(1 / k > 8, 'tightest corner ' + (1 / k).toFixed(1) + ' m');
+  // the junction corners: right onto Lõhavere tee, left at the park corner onto the allee, right onto road 57, left onto road 124,
+  // left onto Tiigilohu tn, right onto Kalda, left onto Nuutre tee, left onto Ilmatari tn (old distances, the road moved by <= 8 m)
+  const turn = (s0, s1) => { const a = Math.round(s0 / W3.DS), b = Math.round(s1 / W3.DS); return Math.atan2(R3.tx[a] * R3.tz[b] - R3.tz[a] * R3.tx[b], R3.tx[a] * R3.tx[b] + R3.tz[a] * R3.tz[b]) * 57.3; }; // > 0 = right (x east, z south)
+  for (const [s, dir, min] of [[267, 1, 90], [1490, -1, 50], [2115, 1, 70], [2193, -1, 90], [4155, -1, 65], [4434, 1, 55], [4809, -1, 90], [5268, -1, 60]]) {
+    const t = turn(s - 45, s + 45); assert.ok(Math.sign(t) === dir && Math.abs(t) > min, 'turn at ' + s + ': ' + t.toFixed(0) + ' deg');
+  }
+  { let w = 0; for (let i = Math.round(1560 / 3); i < Math.round(2040 / 3); i++) w = Math.max(w, Math.abs(R3.curv[i])); assert.ok(w < 1 / 300, 'the allee is straight: tightest radius ' + (1 / w).toFixed(0)); }
+  for (let i = 0; i < W3.M; i += 4) for (let j = i + 100; j < W3.M; j += 2) assert.ok(Math.hypot(R3.rx[i] - R3.rx[j], R3.rz[i] - R3.rz[j]) > 90 || j - i < 100, 'road near itself at ' + i * 3 + ' / ' + j * 3);
+  // heights: the LiDAR profile (80.4 m at Kõidama down to 67.3 m by the lakes), driveable grades
+  assert.ok(Math.abs(R3.ry[0] - 80.4) < 0.3, 'start height ' + R3.ry[0].toFixed(2));
+  let g = 0; for (let i = 10; i < W3.M - 10; i++) g = Math.max(g, Math.abs(R3.ry[i + 10] - R3.ry[i - 10]) / 60);
+  assert.ok(g < 0.07, 'steepest grade over 60 m ' + (g * 100).toFixed(1) + ' %');
+  assert.ok(Math.min(...R3.ry) > 67 && Math.max(...R3.ry) < 80.6, 'heights 67-80 m');
+  // surfaces: asphalt start, gravel lanes, town asphalt, gravel lanes, asphalt streets at the end (his Street View)
+  for (const [s, n] of [[100, 'TARMAC'], [800, 'GRAVEL'], [1500, 'GRAVEL'], [1900, 'TARMAC'], [2200, 'TARMAC'], [3400, 'TARMAC'], [4222, 'GRAVEL'], [4922, 'GRAVEL'], [5322, 'TARMAC']]) assert.equal(W3.roadSurfAt(s), SURF[n], 'surface at ' + s);
+  // water: Suure-Jaani järv and Kõpu järv from the map data, the road never in them but along them on Kalda
+  assert.ok(['Suure-Jaani järv', 'Kõpu järv'].every((nm) => W3.lakes.some((l) => l.name === nm)), 'the lakes');
+  for (const LK of W3.lakes) for (let i = 0; i < W3.M; i += 3) assert.ok(LK.sd(R3.rx[i], R3.rz[i]) > W3.halfW, 'road out of ' + LK.name + ' at ' + i * W3.DS);
+  { const i = Math.round(4500 / W3.DS); assert.ok(Math.min(...W3.lakes.map((l) => l.sd(R3.rx[i], R3.rz[i]))) < 20, 'Kalda runs along the water'); }
+  // every building near the road, all clear of it and out of the water
+  assert.ok(W3.houses.length > 900, 'buildings ' + W3.houses.length);
+  for (const h of W3.houses) {
+    const c = Math.cos(h.rot), sn = Math.sin(h.rot);
+    for (let i = 0; i < W3.M; i += 2) { const dx = R3.rx[i] - h.x, dz = R3.rz[i] - h.z; if (dx * dx + dz * dz > 6400) continue; const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      assert.ok(Math.hypot(Math.max(0, Math.abs(lx) - h.w / 2), Math.max(0, Math.abs(lz) - h.d / 2)) > W3.halfW, h.kind + ' on the road at s ' + i * W3.DS); }
+    for (const LK of W3.lakes) assert.ok(LK.sd(h.x, h.z) > -2, 'no house in ' + LK.name);
+  }
+  assert.deepEqual(W3.villages.map((v) => v.name), ['Kõidama', 'Lõhavere', 'Suure-Jaani']);
+  assert.ok(W3.stage.spire && W3.stage.spire.off === 186 && W3.stage.chimney && W3.stage.houseCell === 512, 'the church spire and chimney where ETAK has them, the bigger building pieces');
+  // the trees the LiDAR shows within ~35 m of the road; forest cover: fields at 1.0 km, the park corner, Nuutre tee, the spruce by Kalda
+  const seen = new Set(); let nt = 0;
+  for (let i = 0; i < W3.M; i++) for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) { const cx = Math.floor(R3.rx[i] / W3.TC) + a, cz = Math.floor(R3.rz[i] / W3.TC) + b, key = cx + ',' + cz; if (seen.has(key)) continue; seen.add(key); nt += W3.treesInCell(cx, cz).length; }
+  assert.ok(nt > 1200, 'trees within ~35 m: ' + nt);
+  const side = (s, sd, off) => { const i = Math.round(s / W3.DS); return W3.forestAt(R3.rx[i] + R3.tz[i] * sd * off, R3.rz[i] - R3.tx[i] * sd * off); };
+  assert.ok(side(1000, 1, 50) < 0.15 && side(1000, -1, 50) < 0.15, 'fields at 1.0 km');
+  assert.ok([1490, 1520].every((s) => side(s, 1, 12) > 0.6 && side(s, -1, 12) > 0.6), 'Lõhavere park corner');
+  assert.ok(side(4900, -1, 60) < 0.15 && side(4900, 1, 30) > 0.5, 'Nuutre tee: field right, forest left');
+  assert.ok(side(4520, -1, 30) > 0.5, 'spruce forest right of Kalda');
+  assert.ok(W3.tracks.length > 80, 'side roads ' + W3.tracks.length);
+});
+
+test('stage 4 (SS4 Vastemõisa; 27 Nov: from open map data): the ETAK route, LiDAR heights and ditches, the town corners, gravel then asphalt, the Lemmjõgi bridge, every building off the road, the measured trees', () => {
+  const W4 = createWorld(11, { stage: STAGES[3] }), R4 = W4.road, S4 = STAGES[3];
+  assert.equal(S4.id, 'sauga4'); assert.equal(W4.closed, false); assert.ok(S4.geo && S4.pts.length === 323, 'the ETAK centre line (323 points) and the map data');
+  assert.ok(Math.abs(W4.stage.finishS - 11100) < 15 && W4.L - W4.stage.finishS > 200 && W4.L - W4.stage.finishS < 300, 'finish and run-out: road ends ' + (W4.L - W4.stage.finishS) + ' m after the line');
+  assert.ok(Math.abs(S4.km - W4.stage.finishS / 1000) < 0.01, 'km on the cards = the finish');
+  assert.ok(S4.splits.length === 2 && S4.splits.every((s, k) => s > (k ? S4.splits[k - 1] : 0) && s < S4.finishS));
+  let k = 0; for (let i = 5; i < W4.M - 5; i++) k = Math.max(k, Math.abs(R4.curv[i]));
+  assert.ok(1 / k > 6.0, 'tightest corner ' + (1 / k).toFixed(1) + ' m');
+  let worst = 0; for (let i = 0; i < W4.M - 20; i++) { const d = Math.abs(Math.atan2(R4.tx[i] * R4.tz[i + 20] - R4.tz[i] * R4.tx[i + 20], R4.tx[i] * R4.tx[i + 20] + R4.tz[i] * R4.tz[i + 20])); if (d > worst) worst = d; }
+  assert.ok(worst < 155 * Math.PI / 180, 'no turn-back: sharpest 60 m turn ' + (worst * 57.3).toFixed(0) + ' deg (the hairpin onto J. Kõleri tn)');
+  const turn = (s0, s1) => { const a = Math.round(s0 / W4.DS), b = Math.round(s1 / W4.DS); return Math.atan2(R4.tx[a] * R4.tz[b] - R4.tz[a] * R4.tx[b], R4.tx[a] * R4.tx[b] + R4.tz[a] * R4.tz[b]) * 57.3; };
+  for (const [s, dir, min] of [[150, 1, 80], [260, -1, 90], [530, 1, 70], [595, 1, 70], [800, -1, 130]]) {
+    const t = turn(s - 45, s + 45); assert.ok(Math.sign(t) === dir && Math.abs(t) > min, 'turn at ' + s + ': ' + t.toFixed(0) + ' deg');
+  }
+  for (let i = 0; i < W4.M; i += 4) for (let j = i + 100; j < W4.M; j += 2) assert.ok(Math.hypot(R4.rx[i] - R4.rx[j], R4.rz[i] - R4.rz[j]) > (i * W4.DS < 800 ? 60 : 150), 'road near itself at ' + i * 3 + ' / ' + j * 3);
+  // heights: the LiDAR profile (73.4 m at the church, 68-89 m, the low point at the bridge), driveable grades, no invented crests
+  assert.ok(Math.abs(R4.ry[0] - 73.4) < 0.3, 'start height ' + R4.ry[0].toFixed(2));
+  let g = 0; for (let i = 10; i < W4.M - 10; i++) g = Math.max(g, Math.abs(R4.ry[i + 10] - R4.ry[i - 10]) / 60);
+  assert.ok(g < 0.08, 'steepest grade over 60 m ' + (g * 100).toFixed(1) + ' %');
+  assert.ok(Math.min(...R4.ry) > 67.5 && Math.max(...R4.ry) < 89.5, 'heights 68-89 m');
+  // the ground beside the road is the measured one: real ditches along much of the main road, none invented
+  let ditch = 0, n = 0; for (let i = 0; i < W4.M; i += 3) for (const sd of [1, -1]) { n++; const x = R4.rx[i] + R4.tz[i] * sd * 6.5, z = R4.rz[i] - R4.tx[i] * sd * 6.5; if (R4.ry[i] - W4.heightAt(x, z) > 0.5) ditch++; }
+  assert.ok(ditch > n * 0.25 && ditch < n * 0.75, 'ditches (0.5 m+ at 6.5 m out) at ' + (100 * ditch / n).toFixed(0) + ' % of the road sides');
+  for (const [s, nm] of [[100, 'GRAVEL'], [400, 'GRAVEL'], [700, 'GRAVEL'], [830, 'TARMAC'], [5000, 'TARMAC'], [11050, 'TARMAC']]) assert.equal(W4.roadSurfAt(s), SURF[nm], 'surface at ' + s);
+  // the Lemmjõgi under a bridge at 8.6 km (where the ETAK river crosses), the water below the deck
+  assert.ok(W4.bridges.length === 1 && W4.bridges[0].s0 < 8598 && W4.bridges[0].s1 > 8598, 'the bridge');
+  { const i = Math.round(8598 / W4.DS), rv = W4.rivers[0]; assert.ok(rv.waterY < R4.ry[i] - 1.5, 'water below the deck'); }
+  // water: the lakes of the map data, the road never in one
+  assert.ok(W4.lakes.length >= 4 && W4.lakes.some((l) => l.name === 'Tammeveski järv') && W4.lakes.some((l) => l.name === 'Suure-Jaani järv'), 'the lakes');
+  for (const LK of W4.lakes) for (let i = 0; i < W4.M; i += 3) assert.ok(LK.sd(R4.rx[i], R4.rz[i]) > W4.halfW, 'road out of ' + LK.name + ' at ' + i * W4.DS);
+  // every building near the road, all clear of it and out of the water
+  assert.ok(W4.houses.length > 600, 'buildings ' + W4.houses.length);
+  for (const h of W4.houses) {
+    const c = Math.cos(h.rot), sn = Math.sin(h.rot);
+    for (let i = 0; i < W4.M; i += 2) { const dx = R4.rx[i] - h.x, dz = R4.rz[i] - h.z; if (dx * dx + dz * dz > 6400) continue; const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      assert.ok(Math.hypot(Math.max(0, Math.abs(lx) - h.w / 2), Math.max(0, Math.abs(lz) - h.d / 2)) > W4.halfW, h.kind + ' on the road at s ' + i * W4.DS); }
+    for (const LK of W4.lakes) assert.ok(LK.sd(h.x, h.z) > -2, 'no house in ' + LK.name);
+  }
+  assert.deepEqual(W4.villages.map((v) => v.name), ['Suure-Jaani', 'Kobruvere', 'Vastemõisa']);
+  assert.ok(W4.stage.spire && W4.stage.spire.s < 40, 'the church spire at the start reaches the scene');
+  // the trees the LiDAR shows within ~35 m of the road; forest cover from the LiDAR (the cemetery left of Kingu tn, the forest at 6.2 km, the open field at 3.7 km)
+  const seen = new Set(); let nt = 0;
+  for (let i = 0; i < W4.M; i++) for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) { const cx = Math.floor(R4.rx[i] / W4.TC) + a, cz = Math.floor(R4.rz[i] / W4.TC) + b, key = cx + ',' + cz; if (seen.has(key)) continue; seen.add(key); nt += W4.treesInCell(cx, cz).length; }
+  assert.ok(nt > 1500, 'trees within ~35 m: ' + nt);
+  const side = (s, sd, off) => { const i = Math.round(s / W4.DS); return W4.forestAt(R4.rx[i] + R4.tz[i] * sd * off, R4.rz[i] - R4.tx[i] * sd * off); };
+  assert.ok(side(400, 1, 15) > 0.6, 'the cemetery'); assert.ok(side(3700, 1, 40) < 0.15, 'the field at 3.7 km'); assert.ok(side(4600, -1, 20) > 0.6, 'forest right in the S-bend');
+  // the side roads (streets, farm roads) are there as tracks
+  assert.ok(W4.tracks.length > 100, 'side roads ' + W4.tracks.length);
+});

@@ -1,0 +1,399 @@
+// Heavy rally-style car physics.
+//  - planar rigid body (position, yaw) driven by four tyre forces
+//  - heave / pitch / roll from four spring-dampers sampling the terrain, so load
+//    transfer, squat, dive, body roll and jumps come out of the same model
+//  - engine, gearbox, open or locking differentials, brakes, handbrake, ABS option
+//  - impact damage that dents the body, breaks parts and changes how it drives
+// Conventions: forward = (-sin yaw, -cos yaw), right = (cos yaw, -sin yaw),
+// yaw increases anticlockwise from above, pitch + = nose up, roll + = right side up.
+import { SURF_PARAMS, tireForce, tireOut } from '../src/tire.js';
+
+const G = 9.81;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+export const DEFAULTS = {
+  // body
+  mass: 1150, wheelbase: 2.6, cgToFront: 1.1, track: 1.5, cgHeight: 0.55, wheelR: 0.31,
+  inertiaYaw: 1900, inertiaPitch: 1900, inertiaRoll: 520, bodyR: 0.9, bodyReach: 1.35,
+  // suspension
+  kF: 30000, kR: 27000, cBump: 2400, cReb: 3600,
+  // (28 Nov, step 27, asked for by Ats: 'in a fast bend it stays more grounded') anti-roll bars stiffer (were 9000 / 5000): the roll stiffness
+  // is doubled with the same front / rear share, so the body leans half as much and the balance between the axles stays the same; rollDamp =
+  // a damper across each axle (N s/m on the difference of the two wheels' compression speeds), so the body settles instead of rocking
+  arbF: 33000, arbR: 23500, rollDamp: 1600,
+  lfree: 0.34, bumpStart: 0.2, kBump: 120000,
+  rideF: 0, rideR: 0, // (28 Nov, step 27) front / rear ride height on top of lfree (m): + raises that end; 0 / 0 = as before
+  // tyres
+  grip: 1.0, // global grip multiplier
+  surf: SURF_PARAMS,
+  // drivetrain
+  drive: 'AWD', awdFront: 0.4, engineScale: 0.9, idle: 850, launchRpm: 3200, redline: 6900,
+  gears: [3.62, 2.19, 1.52, 1.14, 0.9], reverseRatio: 3.4, finalDrive: 4.1, driveEff: 0.9,
+  engineBrake: 38, engineI: 0.12, wheelI: 1.4, shiftTime: 0.22,
+  diffLock: 55, diffLockMax: 650,
+  // brakes
+  brakeTorque: 4300, brakeBias: 0.62, handbrakeTorque: 4200, abs: false,
+  // aerodynamics
+  cdA: 0.68, rho: 1.2,
+  // controls
+  steerMaxAngle: 0.55, steerMinAngle: 0.2, steerSpeedRef: 22, steerRate: 2.8, steerReturn: 4.2,
+  steerAssist: 0.3, thrRise: 3.2, thrFall: 7, brkRise: 4.5, brkFall: 7,
+  // high-speed helpers for the T menu. The defaults change nothing; they fade in with speed (same curve as the steering lock)
+  steerRateHigh: 1, // multiplies the steering key speed at high speed (below 1 = calmer)
+  yawDamp: 0,       // extra yaw damping at high speed (1/s): stops snap rotation, like a stability system
+  hsGrip: 0,        // extra tyre grip at high speed (0.2 = 20 % more)
+  // how much of the wheel-lifting cornering moment the body may feel (see the roll code in step); 99 = no cap, as before 15 Nov
+  rollCap: 0.65, // (0.8 from 15 Nov to 28 Nov: lower = the inner wheels keep more of their load in a fast bend)
+  // damage
+  damageScale: 1, impactEnergyFull: 300000,
+};
+
+const TORQUE = [[600, 40], [1000, 130], [2000, 190], [3000, 225], [4000, 250], [5000, 250], [6000, 235], [6800, 205], [7300, 100]];
+function torqueCurve(rpm) {
+  if (rpm <= TORQUE[0][0]) return TORQUE[0][1];
+  for (let i = 1; i < TORQUE.length; i++) {
+    if (rpm <= TORQUE[i][0]) {
+      const a = TORQUE[i - 1], b = TORQUE[i];
+      return a[1] + ((b[1] - a[1]) * (rpm - a[0])) / (b[0] - a[0]);
+    }
+  }
+  return TORQUE[TORQUE.length - 1][1];
+}
+
+export function createCar(world, params) {
+  const P = params || JSON.parse(JSON.stringify(DEFAULTS));
+  if (!params) P.surf = SURF_PARAMS;
+  const a = P.cgToFront, b = P.wheelbase - P.cgToFront, hw = P.track / 2;
+  const wheels = [
+    { lon: a, lat: -hw, front: true }, { lon: a, lat: hw, front: true },
+    { lon: -b, lat: -hw, front: false }, { lon: -b, lat: hw, front: false },
+  ].map((w) => Object.assign(w, {
+    omega: 0, N: 0, comp: 0, h: 0, hPrev: null, surf: 0, slip: 0, slipLong: 0, slipLat: 0,
+    x: 0, y: 0, z: 0, spin: 0, steer: 0, dmg: 0, vcomp: 0, grounded: false, fx: 0, fy: 0,
+  }));
+
+  const car = {
+    P, world, wheels,
+    px: 0, pz: 0, y: 1, vx: 0, vz: 0, vy: 0,
+    yaw: 0, yawRate: 0, pitch: 0, pitchRate: 0, roll: 0, rollRate: 0,
+    u: 0, w: 0, speed: 0, thr: 0, brk: 0, str: 0, delta: 0,
+    gear: 1, shiftTimer: 0, rpm: 900, rpmW: 0, engineHealth: 1,
+    accLong: 0, accLat: 0, airborne: false, groundedCount: 4,
+    dmg: { front: 0, rear: 0, left: 0, right: 0 }, pullSign: 1,
+    parts: {}, events: [], dents: [], smoke: { amount: 0, dark: 0 },
+    odometer: 0, lastImpact: 0,
+  };
+
+  function reset(x, z, yaw) {
+    car.px = x; car.pz = z; car.yaw = yaw;
+    car.vx = car.vz = car.vy = 0; car.yawRate = car.pitchRate = car.rollRate = 0;
+    car.pitch = car.roll = 0; car.thr = car.brk = car.str = 0; car.gear = 1; car.shiftTimer = 0;
+    car.y = world.heightAt(x, z) + P.cgHeight + 0.02;
+    for (const w of wheels) { w.omega = 0; w.hPrev = null; w.N = 0; }
+    car.rpm = P.idle;
+  }
+  function repair() {
+    car.dmg.front = car.dmg.rear = car.dmg.left = car.dmg.right = 0;
+    car.engineHealth = 1; car.parts = {}; car.dents.length = 0; car.smoke.amount = 0; car.smoke.dark = 0;
+    for (const w of wheels) w.dmg = 0;
+    car.events.push({ type: 'repair' });
+  }
+  car.reset = reset;
+  car.repair = repair;
+  car.applyDamage = (...args) => applyDamage(...args); // exposed so traffic crashes use the same damage model (physics untouched)
+
+  // ---------- damage ----------
+  const PART_RULES = [
+    ['lightL', 'front', 0.3], ['lightR', 'front', 0.3], ['glassF', 'front', 0.5], ['bumperF', 'front', 0.45],
+    ['hood', 'front', 0.75], ['bumperR', 'rear', 0.45], ['trunk', 'rear', 0.75], ['glassR', 'rear', 0.55],
+    ['mirrorL', 'left', 0.35], ['doorL', 'left', 0.65], ['mirrorR', 'right', 0.35], ['doorR', 'right', 0.65],
+  ];
+  function applyDamage(sev, lon, lat, nxL, nzL, speed) {
+    const D = car.dmg, s = sev * P.damageScale;
+    const wf = clamp((lon - 0.6) / 1.5, 0, 1), wr = clamp((-lon - 0.6) / 1.5, 0, 1);
+    const wl = clamp((-lat - 0.2) / 0.7, 0, 1), wR = clamp((lat - 0.2) / 0.7, 0, 1);
+    D.front = Math.min(1, D.front + s * wf);
+    D.rear = Math.min(1, D.rear + s * wr);
+    D.left = Math.min(1, D.left + s * wl);
+    D.right = Math.min(1, D.right + s * wR);
+    if (wf > 0.3 && s > 0.05) car.pullSign = lat >= 0 ? 1 : -1;
+    for (const w of wheels) {
+      const dd = Math.hypot(w.lon - lon, w.lat - lat);
+      w.dmg = Math.min(1, w.dmg + s * Math.max(0, 1 - dd / 1.6) * 1.2);
+    }
+    car.engineHealth = Math.max(0.35, 1 - 0.65 * D.front);
+    for (const [name, zone, th] of PART_RULES) {
+      const st = car.parts[name] || 0;
+      if (st < 2 && D[zone] >= th) {
+        car.parts[name] = st + 1 > 1 && D[zone] >= th + 0.25 ? 2 : 1;
+        if (car.parts[name] !== st) car.events.push({ type: 'part', name, state: car.parts[name], lon, lat });
+      }
+    }
+    // a dent: where it hit (body space), how deep, and the direction it pushes the metal
+    car.dents.push({ lon, lat, y: 0.35 + Math.random() * 0.45, depth: Math.min(0.55, 0.05 + s * 0.9), radius: 0.35 + s * 1.3, nx: nxL, nz: nzL });
+    if (car.dents.length > 40) car.dents.shift();
+  }
+
+  // ---------- drivetrain helpers ----------
+  const drivenFront = () => (P.drive === 'FWD' ? 1 : P.drive === 'RWD' ? 0 : P.awdFront);
+
+  const hAt = new Float32Array(4);
+  let lastN = 0;
+
+  car.step = function step(dt, inp) {
+    const sinY = Math.sin(car.yaw), cosY = Math.cos(car.yaw);
+    const fx_ = -sinY, fz_ = -cosY, rx_ = cosY, rz_ = -sinY;
+    const m = P.mass;
+    const u = car.vx * fx_ + car.vz * fz_;
+    const w = car.vx * rx_ + car.vz * rz_;
+    car.u = u; car.w = w;
+    car.speed = Math.hypot(car.vx, car.vz);
+    const hsK = 1 - Math.exp(-((Math.abs(u) / P.steerSpeedRef) ** 2)); // 0 standing .. 1 fast
+
+    // ----- pedals -----
+    let thrT = 0, brkT = 0, wantRev = false;
+    if (inp.up && inp.down) brkT = 1;
+    else if (inp.down) { if (u > 1.5) brkT = 1; else { thrT = 1; wantRev = true; } }
+    else if (inp.up) { if (u < -1.5) brkT = 1; else thrT = 1; }
+    car.thr += clamp(thrT - car.thr, -dt * P.thrFall, dt * P.thrRise);
+    car.brk += clamp(brkT - car.brk, -dt * P.brkFall, dt * P.brkRise);
+    if (thrT > 0) {
+      if (wantRev && car.gear !== -1) car.gear = -1;
+      else if (!wantRev && car.gear === -1) { car.gear = 1; car.shiftTimer = 0.15; }
+    }
+    const steerT = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+    let rate = steerT === 0 ? P.steerReturn : P.steerRate * (1 + (P.steerRateHigh - 1) * hsK);
+    if (steerT !== 0 && car.str !== 0 && Math.sign(steerT) !== Math.sign(car.str)) rate *= 1.7;
+    car.str += clamp(steerT - car.str, -dt * rate, dt * rate);
+
+    const sp = Math.abs(u);
+    const dmax = P.steerMinAngle + (P.steerMaxAngle - P.steerMinAngle) * Math.exp(-((sp / P.steerSpeedRef) ** 2));
+    let delta = car.str * dmax;
+    if (P.steerAssist > 0 && u > 4) delta += clamp(Math.atan2(w, u) * P.steerAssist * 1.2, -0.3, 0.3);
+    delta += 0.06 * (car.dmg.right - car.dmg.left) + 0.07 * car.dmg.front * car.pullSign;
+    car.delta = delta;
+
+    // ----- wheel contact and suspension -----
+    let ng = 0, sumN = 0, sumNLon = 0, sumNLat = 0;
+    for (let i = 0; i < 4; i++) {
+      const W = wheels[i];
+      const wx = car.px + W.lon * fx_ + W.lat * rx_;
+      const wz = car.pz + W.lon * fz_ + W.lat * rz_;
+      const surf = world.surfaceAt(wx, wz);
+      const S = P.surf[surf];
+      const h = world.heightAt(wx, wz) + S.rough * world.N.n2(wx * 0.9 + 17, wz * 0.9 - 5);
+      const zc = car.y + W.lon * car.pitch + W.lat * car.roll;
+      const comp = P.lfree + (W.front ? P.rideF || 0 : P.rideR || 0) - (zc - (h + P.wheelR));
+      if (W.hPrev === null) W.hPrev = h;
+      const dh = (h - W.hPrev) / dt;
+      W.hPrev = h; W.h = h; W.surf = surf;
+      const vcomp = -(car.vy + W.lon * car.pitchRate + W.lat * car.rollRate - dh);
+      W.comp = comp; W.vcomp = vcomp; W.zc = zc;
+      W.x = wx; W.z = wz;
+      let F = 0;
+      if (comp > 0) {
+        const soft = 1 - 0.5 * W.dmg;
+        F = (W.front ? P.kF : P.kR) * soft * comp + (vcomp > 0 ? P.cBump : P.cReb) * soft * vcomp;
+        if (comp > P.bumpStart) F += P.kBump * (comp - P.bumpStart);
+      }
+      W.F = F;
+    }
+    for (const [i, j, k] of [[0, 1, P.arbF], [2, 3, P.arbR]]) {
+      const wi = wheels[i], wj = wheels[j];
+      if (wi.comp > 0 && wj.comp > 0) {
+        const t = k * (wi.comp - wj.comp) + (P.rollDamp || 0) * (wi.vcomp - wj.vcomp);
+        wi.F += t; wj.F -= t;
+      }
+    }
+    let slopeF = 0, slopeR = 0;
+    for (let i = 0; i < 4; i++) {
+      const W = wheels[i];
+      W.N = W.comp > 0 && W.F > 0 ? W.F : 0;
+      W.grounded = W.N > 0;
+      if (W.grounded) ng++;
+      sumN += W.N; sumNLon += W.N * W.lon; sumNLat += W.N * W.lat;
+      hAt[i] = W.h;
+    }
+    slopeF = ((hAt[0] + hAt[1]) / 2 - (hAt[2] + hAt[3]) / 2) / P.wheelbase;
+    slopeR = ((hAt[1] + hAt[3]) / 2 - (hAt[0] + hAt[2]) / 2) / P.track;
+    car.groundedCount = ng;
+    car.airborne = ng === 0;
+
+    // ----- drivetrain -----
+    const R = P.wheelR;
+    const frontShare = drivenFront();
+    const nDriven = P.drive === 'AWD' ? 4 : 2;
+    let wMean = 0, wCount = 0;
+    for (let i = 0; i < 4; i++) {
+      const drivenI = P.drive === 'AWD' || (P.drive === 'FWD' ? wheels[i].front : !wheels[i].front);
+      if (drivenI && !(inp.hand && !wheels[i].front && P.drive === 'AWD')) { wMean += Math.abs(wheels[i].omega); wCount++; }
+    }
+    wMean = wCount ? wMean / wCount : 0;
+    const gearRatio = car.gear > 0 ? P.gears[car.gear - 1] : car.gear < 0 ? P.reverseRatio : 0;
+    const total = gearRatio * P.finalDrive;
+    const rpmW = wMean * total * (30 / Math.PI);
+    car.rpmW = rpmW;
+    const rpm = Math.max(rpmW, P.idle + (P.launchRpm - P.idle) * car.thr * (1 - Math.min(1, rpmW / P.launchRpm)));
+    car.rpm += (rpm - car.rpm) * Math.min(1, dt * 18);
+    // automatic gearbox
+    if (car.shiftTimer > 0) car.shiftTimer -= dt;
+    else if (car.gear > 0) {
+      const down = 2100 + 1100 * car.thr;
+      if (rpmW > 6300 && car.gear < P.gears.length) { car.gear++; car.shiftTimer = P.shiftTime; }
+      else if (car.gear > 1 && rpmW < down) { car.gear--; car.shiftTimer = P.shiftTime * 0.6; }
+    }
+    let Te = 0;
+    if (car.shiftTimer <= 0 || car.gear < 0) {
+      const lim = clamp((P.redline + 200 - rpm) / 200, 0, 1);
+      Te = torqueCurve(rpm) * P.engineScale * car.thr * lim * car.engineHealth;
+      Te -= (1 - car.thr) * P.engineBrake * (rpm / P.redline) * Math.min(1, rpmW / 1000);
+    }
+    const Twheels = Te * total * P.driveEff * (car.gear < 0 ? -1 : 1);
+    const tw = [0, 0, 0, 0];
+    if (frontShare > 0) { tw[0] = tw[1] = (Twheels * frontShare) / 2; }
+    if (frontShare < 1) { tw[2] = tw[3] = (Twheels * (1 - frontShare)) / 2; }
+    for (const [i, j, share] of [[0, 1, frontShare], [2, 3, 1 - frontShare]]) {
+      if (share <= 0) continue;
+      const td = clamp(P.diffLock * (wheels[i].omega - wheels[j].omega), -P.diffLockMax, P.diffLockMax);
+      tw[i] -= td; tw[j] += td;
+    }
+    const drivenInertia = (P.engineI * total * total) / nDriven;
+
+    // ----- tyre forces -----
+    const holdBrake = car.speed < 1.0 && car.thr < 0.02 && car.brk < 0.02 && !inp.up && !inp.down;
+    let sumFu = 0, sumFw = 0, torqueYaw = 0;
+    for (let i = 0; i < 4; i++) {
+      const W = wheels[i];
+      const S = P.surf[W.surf];
+      const uw = u + car.yawRate * W.lat;
+      const ww = w - car.yawRate * W.lon;
+      const st = W.front ? delta : 0;
+      const cs = Math.cos(st), sn = Math.sin(st);
+      const vxw = uw * cs + ww * sn, vyw = -uw * sn + ww * cs;
+      W.steer = st;
+      const isDriven = P.drive === 'AWD' || (P.drive === 'FWD' ? W.front : !W.front);
+      const I = P.wheelI + (isDriven ? drivenInertia : 0);
+      const grip = P.grip * (1 + P.hsGrip * hsK) * (1 - 0.35 * W.dmg * 0.5);
+      let Tb = 0;
+      if (car.brk > 0) Tb = P.brakeTorque * car.brk * (W.front ? P.brakeBias / 2 : (1 - P.brakeBias) / 2);
+      if (inp.hand && !W.front) Tb += P.handbrakeTorque / 2;
+      if (holdBrake) Tb += 1800; // keeps the car put when nobody is touching the pedals
+      if (P.abs && car.brk > 0 && W.N > 0) {
+        const kap = (W.omega * R - vxw) / Math.max(Math.abs(vxw), 2);
+        const ka = S.kp * 1.3;
+        if (kap < -ka) Tb *= clamp(1 - (-kap - ka) / 0.08, 0, 1);
+      }
+      let omega = W.omega;
+      const trr = S.crr * W.N * R * clamp(omega / 1.5, -1, 1) + 0.03 * W.dmg * W.N * R * clamp(omega / 1.5, -1, 1);
+      if (W.N > 0) {
+        tireForce(S, W.N, vxw, vyw, omega * R, grip);
+        const fx0 = tireOut.fx;
+        tireForce(S, W.N, vxw, vyw, (omega + 0.6) * R, grip);
+        const dFx = (tireOut.fx - fx0) / 0.6;
+        const alpha = dt / I;
+        omega += (alpha * (tw[i] - R * fx0 - trr)) / (1 + alpha * R * Math.max(0, dFx));
+      } else {
+        omega += (dt / I) * (tw[i] - trr);
+      }
+      if (Tb > 0) {
+        const dw = (Tb * dt) / I;
+        omega = Math.abs(omega) <= dw ? 0 : omega - Math.sign(omega) * dw;
+      }
+      W.omega = omega;
+      W.spin += omega * dt;
+      if (W.N > 0) {
+        tireForce(S, W.N, vxw, vyw, omega * R, grip);
+        const D = Math.max(Math.abs(vxw), 2);
+        W.slipLong = (omega * R - vxw) / D; W.slipLat = vyw / D; W.slip = tireOut.s;
+        const fxw = tireOut.fx, fyw = tireOut.fy;
+        W.fx = fxw; W.fy = fyw;
+        const Fu = fxw * cs - fyw * sn, Fw = fxw * sn + fyw * cs;
+        sumFu += Fu; sumFw += Fw;
+        torqueYaw += -W.lon * Fw + W.lat * Fu;
+      } else { W.slip = 0; W.slipLong = 0; W.slipLat = 0; W.fx = W.fy = 0; }
+    }
+
+    // ----- body forces -----
+    const gfrac = ng / 4;
+    const Fu_g = -m * G * slopeF * gfrac, Fw_g = -m * G * slopeR * gfrac;
+    const spd = car.speed;
+    const dragK = 0.5 * P.rho * P.cdA * spd * (1 + 0.8 * (car.dmg.front + car.dmg.rear) * 0.5);
+    const ax = ((sumFu + Fu_g) * fx_ + (sumFw + Fw_g) * rx_ - dragK * car.vx) / m;
+    const az = ((sumFu + Fu_g) * fz_ + (sumFw + Fw_g) * rz_ - dragK * car.vz) / m;
+    car.accLong = (sumFu + Fu_g) / m; car.accLat = (sumFw + Fw_g) / m;
+    car.vx += ax * dt; car.vz += az * dt;
+    car.yawRate += (torqueYaw / P.inertiaYaw) * dt;
+    car.yawRate *= 1 - (0.15 + P.yawDamp * hsK) * dt; // a little aerodynamic and tyre-scrub damping (more at speed if asked)
+    car.yaw += car.yawRate * dt;
+    car.px += car.vx * dt; car.pz += car.vz * dt;
+
+    // vertical, pitch, roll
+    car.vy += ((sumN - m * G) / m) * dt;
+    car.y += car.vy * dt;
+    const pitchAcc = (sumNLon + sumFu * P.cgHeight) / P.inertiaPitch;
+    // (15 Nov, asked for by Ats) in a fast bend on a grippy road the car lifted both inner wheels and rode along on the outer two,
+    // balanced there. Now the part of the cornering force that tips the body is capped at rollCap (0.8) of what it takes to lift the
+    // inner wheels, so they stay on the ground. The forces that move the car along the road are not touched. Below the cap (about
+    // 1.1 g sideways with the standard car) every number is the same as before, to the last bit.
+    const tipMax = P.rollCap * m * G * hw, tipRaw = sumFw * P.cgHeight, tip = tipRaw > tipMax ? tipMax : tipRaw < -tipMax ? -tipMax : tipRaw;
+    const rollAcc = (sumNLat + tip) / P.inertiaRoll;
+    car.pitchRate += pitchAcc * dt; car.rollRate += rollAcc * dt;
+    if (ng === 0) { car.pitchRate *= 1 - 0.3 * dt; car.rollRate *= 1 - 0.5 * dt; }
+    // (28 Nov, step 27) the body's pitch and roll stops are solid: at the stop the speed into it is taken away. Before, it kept building up
+    // while the body sat at the stop, so the car stayed pinned there (on two wheels at 34 degrees of lean) until that speed had unwound
+    const pn = car.pitch + car.pitchRate * dt, rn = car.roll + car.rollRate * dt;
+    car.pitch = clamp(pn, -0.6, 0.6); if (pn !== car.pitch && pn * car.pitchRate > 0) car.pitchRate = 0;
+    car.roll = clamp(rn, -0.6, 0.6); if (rn !== car.roll && rn * car.rollRate > 0) car.rollRate = 0;
+    car.odometer += spd * dt;
+
+    // wheel render positions
+    for (const Wl of wheels) {
+      const l = Wl.zc - (Wl.h + R);
+      const lfw = P.lfree + (Wl.front ? P.rideF || 0 : P.rideR || 0), hang = Math.min(lfw - Wl.comp, lfw + 0.1);
+      Wl.y = Wl.zc - (Wl.comp > 0 ? hang : lfw + 0.1) + (Wl.comp > 0 ? 0 : 0);
+      if (l < 0) Wl.y = Wl.h + R;
+    }
+
+    // ----- collisions -----
+    const bodyR = P.bodyR;
+    for (const lc of [P.bodyReach, 0, -P.bodyReach]) {
+      const cx = car.px + lc * fx_, cz = car.pz + lc * fz_;
+      const hit = world.collideCircle(cx, cz, bodyR);
+      if (!hit) continue;
+      const nx = hit.nx, nz = hit.nz;
+      car.px += nx * hit.pen * 0.95; car.pz += nz * hit.pen * 0.95;
+      const relx = cx - nx * bodyR - car.px, relz = cz - nz * bodyR - car.pz;
+      const vcx = car.vx + car.yawRate * relz, vcz = car.vz - car.yawRate * relx;
+      const vn = vcx * nx + vcz * nz;
+      if (vn < 0) {
+        const e = hit.kind === 1 ? 0.1 : 0.25;
+        const rn = relz * nx - relx * nz;
+        const j = (-(1 + e) * vn) / (1 / m + (rn * rn) / P.inertiaYaw);
+        car.vx += (j * nx) / m; car.vz += (j * nz) / m; car.yawRate += (rn * j) / P.inertiaYaw;
+        const tx2 = -nz, tz2 = nx;
+        const vt = vcx * tx2 + vcz * tz2;
+        const rt = relz * tx2 - relx * tz2;
+        const jt = clamp(-vt / (1 / m + (rt * rt) / P.inertiaYaw), -0.35 * j, 0.35 * j);
+        car.vx += (jt * tx2) / m; car.vz += (jt * tz2) / m; car.yawRate += (rt * jt) / P.inertiaYaw;
+        const speed = -vn;
+        if (speed > 1.2) {
+          const lonN = -nx * fx_ - nz * fz_, latN = -nx * rx_ - nz * rz_;
+          const lon = lc + bodyR * lonN, lat = clamp(bodyR * latN, -0.95, 0.95);
+          const sev = clamp((0.5 * m * speed * speed) / P.impactEnergyFull, 0, 1);
+          applyDamage(sev, lon, lat, lonN, latN, speed);
+          car.lastImpact = speed;
+          car.events.push({ type: 'impact', speed, lon, lat, kind: hit.kind, sev });
+          car.vy += Math.min(2.5, speed * 0.05);
+        }
+      }
+    }
+
+    // smoke from a damaged engine bay
+    const df = car.dmg.front;
+    car.smoke.amount = df > 0.4 ? Math.min(1, (df - 0.4) * 2.2) : 0;
+    car.smoke.dark = df > 0.75 ? Math.min(1, (df - 0.75) * 4) : 0;
+  };
+
+  reset(world.spawn.x, world.spawn.z, world.spawn.yaw);
+  return car;
+}
