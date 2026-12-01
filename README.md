@@ -2,7 +2,9 @@
 
 An offline browser rally game built with three.js, set on real roads in the Estonian countryside. The whole game is one HTML file.
 
-**Play:** download [`play/gravel-road-rally.html`](play/gravel-road-rally.html) and open it in Chrome or Safari. No install or internet needed.
+**Play in the browser:** https://atsick.github.io/Sauga-Rally/
+
+**Play offline:** download [`play/gravel-road-rally.html`](play/gravel-road-rally.html) and open it in Chrome or Safari. No install or internet needed.
 
 ## What's in it
 
