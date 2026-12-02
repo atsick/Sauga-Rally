@@ -281,7 +281,7 @@ export function createRally(o) {
   if (!event && (page === 'grid' || page === 'service' || page === 'rally')) page = 'main';
   const totKm = stages.reduce((a, S) => a + (S.km || 0), 0);
   const MAIN0 = [['rally', 'Start rally', `${RALLY_NAME}: ${stages.length} stages, ${totKm.toFixed(1)} km. One car, a service park before every stage, times added up`],
-    ['stage', 'Single stage', 'Practise one stage against the clock'], ['garage', 'Garage', 'The cars: choose yours, car setup'],
+    ['stage', 'Single stage', 'Practise one stage against the clock'], ['free', 'Free drive', 'Any stage, no clock: the hidden jumps, jump records, the old quarry'], ['garage', 'Garage', 'The cars: choose yours, car setup'],
     ['standings', 'Standings', 'Best stage times and rally totals'], ['settings', 'Settings', 'Graphics, camera, time of day, sound, radio (P), keys'], ['name', 'Driver name', '']];
   // (step 42) 'Continue rally' on top when a saved rally is waiting
   const MAINS = () => { const x = !event && savedRally(); return x ? [['continue', 'Continue rally', (x.sum || 'The rally you left') + ' · saved ' + new Date(x.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })]].concat(MAIN0.map((m) => (m[0] === 'rally' ? ['rally', 'Start a new rally', 'Drops the saved rally'] : m))) : MAIN0; };
@@ -608,7 +608,11 @@ export function createRally(o) {
       if (!svcSkip.tyre && svcTyreAdvice()) { svcAsk = 'tyre'; showMenu(); return; }
     }
     applyService(); if (event.next === stageIndex) go('grid'); else nextStage(); } // (before SS1 the stage is here already)
+  // (3 Dec, step 62) FREE DRIVE from the main menu: choose a stage and a car, then straight into the free drive (no countdown, no clock);
+  // Backspace or the finish ends it (back to the stage list). The flag lives in sessionStorage, over the reload to another stage.
+  function setFreeRoam(v) { freeRoam = v; try { if (v) sessionStorage.setItem('rally_freeroam', '1'); else sessionStorage.removeItem('rally_freeroam'); } catch (e) { /* private mode */ } }
   function mainPick(id) {
+    setFreeRoam(id === 'free'); if (id === 'free') { go('stage'); return; }
     if (id === 'continue') continueRally();
     else if (id === 'rally') startRally();
     else if (id === 'settings') { if (o.openSettings) o.openSettings(); }
@@ -818,6 +822,10 @@ export function createRally(o) {
     if (o.onStart) o.onStart(); // (step 37: the spare wheels go in)
     // the weather of this run: the start weather, and maybe the change the forecast gave a chance of (?wchange=... forces it)
     outcome = drawOutcome(plan); turned = false; if (o.wxSet) o.wxSet(plan.start, plan.rainK, true); drawWx();
+    if (freeRoam) { // (step 62) the free drive from the main menu: off you go
+      state = 'free'; freeDone = false; t = 0; prog = st.startS; panel.style.display = 'none'; big.style.display = 'none'; setDock(null);
+      hud.announce('FREE DRIVE', 'no clock · F repairs the car · Backspace ends', 'good'); drawFree(); freeEl.style.display = 'block'; return;
+    }
     state = 'count'; cd = 5; cx0 = car.px; cz0 = car.pz; panel.style.display = 'none'; setDock(null); big.style.top = '84%'; big.style.display = 'block'; rev.rpm = 900; rev.thr = 0; reacted = false; big.dataset.n = ''; }
   function finish() {
     state = 'done';
@@ -861,13 +869,14 @@ export function createRally(o) {
   // (3 Dec, step 55, Ats: 'after I crash hard, ask to retire, but ask if I want to keep on driving until the end of the stage, the time does not
   // run, just for fun, F fixes the car; at the end of the stage it takes me on to the next stage without that part') THE FREE DRIVE: from the
   // WRECKED card (G). The result is already the Super Rally one (kept in the event when the car went out); nothing of the free drive counts.
-  let freeDone = false, freeT = 0;
+  let freeDone = false, freeT = 0, freeRoam = false;
+  try { freeRoam = sessionStorage.getItem('rally_freeroam') === '1'; } catch (e) { /* private mode */ }
   const freeEl = document.createElement('div'); // (in place of the timing bar: no clock)
   freeEl.style.cssText = 'position:fixed;left:20px;top:16px;z-index:20;display:none;padding:10px 16px;border-radius:10px;background:rgba(12,17,24,.82);color:#fff;font:15px system-ui,Segoe UI,Arial,sans-serif;pointer-events:none';
   document.body.appendChild(freeEl);
   function drawFree() {
     const I = o.freeInfo ? o.freeInfo() : null; // (steps 60-61: the jumps)
-    const J = I ? `<div style="opacity:.85;margin-top:4px;font-size:14px">Hidden jumps found: <b>${I.found} of ${I.hidden}</b> · longest jump: <b>${I.best ? Math.round(I.best) + ' m' : '-'}</b>${I.last ? ' (last ' + Math.round(I.last) + ' m)' : ''}</div>` : '';
+    const J = I ? `<div style="opacity:.85;margin-top:4px;font-size:14px">${I.quarry ? 'The old quarry · the way out: the tunnel (VÄLJAPÄÄS)' : `Hidden jumps found: <b>${I.found} of ${I.hidden}</b>${I.gate ? ' · and an old tunnel somewhere' : ''}`} · longest jump: <b>${I.best ? Math.round(I.best) + ' m' : '-'}</b>${I.last ? ' (last ' + Math.round(I.last) + ' m)' : ''}</div>` : '';
     freeEl.innerHTML = `<div style="font-weight:bold;font-size:20px;letter-spacing:.06em;color:#7fe08a">FREE DRIVE</div><div style="opacity:.85;margin-top:2px">${st.short} ${esc(st.name)} · no clock · ${((L - prog) / 1000).toFixed(1)} km to the finish</div>${J}<div style="opacity:.7;font-size:13px;margin-top:3px">${KBD('F')} repairs the car (free) &nbsp; ${KBD('Backspace')} ends</div>`;
   }
   function freeDrive() {
@@ -879,6 +888,7 @@ export function createRally(o) {
   }
   function endFree(atFinish) {
     if (state !== 'free') return;
+    if (freeRoam && !retired) { freeEl.style.display = 'none'; hud.announce('FREE DRIVE', atFinish ? 'the finish: back to the stages' : 'ended', 'good'); state = 'done'; again('stage'); return; }
     state = 'done'; resultsShown = true; freeDone = !!atFinish; freeEl.style.display = 'none';
     hud.setMission(st.short + ' ' + st.name, 'Out: ' + retired);
     showRetired();

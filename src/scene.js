@@ -940,7 +940,7 @@ export function createScene(world, renderer) {
     if (snowOn && snowU.value.x > 0.6) foliage.grassGroup.visible = false; // (the verge grass is under the snow)
     envDirty = true;
   }
-  function update(camX, camZ, focus, dt, budgetMs) {
+  function update(camX, camZ, focus, dt, budgetMs, shadowAt) { // (shadowAt: where the shadows are, if not at focus: the quarry, step 62)
     applyWeather(dt);
     places.update(dt);
     updateChunks(camX, camZ, budgetMs === undefined ? 4 : budgetMs);
@@ -953,7 +953,7 @@ export function createScene(world, renderer) {
     su.time.value += dt;
     envTimer += dt;
     if (envDirty && envTimer > 0.3) { envTimer = 0; refreshEnvironment(); }
-    let sfx = focus.x, sfy = focus.y, sfz = focus.z;
+    const SF = shadowAt || focus; let sfx = SF.x, sfy = SF.y, sfz = SF.z;
     if (FLAGS.shadow && Q.shadows) { // move the shadow box in whole shadow-map texels, so shadow edges do not crawl as the car moves
       const L = state.lightDir, tex = 2 * (Q.shadowRange || 55) / Q.shadowSize;
       shR.set(L.z, 0, -L.x); if (shR.lengthSq() < 1e-6) shR.set(1, 0, 0); shR.normalize(); shU.crossVectors(L, shR).normalize();

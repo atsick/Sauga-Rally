@@ -371,7 +371,7 @@ export function createWorld(seed = 11, opt = {}) {
   // (no sign: the opening in the verge is the clue). The path runs ~45 m to an earth kicker (2.1 m over 13 m, steepest at the lip: about
   // 18 deg) and goes on 115 m as the landing strip (trees kept back by the path). Chosen where the ground is fairly level and the landing
   // does not climb, away from water, other tracks, the start, the finish, the stage's own jumps and each other (1.2 km). bumpAt is the shape.
-  const hiddenJumps = [];
+  const hiddenJumps = []; let quarryGate = null;
   if (ST && ST.hidden !== false) {
     const fin = ST.finishNew || ST.finishS || (M - 1) * DS, s0 = (ST.startS || 0) + 600;
     const TCELL = 12, tcell = new Set(); for (const T of tracks) for (let k = 0; k < T.n; k++) tcell.add(key(Math.floor(T.x[k] / TCELL), Math.floor(T.z[k] / TCELL)));
@@ -410,6 +410,19 @@ export function createWorld(seed = 11, opt = {}) {
       for (const [px, pz] of pts) tcell.add(key(Math.floor(px / TCELL), Math.floor(pz / TCELL))); // (the next one keeps away from it)
     }
     hiddenJumps.sort((a, b) => a.s - b.s);
+    // (3 Dec, step 62) THE OLD QUARRY's tunnel (quarry.js): one more dirt path, 70 m, to a tunnel mouth in a limestone mound; a small
+    // rusty sign at the road. Open in the free drive only. Away from the hidden jumps (600 m); the most level place left.
+    let best = null;
+    for (const c of cands) {
+      if (hiddenJumps.some((h) => Math.abs(h.s - c.s) < 600)) continue;
+      let ok = true; for (let d = 0; d <= 80 && ok; d += 5) { const x = c.ex + c.ux * d, z = c.ez + c.uz * d; if (nearTrackPre(x, z) && d > 10) ok = false; }
+      if (ok && (!best || c.sc > best.sc)) best = c;
+    }
+    if (best) {
+      const c = best, pts = []; for (let d = 0; d <= 70; d += 5) pts.push([c.ex + c.ux * d, c.ez + c.uz * d]);
+      const T = addTrack(pts, SURF.DIRT, ''); T.hidden = true;
+      quarryGate = { s: c.s, x: c.ex + c.ux * 72, z: c.ez + c.uz * 72, ux: c.ux, uz: c.uz, rx: c.ex, rz: c.ez };
+    }
   }
   // track grid
   const tgrid = new Map();
@@ -721,7 +734,7 @@ export function createWorld(seed = 11, opt = {}) {
   const addToCells = (x0, z0, x1, z1, o) => { extraCount++; for (let cx = Math.floor((Math.min(x0, x1) - 2.5) / OG); cx <= Math.floor((Math.max(x0, x1) + 2.5) / OG); cx++) for (let cz = Math.floor((Math.min(z0, z1) - 2.5) / OG); cz <= Math.floor((Math.max(z0, z1) + 2.5) / OG); cz++) addO(key(cx, cz), o); };
   // (step 36) `rock` = the size of a boulder (m, the drawn stone): main.js scales the crash damage by it (a small stone dents the body
   // only, a big boulder does the full damage); 0 for posts, rails and everything else
-  function addCollider(x, z, r, rock) { addToCells(x - r, z - r, x + r, z + r, { pole: { x, z, r, rock: rock || 0 } }); }
+  function addCollider(x, z, r, rock, h) { addToCells(x - r, z - r, x + r, z + r, { pole: { x, z, r, rock: rock || 0, h } }); } // (h: its height, step 62)
   function addWall(x0, z0, x1, z1, r) { const dx = x1 - x0, dz = z1 - z0; addToCells(x0 - r, z0 - r, x1 + r, z1 + r, { wall: { x0, z0, dx, dz, l2: dx * dx + dz * dz || 1e-9, r: r || 0.1 } }); }
   const hit = { nx: 0, nz: 0, pen: 0, kind: 0, rock: 0 }; // kind: 1 tree, 2 pole (also boulders, rails, fences, walls), 3 house; rock: boulder size (step 36)
   // (step 38, Ats: 'a very narrow tree does the same damage as a big trunk') a tree's trunk as DRAWN (foliage.js sets W.trunkOf: the model's
@@ -831,7 +844,7 @@ export function createWorld(seed = 11, opt = {}) {
     road: { rx, rz, ry, tx, tz, curv }, jumps,
     spawn, villages, houses, poles,
     baseH, heightAt, surfaceAt, roadSurfAt, nearestRoad, roadYAt,
-    tracks, TW, nearestTrack, features, featureMask, waterAt, pois, crates, bumps, hiddenJumps,
+    tracks, TW, nearestTrack, features, featureMask, waterAt, pois, crates, bumps, hiddenJumps, quarryGate,
     treesInCell, TC, inHouse, collideCircle, addCollider, addWall, get extraColliders() { return extraCount; }, forestAt,
     N,
   };

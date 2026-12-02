@@ -26,6 +26,7 @@ import { createRadio } from './radio.js';
 import { createFaults } from './faults.js';
 import { createReplay } from './replay.js';
 import { createBreakables } from './breakables.js';
+import { createQuarry, buildGate } from './quarry.js';
 import { makePaceNotes, createPaceHud, addNotes } from './pacenotes.js';
 import { createStageCare } from './stagecare.js';
 import { createTyres, TYRE, WHEEL_NAMES, WHEEL_SHORT } from './tyres.js';
@@ -85,7 +86,14 @@ let tyreId = 'gravel'; try { tyreId = tyreById(localStorage.getItem('rally_tyre'
 function setTyre(id) { const T = tyreById(id); tyreId = T.id; TYRE_LOOK.uTread.value = T.tread; TYRE_LOOK.uBand.value.set(T.col); try { localStorage.setItem('rally_tyre', T.id); } catch (e) { /* private mode */ } }
 setTyre(tyreId);
 const { scene, camera } = sc;
-const car = createCar(world);
+// (step 62) the car drives on the world it is in: the stage, or the old quarry (quarry.js) while inside it; the stage's tunnel gate is
+// solid while it is closed
+let inQuarry = false, quarry = null, gate = null;
+const carWorld = Object.create(world);
+carWorld.heightAt = (x, z) => (inQuarry ? quarry.heightAt(x, z) : world.heightAt(x, z));
+carWorld.surfaceAt = (x, z) => (inQuarry ? quarry.surfaceAt(x, z) : world.surfaceAt(x, z));
+carWorld.collideCircle = (x, z, r, y) => (inQuarry ? quarry.collideCircle(x, z, r, y) : (gate && gate.blocks(x, z, r)) || world.collideCircle(x, z, r, y));
+const car = createCar(carWorld);
 const P = car.P;
 // (2 Dec, step 52b, Ats, with the step-38 game attached: 'the turning is excellent and exactly as I wanted it to be: make sure the newest
 // version has the same turning') HANDLING: 'classic' = the car up to step 38, to the last number (the rally standard again, and always the
@@ -451,6 +459,7 @@ addEventListener('blur', () => { for (const k in input) input[k] = false; });
 window.__input = input; // used by automated tests
 
 function recover() {
+  if (inQuarry) { const sp = quarry.spawn; car.reset(sp.x, sp.z, sp.yaw); fx.clearSkids(); return; } // (step 62: R in the quarry: back at the tunnel)
   const tr = world.nearestTrack(car.px, car.pz, 120), rr = world.nearestRoad(car.px, car.pz);
   if (tr && (!rr || tr.d < rr.d)) {
     const T = world.tracks[tr.ti], k = Math.min(tr.k, T.n - 2);
@@ -479,7 +488,7 @@ function updateDebris(dt) {
     d.age += dt;
     d.v.y -= 9.8 * dt;
     d.mesh.position.addScaledVector(d.v, dt);
-    const gy = world.heightAt(d.mesh.position.x, d.mesh.position.z) + 0.12;
+    const gy = carWorld.heightAt(d.mesh.position.x, d.mesh.position.z) + 0.12;
     if (d.mesh.position.y < gy) {
       d.mesh.position.y = gy;
       if (d.v.y < -1) d.v.y *= -0.3; else d.v.y = 0;
@@ -518,7 +527,7 @@ function updateCamera(dt) {
   const pull = (dist + clamp(sp * 0.03, 0, 1.2) * (1 - orb)) * Math.cos(cam.orbitPitch);
   let cx = car.px - fx_ * pull, cz = car.pz - fz_ * pull;
   let cy = car.y + height - 0.4 + Math.sin(cam.orbitPitch) * dist;
-  const gy = world.heightAt(cx, cz) + 0.9;
+  const gy = carWorld.heightAt(cx, cz) + 0.9;
   if (cy < gy) cy = gy;
   cam.shake *= Math.exp(-dt * 6);
   const rough = car.wheels.reduce((a, w) => a + SURF_PARAMS[w.surf].rough, 0) / 4;
@@ -700,6 +709,7 @@ const hud = { fps: $('fps') };
 const hudUI = createHud({ world, car, P, SURF_NAMES });
 const faults = RALLY ? createFaults({ car, hud: hudUI }) : null; // (step 49) mechanical trouble (faults.js), rally only
 const stageFx = RALLY ? createStageFx(world, scene) : null;
+gate = RALLY ? buildGate(scene, world) : null; // (step 62: the tunnel to the old quarry)
 // (step 52) the replay after a stage (replay.js): recorded during the run, played on the result card with L
 let replayDirt = 0, replayDebris = null;
 const replay = RALLY ? createReplay({ car, world,
@@ -742,16 +752,39 @@ function jumpMeter(dt) {
     }
     return;
   }
-  jumpM.t += dt; jumpM.top = Math.max(jumpM.top, car.y - 0.55 - world.heightAt(car.px, car.pz));
+  jumpM.t += dt; jumpM.top = Math.max(jumpM.top, car.y - 0.55 - carWorld.heightAt(car.px, car.pz));
   if (car.airborne) return;
   jumpM.air = false;
   const d = Math.hypot(car.px - jumpM.x, car.pz - jumpM.z);
   if (d < 8 || jumpM.t < 0.4) return;
-  const prev = jumpRec[stageKey] || 0, rec = d > prev;
-  jumpM.last = d; if (rec) { jumpRec[stageKey] = Math.round(d * 10) / 10; try { localStorage.setItem('rally_jumps_v1', JSON.stringify(jumpRec)); } catch (e) { /* private mode */ } }
+  const jk = inQuarry ? 'QUARRY' : stageKey, prev = jumpRec[jk] || 0, rec = d > prev;
+  jumpM.last = d; if (rec) { jumpRec[jk] = Math.round(d * 10) / 10; try { localStorage.setItem('rally_jumps_v1', JSON.stringify(jumpRec)); } catch (e) { /* private mode */ } }
   hudUI.announce('JUMP ' + Math.round(d) + ' m', 'air ' + jumpM.t.toFixed(1) + ' s · ' + Math.max(0, jumpM.top).toFixed(1) + ' m high · ' + (rec ? (prev ? 'NEW STAGE RECORD' : 'stage record') : 'record ' + Math.round(prev) + ' m'), rec ? 'good' : '');
 }
-function freeInfo() { const H = world.hiddenJumps || []; return { found: (hiddenFound[stageKey] || []).length, hidden: H.length, last: jumpM.last, best: jumpRec[stageKey] || 0 }; }
+function freeInfo() { const H = world.hiddenJumps || []; return { quarry: inQuarry, gate: !!gate, found: (hiddenFound[stageKey] || []).length, hidden: H.length, last: jumpM.last, best: jumpRec[inQuarry ? 'QUARRY' : stageKey] || 0 }; }
+// (3 Dec, step 62) THE OLD QUARRY (quarry.js): through the tunnel at the end of the stage's dirt path (open in the free drive). The quarry is
+// built the first time (a short fade), 40 km off; the stage stays as it is behind the camera's reach and is not streamed meanwhile.
+const fadeEl = document.createElement('div'); fadeEl.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:40;transition:opacity .35s';
+document.body.appendChild(fadeEl);
+let qFrozen = { x: 0, z: 0 }, qBusy = false, qMist = null;
+function fadeDo(fn) { if (qBusy) return; qBusy = true; fadeEl.style.opacity = '1'; setTimeout(() => { try { fn(); } finally { setTimeout(() => { fadeEl.style.opacity = '0'; qBusy = false; }, 60); } }, 380); }
+function enterQuarry() {
+  fadeDo(() => {
+    if (!quarry) quarry = createQuarry({ scene, world, breakables: world.breakables });
+    quarry.build(); qFrozen = { x: camera.position.x, z: camera.position.z }; qMist = sc.mist; sc.setMist(0); // (no morning mist down in the pit)
+    const v = Math.min(car.speed, 14), sp = quarry.spawn; inQuarry = true;
+    car.reset(sp.x, sp.z, sp.yaw); car.vx = -Math.sin(sp.yaw) * v; car.vz = -Math.cos(sp.yaw) * v; for (const w of car.wheels) w.omega = v / 0.31;
+    fx.clearSkids(); cam.init = false; document.getElementById('mapw').style.visibility = 'hidden';
+    hudUI.announce('VANA KARJÄÄR', 'the old quarry · two record jumps · the way out: the tunnel (follow VÄLJAPÄÄS)', 'good');
+  });
+}
+function leaveQuarry(quiet) {
+  const back = () => {
+    inQuarry = false; if (quarry) quarry.show(false); document.getElementById('mapw').style.visibility = ''; if (qMist !== null) { sc.setMist(qMist); qMist = null; }
+    if (!quiet && gate) { const G = gate.G; car.reset(G.x - G.ux * 9, G.z - G.uz * 9, Math.atan2(G.ux, G.uz)); fx.clearSkids(); cam.init = false; }
+  };
+  if (quiet) back(); else fadeDo(back);
+}
 function startReplay() {
   if (!replay || !rally || !replay.ready) return false;
   replayDirt = dirtAmt; replayDebris = new Set(debris); const st = world.stage;
@@ -766,8 +799,9 @@ if (stageFx && paceNotes) {
 }
 let inWater = 0;
 function waterSplash(dt) {
-  if (!stageFx || !stageFx.heroes.fords.length || !rally || rally.state === 'ready') { inWater = 0; return; }
-  const p = replay && replay.playing ? replay.s : rally.progress; let F = null; for (const f of stageFx.heroes.fords) if (p > f.s0 - 8 && p < f.s1 + 8) F = f;
+  if (!stageFx || (!stageFx.heroes.fords.length && !inQuarry) || !rally || rally.state === 'ready') { inWater = 0; return; }
+  const p = replay && replay.playing ? replay.s : rally.progress; let F = null;
+  if (inQuarry) { if (quarry.waterAt(car.px, car.pz) > -1e8) F = { y: quarry.waterY }; } else for (const f of stageFx.heroes.fords) if (p > f.s0 - 8 && p < f.s1 + 8) F = f; // (step 62: the quarry's lake)
   if (!F) { inWater = 0; return; }
   let n = 0; for (const w of car.wheels) if (w.h + 0.02 < F.y && w.grounded !== false) n++;
   const v = car.speed;
@@ -973,8 +1007,10 @@ function frame(now) {
   const benching = bench && bench.running;
   if (bench) bench.frameStart();
   if (!paused && !menuPaused && !hudUI.mapOpen) {
+    if (inQuarry && (!rally || rally.state !== 'free')) leaveQuarry(true); // (step 62: the free drive ended inside the quarry)
     if (benching) bench.drive(dt);
     else if (replay && replay.playing) { replay.step(dt); accT = 0; } // (step 52: the recording drives the car, the physics waits)
+    else if (qBusy) accT = 0; // (step 62: the fade in or out of the quarry: the car waits)
     else {
       accT += dt;
       let steps = 0;
@@ -995,6 +1031,8 @@ function frame(now) {
       if (replay) replay.record(rally, steps * STEP);
       if (car.speed > 1.5 && (!rally || rally.state !== 'ready')) for (const b of world.breakables.hits(car)) knock(b, false); // (step 57)
       jumpMeter(steps * STEP);
+      if (gate) { const free = !!rally && rally.state === 'free'; gate.setOpen(free); if (free && !inQuarry && !qBusy && gate.at(car.px, car.pz)) enterQuarry(); }
+      if (inQuarry && !qBusy && quarry.atExit(car.px, car.pz)) leaveQuarry();
     }
     if (traffic) traffic.update(dt, { camera, night: sc.state.night });
     if (police) police.update(dt, { camera });
@@ -1041,7 +1079,7 @@ function frame(now) {
   audio.quiet(paused || menuPaused || hudUI.mapOpen || !!(rally && rally.quiet));
   waterSplash(clamp(rawDt, 0, 0.1));
   if (faults) faults.update(clamp(rawDt, 0, 0.1), !!rally && rally.state === 'run', rally ? rally.progress : 0, world.stage ? world.stage.finishS : 1);
-  if (paceHud) paceHud.update(paceNotes, rally ? rally.progress : 0, car.speed, paceOn && !!rally && (rally.state === 'run' || rally.state === 'count' || rally.state === 'free') && !hudUI.mapOpen && !photo && !menu.isOpen);
+  if (paceHud) paceHud.update(paceNotes, rally ? rally.progress : 0, car.speed, paceOn && !inQuarry && !!rally && (rally.state === 'run' || rally.state === 'count' || rally.state === 'free') && !hudUI.mapOpen && !photo && !menu.isOpen);
   if (music) { // (step 40) the radio, or the garage loop when 'Garage loop' is chosen or no station can be reached
     const menuOn = musicOn && !!(rally && rally.quiet) && !photo, stageOn = musicOn && !!rally && !rally.quiet && !photo && radioStage !== 'off';
     if (radio) { radio.setMuted(audio.muted); radio.setVolume(radioVol); radio.update(clamp(rawDt, 0, 0.1), menuOn || stageOn, menuOn ? 1 : radioStage === 'full' ? 0.9 : 0.4); }
@@ -1053,7 +1091,7 @@ function frame(now) {
     viewShift(!!rally && !hudUI.mapOpen && !photo, rally ? rally.viewShift : 0);
   }
   focus.x = car.px; focus.y = car.y; focus.z = car.pz;
-  sc.update(camera.position.x, camera.position.z, focus, dt, 4);
+  if (inQuarry) sc.update(qFrozen.x, qFrozen.z, qFrozen, dt, 4, focus); else sc.update(camera.position.x, camera.position.z, focus, dt, 4); // (step 62)
   if (gOn) { // garage light: the same lights as on the stage (same shaders), set for a hall: high soft sun through the roof, more fill, no fog
     hemiL.intensity = 0.62; ambL.intensity = 0.55; sc.sun.intensity = 2.4; sc.sun.color.setRGB(1, 0.95, 0.88);
     sc.sun.position.set(focus.x + 28, focus.y + 85, focus.z + 40); sc.sun.target.position.set(focus.x, focus.y, focus.z);
