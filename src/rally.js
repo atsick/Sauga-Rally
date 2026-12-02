@@ -51,6 +51,7 @@ export function createRally(o) {
   // car shows them; only a small hint low down (the HUD stays clear of the arch)
   const lightsHtml = (n, go) => `<div style="font:600 15px ${FONT};text-align:center;opacity:.92;text-shadow:0 1px 4px #000;white-space:nowrap">${go ? '<span style="color:#7fe08a;font-size:22px">GO!</span>' : `start in ${n} · hold SPACE + &uarr; to rev on the handbrake · moving before green = +10 s`}</div>`;
     [0, 1, 2, 3, 4].map((k) => `<i style="display:block;width:58px;height:58px;border-radius:50%;background:${go ? '#38e070' : k < n ? '#ff2a1e' : '#2a2c30'};box-shadow:${go ? '0 0 26px #38e070' : k < n ? '0 0 24px #ff2a1e' : 'inset 0 2px 6px rgba(0,0,0,.6)'}"></i>`).join('') + '</div>';
+  let retired = null, retT = 0; // (step 48) why the car is out of this stage, and the time the stage then counts
   let state = 'ready', t = 0, cd = 0, prog = st.startS, nextSplit = 0, splits = [], lastBeat = '', jump = false, cx0 = 0, cz0 = 0, lastRun = null;
   let best = {};
   try { best = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { best = {}; }
@@ -284,13 +285,13 @@ export function createRally(o) {
   const footer = (left, ...btns) => `<div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div style="opacity:.8;flex:1;min-width:160px">${left || ''}</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">${btns.join('')}</div></div>`;
   const PW = () => Math.max(280, Math.min(568, Math.round(Math.min(620, innerWidth * 0.46) - 54))); // (inner width of the side panel)
   const CONTROLS = [
-    ['Driving', [['W / &uarr;', 'throttle'], ['S / &darr;', 'brake, then reverse'], ['A D / &larr; &rarr;', 'steer'], ['Space', 'handbrake'], ['R', 'back on the road (the clock keeps running)'], ['F', 'repair the car']]],
+    ['Driving', [['W / &uarr;', 'throttle'], ['S / &darr;', 'brake, then reverse'], ['A D / &larr; &rarr;', 'steer'], ['Space', 'handbrake'], ['R', 'back on the road (the clock keeps running)'], ['F', 'repair the car (+60 s; a huge crash ends the stage)']]],
     ['Menus', [['&uarr; &darr; &larr; &rarr;', 'choose'], ['Enter', 'OK / next step'], ['Backspace', 'back one step'], ['M', 'map of the stage'], ['T', 'car setup'], ['Esc', 'pause + menu: settings, restart']]],
     ['View and the rest', [['C', 'camera'], ['B', 'look back'], ['Q Z / mouse drag', 'look around the car'], ['O', 'photo mode'], ['[ ]', 'time of day'], ['1 2 3 4', 'graphics: Low, Medium, High, Ultra'], ['N', 'sound on / off']]],
   ];
   function legsHtml() { // the stages of the rally so far: time each, the stage record, and the total
     const td = 'padding:3px 8px';
-    return `<table style="width:100%;border-collapse:collapse;font-size:15px">${stages.map((S, k) => { const l = event.legs[k], rec = best[S.id] && best[S.id].all; return `<tr style="${l ? '' : 'opacity:.5'}"><td style="${td}">${S.short} ${S.name}</td><td style="${td};opacity:.7">${S.km ? S.km.toFixed(2) + ' km' : ''}</td><td style="${td};opacity:.6;font-size:13px">${l && rec ? 'record ' + fmt(rec.t) : ''}</td><td style="${td};font-weight:bold;text-align:right">${l ? fmt(l.t) : k === event.next ? 'next' : '--'}</td></tr>`; }).join('')}<tr style="border-top:1px solid #3a4656"><td style="${td};font-weight:bold">Rally time</td><td></td><td></td><td style="${td};font-weight:bold;text-align:right;color:#f2c14e">${fmt(evTotal())}</td></tr></table>`;
+    return `<table style="width:100%;border-collapse:collapse;font-size:15px">${stages.map((S, k) => { const l = event.legs[k], rec = best[S.id] && best[S.id].all; return `<tr style="${l ? '' : 'opacity:.5'}"><td style="${td}">${S.short} ${S.name}</td><td style="${td};opacity:.7">${S.km ? S.km.toFixed(2) + ' km' : ''}</td><td style="${td};opacity:.6;font-size:13px">${l && rec ? 'record ' + fmt(rec.t) : ''}</td><td style="${td};font-weight:bold;text-align:right">${l ? (l.sr ? '<span style="color:#ff8a6a;font-size:12px" title="' + esc(l.why || '') + '">SUPER RALLY </span>' : '') + fmt(l.t) : k === event.next ? 'next' : '--'}</td></tr>`; }).join('')}<tr style="border-top:1px solid #3a4656"><td style="${td};font-weight:bold">Rally time</td><td></td><td></td><td style="${td};font-weight:bold;text-align:right;color:#f2c14e">${fmt(evTotal())}</td></tr></table>`;
   }
   function eventStandingsHtml(hi) {
     if (!evBest.length) return '<div style="opacity:.6">No finished rallies yet.</div>';
@@ -642,6 +643,10 @@ export function createRally(o) {
   function again(toPage) { onRestart(!!event); page = toPage || (event ? 'grid' : 'tyres'); reset(); } // ('drive again' lands on the start line: weather + tyres)
   // after the results: in a rally on to the service page (or the final result after the last stage), otherwise drive the stage again
   function onward() {
+    if (retired && event && o.getDamage && o.setDamage) { // (step 48) Super Rally: the crew rebuilds the wreck (the body, the suspension, the engine; the tyres stay as they are)
+      const D = o.getDamage(); for (const z in D.dmg) D.dmg[z] = 0; if (D.bw) for (const z in D.bw) D.bw[z] = 0; D.w = D.w.map(() => 0); D.eh = 1; D.parts = {}; D.dents = [];
+      o.setDamage(D); event.cs = D; saveEvent(); retired = null;
+    }
     if (event && event.legs.length === event.next && event.legs.length > 0 && event.legs[event.legs.length - 1].id === st.id) {
       if (event.next >= stages.length) { finishRally(); const pos = totalsAfter(stages.length).findIndex((r) => r.me) + 1; again(pos >= 1 && pos <= 3 ? 'podium' : 'final'); } else again('service'); // (step 30: the top 3 get the podium first)
     } else again();
@@ -795,7 +800,7 @@ export function createRally(o) {
   function reset() {
     if (o.startLights) o.startLights(0, false); big.dataset.n = '';
     ensureField(); buildBubbles(); pens = [];
-    state = 'ready'; t = 0; cd = 0; jump = false; prog = st.startS; nextSplit = 0; splits = []; lastBeat = ''; resultsShown = true; finTok++;
+    retired = null; state = 'ready'; t = 0; cd = 0; jump = false; prog = st.startS; nextSplit = 0; splits = []; lastBeat = ''; resultsShown = true; finTok++;
     outcome = null; turned = false; if (o.wxSet) o.wxSet(plan.start, plan.rainK, true); // (back to the start weather)
     big.style.display = 'none'; hud.setMission(st.short + ' ' + st.name, 'In the menu'); showMenu(); resetSplitLabels(); drawBar(); drawWx(); drawClock(true);
   }
@@ -826,14 +831,45 @@ export function createRally(o) {
     finT = 0; ++finTok; // (update() shows the card once the car has stopped)
   }
   let resultsShown = true, finTok = 0;
-  function revealResults() { if (state !== 'done' || resultsShown) return; resultsShown = true; big.style.display = 'none'; showResults(resArgs[0], resArgs[1]); }
+  function revealResults() { if (state !== 'done' || resultsShown) return; resultsShown = true; big.style.display = 'none'; if (retired) showRetired(); else showResults(resArgs[0], resArgs[1]); }
+  // (2 Dec, step 48, his list item 5) OUT OF THE STAGE only after a HUGE crash (main.js decides: a hit that wrecks the car outright, or one
+  // that leaves two wheels' suspension broken). Most crashes are still fixed on the stage with F for +60 s. In a rally it is SUPER RALLY,
+  // as in the real championship: the crew rebuilds the car, you start the next stage, and this stage counts as the slowest finisher's time
+  // + 5:00 (SR_PEN). A single stage: retired, drive it again. The stage record and your runs list are not touched.
+  const SR_PEN = 300;
+  function retire(why) {
+    if (state !== 'run') return false;
+    state = 'done'; retired = why; nameDone = true; resultsShown = false;
+    const fin = (field || []).filter((r) => !r.dnf), slow = fin.length ? Math.max(...fin.map((r) => r.t)) : t;
+    retT = Math.max(slow, t) + SR_PEN;
+    const inEv = event && event.next === stageIndex && event.legs.length === stageIndex;
+    if (inEv) { event.legs.push({ id: st.id, t: retT, sr: true, why, tyre: tyre(), wx: o.wxNow || plan.start }); event.next = stageIndex + 1; saveEvent(); }
+    hud.setMission(st.short + ' ' + st.name, 'Out: ' + why);
+    panel.style.display = 'none'; setDock(null);
+    big.innerHTML = `OUT OF ${st.short}<div style="font-size:26px;margin-top:10px">${esc(why)}</div><div style="font-size:22px;margin-top:8px;color:#f2c14e">${inEv ? (event.next >= stages.length ? 'The car is wrecked: the rally ends here' : 'Super Rally: back for ' + stages[event.next].short + ' with the car rebuilt') : 'Retired from the stage'}</div>`;
+    big.style.color = '#ff8a6a'; big.style.textAlign = 'center'; big.style.top = '34%'; big.style.display = 'block';
+    finT = 0; ++finTok; return true;
+  }
+  function showRetired() {
+    const inEv = event && event.legs.length && event.legs[event.legs.length - 1].id === st.id, lastLeg = inEv && event.next >= stages.length;
+    layout(false);
+    const pos = inEv ? totalsAfter(event.legs.length).findIndex((r) => r.me) + 1 : 0;
+    const body = inEv
+      ? `<div style="margin-top:6px;font-size:15px;line-height:1.45">The car is too badly damaged to go on: <b>${esc(retired)}</b>.</div>
+         <div style="margin-top:8px;font-size:15px;line-height:1.45"><b>Super Rally</b>: ${st.short} counts as the slowest finisher's time + 5:00 = <b>${fmt(retT)}</b>.${lastLeg ? '' : ` Your crew rebuilds the car at the service park (no repair time used for the wreck) and you start ${stages[event.next].short}.`}</div>
+         <div style="margin-top:8px;opacity:.85">In the rally now: P${pos} of ${totalsAfter(event.legs.length).filter((r) => !r.dnf).length}</div>`
+      : `<div style="margin-top:6px;font-size:15px;line-height:1.45">The car is too badly damaged to go on: <b>${esc(retired)}</b>. No time for this run.</div>`;
+    const B = `<div style="margin-top:14px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">${second('data-menu', `${inEv && !lastLeg ? 'Give up the rally' : 'Main menu'} ${KBD('Backspace')}`)}${primary('data-go', `${inEv ? (lastLeg ? 'Rally result' : 'On to the service park') : 'Drive again'} ${KBD('Enter', true)}`)}</div>`;
+    panel.innerHTML = `<div class="fitIn">${head((inEv ? RALLY_NAME.toUpperCase() + ' · ' : '') + st.short + ' ' + st.name.toUpperCase() + ' · OUT OF THE STAGE')}${stepsHtml()}<div style="font-size:34px;font-weight:bold;color:#ff8a6a;margin-top:6px">WRECKED</div>${body}${B}</div>`;
+    panel.style.display = 'block'; fitPanel(panel);
+  }
   // the physics sees the player's keys only during the run and after the finish; at the start the car is parked on the handbrake
   const hold = { up: false, down: false, left: false, right: false, hand: true };
   const stopBrake = { up: true, down: true, left: false, right: false, hand: false }; // (throttle + brake together = brake only in car.js, never reverse)
   function input(keys) {
     stopBrake.left = keys.left; stopBrake.right = keys.right;
     if (state === 'run') return keys;
-    if (state === 'done') return car.speed > 1.2 ? stopBrake : hold; // past the flying finish the car brakes to a stop by itself (step 36: main.js autoStop also steers it along the road, per physics step)
+    if (state === 'done') return retired ? hold : car.speed > 1.2 ? stopBrake : hold; // past the flying finish the car brakes to a stop by itself (step 36: main.js autoStop also steers it along the road, per physics step)
     keyUp = keys.up; keyHand = keys.hand;
     // (step 29, his wish: the false start back) on the HANDBRAKE (Space) the car is held and the throttle brings the revs up (the sound only);
     // throttle or brake without it lets the car go: moving before green = JUMP START, +10 s
@@ -847,7 +883,7 @@ export function createRally(o) {
       const n = Math.max(0, Math.min(5, Math.ceil(cd)));
       if (big.dataset.n !== String(n)) { big.dataset.n = String(n); big.innerHTML = lightsHtml(n, n === 0); if (o.startLights) o.startLights(n, n === 0); }
       const revUp = keyUp && keyHand; rev.thr += ((revUp ? 1 : 0) - rev.thr) * Math.min(1, dt * 8); rev.rpm += ((revUp ? 6400 + Math.sin(cd * 23) * 250 : 900) - rev.rpm) * Math.min(1, dt * (revUp ? 4.5 : 2.5));
-      if (cd <= 0) { state = 'run'; t = 0; big.dataset.n = ''; setTimeout(() => { if (state !== 'count') { big.style.display = 'none'; if (o.startLights) o.startLights(0, false); } }, 900); }
+      if (cd <= 0) { state = 'run'; t = 0; big.dataset.n = ''; setTimeout(() => { if (state === 'run') { big.style.display = 'none'; if (o.startLights) o.startLights(0, false); } }, 900); }
       drawBar();
       return;
     }
@@ -900,7 +936,7 @@ export function createRally(o) {
     const enter = code === 'Enter' || code === 'NumpadEnter';
     if (state === 'done') {
       if (!resultsShown) { if (enter || code === 'Backspace') { revealResults(); return true; } return false; }
-      if (enter) { if (!nameDone && lastRun && mine().runs.includes(lastRun)) confirmName(); else onward(); return true; }
+      if (enter) { if (!retired && !nameDone && lastRun && mine().runs.includes(lastRun)) confirmName(); else onward(); return true; }
       if (code === 'ArrowRight' || code === 'ArrowLeft' || code === 'Tab' || code === 'KeyD' || code === 'KeyA') { resultTab(code === 'ArrowLeft' || code === 'KeyA' ? -1 : 1); return true; } // (step 38: the card's tabs)
       if (code === 'Backspace') { event = null; saveEvent(true); again('main'); return true; }
       return false;
@@ -958,13 +994,14 @@ export function createRally(o) {
   }
   reset();
   return {
+    retire, get retired() { return retired; },
     update, input, key, reset, start() { if (!event) page = 'car'; startStage(); }, go, startRally, get event() { return event; }, setDriver, confirmName, get page() { return page; }, get driver() { return driver; }, refresh() { if (state === 'ready') showMenu(); },
     // (20 Nov) for main.js: the garage behind the menu pages, the camera round the car at the start line, the car sounds off in menus,
     // how far the picture is shifted right (the panel is on the left), M on a menu page, the car setup panel, restart / main menu from Esc
     get garage() { return state === 'ready' && GARAGE_PAGES.has(page); }, get showcase() { return state === 'ready' && (page === 'grid' || page === 'tyres'); },
     get quiet() { return state === 'ready' || (state === 'done' && resultsShown); }, get viewShift() { return state === 'ready' && page !== 'podium' ? (o.setupOpen ? 0.03 : 0.2) : 0; },
     get podium() { if (!(state === 'ready' && page === 'podium' && event)) return null; return totalsAfter(stages.length).filter((r) => !r.dnf).slice(0, 3).map((r) => ({ name: r.name, me: !!r.me, suit: r.me ? (o.suitOf ? o.suitOf(event.car) : 0xc8102e) : RIVAL_SUIT[r.id] || 0x3a4a5a })); },
-    get cheer() { return state === 'done' && field && (1 + field.filter((r) => !r.dnf && r.t < t).length) <= 3; },
+    get cheer() { return state === 'done' && !retired && field && (1 + field.filter((r) => !r.dnf && r.t < t).length) <= 3; },
     mapKey, closePreview, setup, get resultsShown() { return resultsShown; },
     restart() { again(); }, toMain() { if (event && state !== 'ready') { event = null; saveEvent(true); } again('main'); },
     setVisible(v) { bar.style.visibility = v ? 'visible' : 'hidden'; },

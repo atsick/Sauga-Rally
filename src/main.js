@@ -565,10 +565,23 @@ function crowdNear() {
   crowdOut.k = Math.min(1, sw / 8); crowdOut.pan = sw > 0 ? sp / sw : 0;
   return crowdOut;
 }
+// (2 Dec, step 48, his list item 5) a HUGE CRASH puts the car out of the stage (rally.retire: Super Rally in a rally). Two ways: one hit
+// that wrecks the car outright (severity, after the stone / thin-tree softening of stagecare.js, 0.7 and up = straight into something
+// solid at about 70 km/h), or a hard hit (0.35 and up, about 50 km/h) that leaves two or more wheels' suspension broken (wheel damage
+// 0.98+, usually from earlier crashes not repaired with F). Everything less is still driven on, or fixed with F for +60 s.
+const WRECK = { hit: 0.7, sus: 0.35, wheel: 0.98 };
+function wreckCheck(e) {
+  if (!rally || rally.state !== 'run' || rally.retired || !rally.retire) return;
+  const eff = e.sev * (e.mech === undefined ? 1 : e.mech), broken = car.wheels.filter((w) => w.dmg >= WRECK.wheel).length;
+  if (eff < WRECK.sus || (eff < WRECK.hit && broken < 2)) return;
+  const what = e.kind === 1 ? 'a tree' : e.kind === 3 ? 'a building' : e.rock ? 'a boulder' : 'a post or a rail', kmh = Math.round(e.speed * 3.6);
+  rally.retire((eff >= WRECK.hit ? 'into ' + what + ' at ' + kmh + ' km/h' : 'the suspension broken: ' + what + ' at ' + kmh + ' km/h'));
+}
 function handleEvents() {
   const ev = car.events;
   for (const e of ev) {
     if (e.type === 'impact') {
+      wreckCheck(e);
       const f = [-Math.sin(car.yaw), -Math.cos(car.yaw)], r = [Math.cos(car.yaw), -Math.sin(car.yaw)];
       const x = car.px + f[0] * e.lon + r[0] * e.lat, z = car.pz + f[1] * e.lon + r[1] * e.lat;
       const n = Math.min(24, 4 + Math.floor(e.speed * 1.6));
@@ -824,7 +837,7 @@ function frame(now) {
       while (accT >= STEP && steps < 20) {
         const n0 = care ? care.before() : 0;
         const chg = tyres && tyres.change; // (step 37: during a wheel change the car stands on the handbrake and the clock runs 4x)
-        car.step(STEP, chg ? holdKeys : done && care ? care.autoStop(input) : keys);
+        car.step(STEP, chg ? holdKeys : done && care && !rally.retired ? care.autoStop(input) : keys);
         if (care) care.after(n0);
         if (tyres) { if (chg) { if (running) rally.addTime(STEP * (TYRE.changeSpeed - 1)); tyres.changeStep(STEP * TYRE.changeSpeed); } else tyres.step(STEP, running); }
         if (traffic) traffic.collidePlayer(); accT -= STEP; steps++;
