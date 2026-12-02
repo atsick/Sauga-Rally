@@ -707,6 +707,7 @@ const replay = RALLY ? createReplay({ car, world,
     for (let i = debris.length - 1; i >= 0; i--) if (!replayDebris.has(debris[i])) { scene.remove(debris[i].mesh); debris.splice(i, 1); } // (the pieces the replay threw)
     if (rally) rally.showCard(true);
   } }) : null;
+if (replay && world.onTreeBreak) { const ob = world.onTreeBreak; world.onTreeBreak = (t, vx, vz) => { ob(t, vx, vz); replay.treeBroke(t); }; } // (step 56)
 function startReplay() {
   if (!replay || !rally || !replay.ready) return false;
   replayDirt = dirtAmt; replayDebris = new Set(debris); const st = world.stage;

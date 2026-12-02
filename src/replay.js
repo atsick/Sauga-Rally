@@ -134,7 +134,7 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent }) {
   // (3 Dec, Ats: 'it shows the damage from the start as it was when I finished') THE DAMAGE AS IT CAME: a snapshot each time it changes
   // (the dents, the parts: bumpers, doors, bonnet, lights, glass; the bent wheels), and the crashes themselves (the impact and part events:
   // sparks, the bang, the shake, a part flying off), played again when the replay passes them
-  let snaps = [], sig = '', events = []; // [{ i, dents, parts, w }], [{ i, e }]
+  let snaps = [], sig = '', events = [], trees = []; // [{ i, dents, parts, w }], [{ i, e }], [{ i, t }] (step 56: the snapped trees)
   let playing = false, paused = false, t = 0, cams = null, camI = 0, tv = true, saved = null, savedDmg = null, snapAt = -1, lastI = -1, dist = null;
   const cur = new Float32Array(STRIDE), keep = new Float32Array(STRIDE);
   const look = { x: 0, y: 0, z: 0, fov: 30, heli: null, init: false };
@@ -150,7 +150,7 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent }) {
   document.body.appendChild(el);
   const q = (s) => el.querySelector(s);
 
-  function clear() { n = 0; acc = 0; tail = 0; done = false; fin = false; snaps = []; sig = ''; events = []; cams = null; dist = null; }
+  function clear() { n = 0; acc = 0; tail = 0; done = false; fin = false; snaps = []; sig = ''; events = []; trees = []; cams = null; dist = null; }
   const dmgNow = () => ({ dents: car.dents.slice(), parts: Object.assign({}, car.parts), w: car.wheels.map((w) => w.dmg || 0) });
   function setDmg(D) {
     car.dents.length = 0; for (const x of D.dents) car.dents.push(x);
@@ -196,7 +196,11 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent }) {
     // the damage up to here; the crashes passed since the last frame happen again (not when skipping with the arrows)
     let k = 0; while (k + 1 < snaps.length && snaps[k + 1].i <= i) k++;
     if (k !== snapAt && snaps[k]) { snapAt = k; setDmg(snaps[k]); }
-    if (lastI >= 0 && i > lastI && i - lastI < REPLAY.hz) for (const v of events) if (v.i > lastI && v.i <= i) car.events.push(Object.assign({}, v.e));
+    const TR = world.treeReplay;
+    if (lastI >= 0 && i > lastI && i - lastI < REPLAY.hz) {
+      for (const v of events) if (v.i > lastI && v.i <= i) car.events.push(Object.assign({}, v.e));
+      if (TR) for (const v of trees) if (v.i > lastI && v.i <= i) TR.fall(v.t);
+    } else if (TR) for (const v of trees) { if (v.i <= i) TR.settle(v.t); else TR.stand(v.t); } // (a jump: each tree as it was then)
     lastI = i;
     const ix = Math.min(n - 1, i + (f > 0.5 ? 1 : 0)); return ix;
   }
@@ -204,6 +208,7 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent }) {
     if (rec) { rec = false; done = n > REPLAY.hz * 2; } // (the card can come before the tail is in)
     if (!done || playing || n < 2) return false;
     if (!cams) plan();
+    if (world.treeReplay) for (const v of trees) world.treeReplay.stand(v.t); // (step 56: up again until the car comes)
     saved = new Float32Array(STRIDE); readCar(car, saved, HEAD); if (car.smoke) { saved[2] = car.smoke.amount; saved[3] = car.smoke.dark; } savedDmg = dmgNow(); saved[4] = dirt ? dirt.get() : 0;
     playing = true; paused = false; t = 0; camI = 0; tv = true; snapAt = -1; lastI = -1; look.init = false; look.heli = null;
     q('[data-st]').textContent = (info && info.short) || ''; q('[data-name]').textContent = (info && info.name) || '';
@@ -214,6 +219,7 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent }) {
   function stop() {
     if (!playing) return;
     playing = false; el.style.display = 'none';
+    if (world.treeReplay) for (const v of trees) world.treeReplay.settle(v.t);
     writeCar(car, saved, HEAD); if (car.smoke) { car.smoke.amount = saved[2]; car.smoke.dark = saved[3]; } setDmg(savedDmg); if (dirt) dirt.set(saved[4]); car.events.length = 0;
     if (onEnd) onEnd();
   }
@@ -264,8 +270,9 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent }) {
     return true; // (no other key works during the replay)
   }
   // (ready is asked on the result card only: the recording may still be taking the last seconds)
+  function treeBroke(t) { if (rec && !playing) trees.push({ i: n, t }); }
   return {
-    record, play, stop, step, camera, key,
+    record, play, treeBroke, stop, step, camera, key,
     get ready() { return (done || rec) && !playing && n > REPLAY.hz * 2; }, get playing() { return playing; }, get tv() { return tv; },
     get s() { return playing ? cur[1] : 0; }, get length() { return len(); }, get cams() { return cams; }, get samples() { return n; },
   };

@@ -631,10 +631,11 @@ export function createFoliage(world, colorAt, renderer) {
       stumps = new THREE.InstancedMesh(g, m, 48); stumps.count = 0; stumps.castShadow = true; stumps.receiveShadow = true; stumps.frustumCulled = false;
       treeGroup.add(stumps);
     }
-    if (stumps.count >= 48) return;
+    if (stumps.count >= 48) return -1;
     const r = Math.max(0.035, t.tr || 0.08);
     _m0.compose(_ax.set(t.x, t.y - 0.25, t.z), _q.identity(), new THREE.Vector3(r, h + 0.25, r));
     stumps.setMatrixAt(stumps.count++, _m0); stumps.instanceMatrix.needsUpdate = true;
+    return stumps.count - 1;
   }
   function findInst(t) {
     const C = tCells.get(pKey(Math.floor(t.x / TS), Math.floor(t.z / TS)));
@@ -647,11 +648,27 @@ export function createFoliage(world, colorAt, renderer) {
     const side = (hash2(Math.floor(t.x * 7), Math.floor(t.z * 7), 132) - 0.5) * 0.7, dx = (vx / v) * Math.cos(side) - (vz / v) * Math.sin(side), dz = (vx / v) * Math.sin(side) + (vz / v) * Math.cos(side);
     const o = treeLook(t, tLook), c = Math.cos(t.rot), sn = Math.sin(t.rot);
     const m0 = new Float32Array([c * o.sx, 0, -sn * o.sx, 0, 0, o.s, 0, 0, sn * o.sx, 0, c * o.sx, 0, t.x, t.y - 0.2, t.z, 1]);
-    falling.push({ t, m0, h, ax: [dz, 0, -dx], end: 1.38 + 0.12 * hash2(Math.floor(t.x), Math.floor(t.z), 133), t0: -1 });
-    addStump(t, h);
+    const F = { t, m0, h, ax: [dz, 0, -dx], end: 1.38 + 0.12 * hash2(Math.floor(t.x), Math.floor(t.z), 133), t0: -1 };
+    falling.push(F);
+    t.brk = { m0, h, ax: F.ax, end: F.end, stump: addStump(t, h) }; // (step 56: kept for the replay)
     // the far billboard of its block goes (the rear-view mirror shows the billboards)
     const bk = pKey(Math.floor(t.x / IB), Math.floor(t.z / IB)), R = blocks.get(bk);
     if (R) { dropBlock(R); blocks.set(bk, makeBlock(R.bx, R.bz)); }
+  };
+  // (3 Dec, step 56, Ats: 'the replay shows the fallen trees from the start, before they were hit') the replay stands a snapped tree up
+  // again (its stump hidden), lets it fall when the replayed car hits it, and puts it down where it lay at the end
+  function setInst(t, m) { const I = findInst(t); if (I) { I.G.srcM.set(m, I.i * 16); for (const B of I.G.buf) B.sum = -1; if (lastPack) packTrees(I.C, ...lastPack); } }
+  const _mz = new THREE.Matrix4().makeScale(0, 0, 0);
+  function stumpShow(t, on) {
+    if (!stumps || !t.brk || t.brk.stump < 0) return;
+    if (on) _m0.compose(_ax.set(t.x, t.y - 0.25, t.z), _q.identity(), new THREE.Vector3(Math.max(0.035, t.tr || 0.08), t.brk.h + 0.25, Math.max(0.035, t.tr || 0.08)));
+    stumps.setMatrixAt(t.brk.stump, on ? _m0 : _mz); stumps.instanceMatrix.needsUpdate = true;
+  }
+  const unfall = (t) => { for (let n = falling.length - 1; n >= 0; n--) if (falling[n].t === t) falling.splice(n, 1); };
+  if (world.stage) world.treeReplay = {
+    stand(t) { if (!t.brk) return; unfall(t); if (t.fallM) t.fallEnd = t.fallM; t.fallM = null; setInst(t, t.brk.m0); stumpShow(t, false); },
+    fall(t) { if (!t.brk) return; unfall(t); t.fallM = null; stumpShow(t, true); falling.push({ t, m0: t.brk.m0, h: t.brk.h, ax: t.brk.ax, end: t.brk.end, t0: -1 }); },
+    settle(t) { if (!t.brk) return; unfall(t); if (t.fallEnd) { t.fallM = t.fallEnd; setInst(t, t.fallM); } else falling.push({ t, m0: t.brk.m0, h: t.brk.h, ax: t.brk.ax, end: t.brk.end, t0: -1e9 }); stumpShow(t, true); },
   };
   function stepFalls(time) {
     for (let n = falling.length - 1; n >= 0; n--) {
