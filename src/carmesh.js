@@ -2004,7 +2004,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.125, 0.085), mudK * 0.9);`
     function reset() { lastDents = -1; for (const k in parts) parts[k].state = -1; uni.uHL.value = 0; uni.uHR.value = 0; uni.uGlassF.value = 0; uni.uGlassR.value = 0; }
     function setDirt(v) { uni.uDirt.value = v; }
     parts.glassF = { holder: new Ue(), mesh: new Ue(), state: 0 }; parts.glassR = { holder: new Ue(), mesh: new Ue(), state: 0 };
-    return { root, body, wheels, parts, update, sync, debris, reset, tails: [], setDirt, paintMat: paint, siren };
+    function redent(A) { applyDents(A.dents); lastDents = A.dents.length; } // (3 Dec: the replay's dents, the same number but others)
+    return { root, body, wheels, parts, update, sync, debris, reset, redent, tails: [], setDirt, paintMat: paint, siren };
   };
 })();
 

@@ -207,9 +207,20 @@ const SLIDERS = [
 const panel = $('tune');
 const ui = { rows: [], saved: {} };
 try { ui.saved = JSON.parse(localStorage.getItem('rally_tune_v1') || '{}'); } catch (e) { ui.saved = {}; }
+// (3 Dec, step 53, Ats: the step-37/38 files 'stay on the road, amazing', the GitHub version 'awful', and step 52b 'did not change anything',
+// though the car code is now the step-38 one to the digit (test/handling38.test.mjs) and the whole game drives the same line on the same
+// keys (test/ab38.mjs). What is left is what the browser keeps: the car setup saved by the game (sliders, tyre grip per surface, ABS, drive),
+// kept apart for each address (the GitHub link has its own, the downloaded files share another), so the GitHub link brought back whatever was
+// set there while the car was sliding. ONCE, in the rally game: a car setup saved before this version is put aside (rally_tune_before53)
+// and the car starts from the standard setup; the picture quality, the time of day and the police choice stay.
+if (RALLY && ui.saved && ui.saved.P && (ui.saved.rev || 0) < 53) {
+  try { localStorage.setItem('rally_tune_before53', JSON.stringify(ui.saved)); } catch (e) { /* private mode */ }
+  const o = ui.saved; ui.saved = { rev: 53, quality: o.quality, hour: o.hour, hourSet: o.hourSet, police: o.police };
+  try { localStorage.setItem('rally_tune_v1', JSON.stringify(ui.saved)); } catch (e) { /* private mode */ }
+}
 let hourSet = false;
 function save() {
-  const o = { rev: 52, P: {}, mu: SURF_PARAMS.map((s) => s.mu), drive: P.drive, abs: P.abs, hour: sc.state.hour, hourSet, quality: sc.quality, police: police ? police.enabled : true };
+  const o = { rev: 53, P: {}, mu: SURF_PARAMS.map((s) => s.mu), drive: P.drive, abs: P.abs, hour: sc.state.hour, hourSet, quality: sc.quality, police: police ? police.enabled : true };
   for (const s of SLIDERS) if (s[1]) o.P[s[1]] = P[s[1]];
   try { localStorage.setItem('rally_tune_v1', JSON.stringify(o)); } catch (e) { /* private mode */ }
   return o;
@@ -670,13 +681,18 @@ const hudUI = createHud({ world, car, P, SURF_NAMES });
 const faults = RALLY ? createFaults({ car, hud: hudUI }) : null; // (step 49) mechanical trouble (faults.js), rally only
 const stageFx = RALLY ? createStageFx(world, scene) : null;
 // (step 52) the replay after a stage (replay.js): recorded during the run, played on the result card with L
-let replayDirt = 0;
+let replayDirt = 0, replayDebris = null;
 const replay = RALLY ? createReplay({ car, world,
+  dirt: { get: () => dirtAmt, set: (v) => { dirtAmt = v; } }, redent: () => { if (carMesh.redent) carMesh.redent(car); },
   heroes: () => (stageFx ? [stageFx.heroes.hairpin && stageFx.heroes.hairpin.s, ...stageFx.heroes.fords.map((f) => f.s), stageFx.heroes.crest && stageFx.heroes.crest.s, ...(world.jumps || []).map((J) => J.s)].filter((v) => v > 0) : []),
-  onEnd: () => { dirtAmt = replayDirt; cam.init = false; carMesh.sync(car); if (rally) rally.showCard(true); } }) : null;
+  onEnd: () => {
+    dirtAmt = replayDirt; cam.init = false; carMesh.sync(car); carMesh.debris.length = 0; // (the parts already off at the end stay off: no new pieces)
+    for (let i = debris.length - 1; i >= 0; i--) if (!replayDebris.has(debris[i])) { scene.remove(debris[i].mesh); debris.splice(i, 1); } // (the pieces the replay threw)
+    if (rally) rally.showCard(true);
+  } }) : null;
 function startReplay() {
   if (!replay || !rally || !replay.ready) return false;
-  replayDirt = dirtAmt; const st = world.stage;
+  replayDirt = dirtAmt; replayDebris = new Set(debris); const st = world.stage;
   if (!replay.play({ short: st ? st.short : '', name: st ? st.name : '' })) return false;
   rally.showCard(false); return true;
 }

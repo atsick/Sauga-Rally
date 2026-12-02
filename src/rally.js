@@ -15,6 +15,7 @@
 // top 20 (remembered for next time in 'rally_driver') and shown in the standings.
 
 import { FAULT_INFO } from './faults.js';
+import { BUILD } from './version.js';
 import { RIVALS, rivalById, idealProfile, stageResults, rivalPos, hashStr, DIFFICULTY, bioOf, traitsOf, titleNotes, sweepGrip, sweepTime, sweepText } from './rivals.js';
 import { WX_NAMES, TYRES, tyreById, drawTyre, forecastText, makePlan, drawOutcome, wxLabel, WX_ICON, tyreScore, tyresFor, tyreForPlan } from './weather.js';
 
@@ -501,7 +502,7 @@ export function createRally(o) {
         <div style="display:grid;gap:6px;margin-top:10px">${(MAIN = MAINS()).map(([id, t, d], k) => btn(`data-main="${id}"`, k === sel, id === 'name'
           ? `<b style="font-size:18px">${t}</b> <input data-drv maxlength="16" value="${esc(driver)}" placeholder="type your name" style="margin-left:10px;width:180px;font:inherit;color:#fff;background:#0e141b;border:1px solid #3a4656;border-radius:6px;padding:3px 8px">`
           : `<b style="font-size:18px">${t}</b><br><span style="opacity:.7;font-size:13px">${d}</span>`)).join('')}</div>
-        ${hint(`${KBD('&uarr;')} ${KBD('&darr;')} choose &nbsp; ${KBD('Enter', true)} OK &nbsp; ${KBD('Esc')} settings`)}`;
+        ${hint(`${KBD('&uarr;')} ${KBD('&darr;')} choose &nbsp; ${KBD('Enter', true)} OK &nbsp; ${KBD('Esc')} settings`)}<div style="margin-top:6px;font-size:11.5px;opacity:.45">Version: ${BUILD}</div>`;
     } else if (page === 'rally') {
       const rows = stages.map((S) => `<div style="display:flex;gap:10px;align-items:baseline;background:#16202b;border:1px solid #2c3644;border-radius:8px;padding:4px 10px"><b style="font-size:15px;min-width:118px">${S.short} ${S.name}</b><span style="flex:1;opacity:.75;font-size:12.5px">${S.km ? S.km.toFixed(2) + ' km' : ''} · ${surfMix(S)}</span><span style="font-size:12.5px;white-space:nowrap"><span style="opacity:.6">record</span> ${(best[S.id] && best[S.id].all) ? `<b style="color:#f2c14e">${fmt(best[S.id].all.t)}</b>` : '--'}</span></div>`).join('');
       h = head(RALLY_NAME.toUpperCase() + ' · CHOOSE THE SEASON') + stepsHtml() + `<div style="font:bold 30px/1.1 ${FONT}">${RALLY_NAME}</div>

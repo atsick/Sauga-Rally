@@ -25,7 +25,7 @@ const CF = ['px', 'y', 'pz', 'vx', 'vy', 'vz', 'yaw', 'pitch', 'roll', 'yawRate'
 const WF = ['x', 'z', 'h', 'comp', 'steer', 'spin', 'slip', 'slipLong', 'surf', 'grounded'];
 const ANG = new Set([6]); // yaw: the short way round
 const STEPPED = new Set(['gear', 'airborne', 'surf', 'grounded']);
-const HEAD = 4; // per sample: the stage clock, the progress along the stage, the engine smoke (amount, how dark)
+const HEAD = 5; // per sample: the stage clock, the progress along the stage, the engine smoke (amount, how dark), the dirt on the car
 export const STRIDE = HEAD + CF.length + 4 * WF.length;
 const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 
@@ -128,11 +128,14 @@ export function crownGrid(world, path, reach = 60) {
 
 const fmtT = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
 
-export function createReplay({ car, world, heroes, onEnd }) {
+export function createReplay({ car, world, heroes, onEnd, dirt, redent }) {
   const cap = Math.ceil(REPLAY.hz * 60 * REPLAY.maxMin);
   let buf = new Float32Array(STRIDE * 2048), n = 0, acc = 0, tail = 0, rec = false, armed = false, done = false, fin = false;
-  let dents = [], dentN = -1; // [{ i, dents }]: the dents as they came
-  let playing = false, paused = false, t = 0, cams = null, camI = 0, tv = true, saved = null, savedDents = null, dentAt = -1, dist = null;
+  // (3 Dec, Ats: 'it shows the damage from the start as it was when I finished') THE DAMAGE AS IT CAME: a snapshot each time it changes
+  // (the dents, the parts: bumpers, doors, bonnet, lights, glass; the bent wheels), and the crashes themselves (the impact and part events:
+  // sparks, the bang, the shake, a part flying off), played again when the replay passes them
+  let snaps = [], sig = '', events = []; // [{ i, dents, parts, w }], [{ i, e }]
+  let playing = false, paused = false, t = 0, cams = null, camI = 0, tv = true, saved = null, savedDmg = null, snapAt = -1, lastI = -1, dist = null;
   const cur = new Float32Array(STRIDE), keep = new Float32Array(STRIDE);
   const look = { x: 0, y: 0, z: 0, fov: 30, heli: null, init: false };
   // the screen: REPLAY in the corner, the TV caption, the keys
@@ -147,12 +150,19 @@ export function createReplay({ car, world, heroes, onEnd }) {
   document.body.appendChild(el);
   const q = (s) => el.querySelector(s);
 
-  function clear() { n = 0; acc = 0; tail = 0; done = false; fin = false; dents = []; dentN = -1; cams = null; dist = null; }
+  function clear() { n = 0; acc = 0; tail = 0; done = false; fin = false; snaps = []; sig = ''; events = []; cams = null; dist = null; }
+  const dmgNow = () => ({ dents: car.dents.slice(), parts: Object.assign({}, car.parts), w: car.wheels.map((w) => w.dmg || 0) });
+  function setDmg(D) {
+    car.dents.length = 0; for (const x of D.dents) car.dents.push(x);
+    car.parts = Object.assign({}, D.parts); car.wheels.forEach((w, k) => { w.dmg = D.w[k]; });
+    if (redent) redent(); // (the mesh redraws the dents: their number alone may not change, 40 at most)
+  }
   function push(rally) {
     if (n >= cap) return;
     if ((n + 1) * STRIDE > buf.length) { const b = new Float32Array(buf.length * 2); b.set(buf); buf = b; }
-    const o = n * STRIDE; buf[o] = rally.time; buf[o + 1] = rally.progress; buf[o + 2] = car.smoke ? car.smoke.amount : 0; buf[o + 3] = car.smoke ? car.smoke.dark : 0; readCar(car, buf, o + HEAD);
-    if (car.dents.length !== dentN) { dentN = car.dents.length; dents.push({ i: n, dents: car.dents.slice() }); }
+    const o = n * STRIDE; buf[o] = rally.time; buf[o + 1] = rally.progress; buf[o + 2] = car.smoke ? car.smoke.amount : 0; buf[o + 3] = car.smoke ? car.smoke.dark : 0; buf[o + 4] = dirt ? dirt.get() : 0; readCar(car, buf, o + HEAD);
+    const dl = car.dents[car.dents.length - 1], g = car.dents.length + ':' + (dl ? dl.lon + ',' + dl.depth : '') + '|' + JSON.stringify(car.parts) + '|' + car.wheels.map((w) => (w.dmg || 0).toFixed(3)).join(',');
+    if (g !== sig) { sig = g; snaps.push({ i: n, ...dmgNow() }); }
     n++;
   }
   // every frame, after the physics: record during the run and a little past the finish
@@ -165,6 +175,7 @@ export function createReplay({ car, world, heroes, onEnd }) {
     else if (st === 'done' && rec) { fin = true; tail += dt; if (tail > REPLAY.tail) { rec = false; done = n > REPLAY.hz * 2; } }
     else { rec = false; if (st !== 'done') { done = false; fin = false; } return; }
     if (!rec) return;
+    for (const e of car.events) if (e.type === 'impact' || e.type === 'part') events.push({ i: n, e: Object.assign({}, e) }); // (every frame: none is missed)
     acc += dt * REPLAY.hz; if (acc < 1) return; acc = Math.min(acc - 1, 1);
     push(rally);
   }
@@ -181,18 +192,20 @@ export function createReplay({ car, world, heroes, onEnd }) {
   function apply() { // the recording at time t into the car
     const T = t * REPLAY.hz, i = Math.min(n - 2, Math.floor(T)), f = clamp(T - i, 0, 1);
     mix(buf, i * STRIDE, (i + 1) * STRIDE, f, cur);
-    writeCar(car, cur, HEAD); if (car.smoke) { car.smoke.amount = cur[2]; car.smoke.dark = cur[3]; }
-    // the dents up to here (the car mesh redraws them when their number changes)
-    let k = 0; while (k + 1 < dents.length && dents[k + 1].i <= i) k++;
-    if (k !== dentAt && dents[k]) { dentAt = k; car.dents.length = 0; for (const x of dents[k].dents) car.dents.push(x); }
+    writeCar(car, cur, HEAD); if (car.smoke) { car.smoke.amount = cur[2]; car.smoke.dark = cur[3]; } if (dirt) dirt.set(cur[4]);
+    // the damage up to here; the crashes passed since the last frame happen again (not when skipping with the arrows)
+    let k = 0; while (k + 1 < snaps.length && snaps[k + 1].i <= i) k++;
+    if (k !== snapAt && snaps[k]) { snapAt = k; setDmg(snaps[k]); }
+    if (lastI >= 0 && i > lastI && i - lastI < REPLAY.hz) for (const v of events) if (v.i > lastI && v.i <= i) car.events.push(Object.assign({}, v.e));
+    lastI = i;
     const ix = Math.min(n - 1, i + (f > 0.5 ? 1 : 0)); return ix;
   }
   function play(info) {
     if (rec) { rec = false; done = n > REPLAY.hz * 2; } // (the card can come before the tail is in)
     if (!done || playing || n < 2) return false;
     if (!cams) plan();
-    saved = new Float32Array(STRIDE); readCar(car, saved, HEAD); if (car.smoke) { saved[2] = car.smoke.amount; saved[3] = car.smoke.dark; } savedDents = car.dents.slice();
-    playing = true; paused = false; t = 0; camI = 0; tv = true; dentAt = -1; look.init = false; look.heli = null;
+    saved = new Float32Array(STRIDE); readCar(car, saved, HEAD); if (car.smoke) { saved[2] = car.smoke.amount; saved[3] = car.smoke.dark; } savedDmg = dmgNow(); saved[4] = dirt ? dirt.get() : 0;
+    playing = true; paused = false; t = 0; camI = 0; tv = true; snapAt = -1; lastI = -1; look.init = false; look.heli = null;
     q('[data-st]').textContent = (info && info.short) || ''; q('[data-name]').textContent = (info && info.name) || '';
     el.style.display = 'block';
     apply();
@@ -201,7 +214,7 @@ export function createReplay({ car, world, heroes, onEnd }) {
   function stop() {
     if (!playing) return;
     playing = false; el.style.display = 'none';
-    writeCar(car, saved, HEAD); if (car.smoke) { car.smoke.amount = saved[2]; car.smoke.dark = saved[3]; } car.dents.length = 0; for (const x of savedDents) car.dents.push(x);
+    writeCar(car, saved, HEAD); if (car.smoke) { car.smoke.amount = saved[2]; car.smoke.dark = saved[3]; } setDmg(savedDmg); if (dirt) dirt.set(saved[4]); car.events.length = 0;
     if (onEnd) onEnd();
   }
   const len = () => (n - 1) / REPLAY.hz;
@@ -244,8 +257,8 @@ export function createReplay({ car, world, heroes, onEnd }) {
   function key(code) {
     if (!playing) return false;
     if (code === 'Space') paused = !paused;
-    else if (code === 'ArrowRight') { t = Math.min(len() - 0.05, t + 10); look.init = false; }
-    else if (code === 'ArrowLeft') { t = Math.max(0, t - 10); look.init = false; }
+    else if (code === 'ArrowRight') { t = Math.min(len() - 0.05, t + 10); look.init = false; lastI = -1; }
+    else if (code === 'ArrowLeft') { t = Math.max(0, t - 10); look.init = false; lastI = -1; }
     else if (code === 'KeyC') { tv = !tv; look.init = false; }
     else if (code === 'Enter' || code === 'NumpadEnter' || code === 'Escape' || code === 'KeyL' || code === 'Backspace') stop();
     return true; // (no other key works during the replay)
