@@ -617,7 +617,7 @@ export function createRally(o) {
   panel.addEventListener('click', (e) => {
     if (e.target.closest('input')) return;
     const b = e.target.closest('button'); if (!b) return;
-    if (state === 'done') { if (b.dataset.rtab !== undefined) { resultTab(+b.dataset.rtab - resTab); return; } if (b.dataset.go !== undefined) onward(); else if (b.dataset.menu !== undefined) { event = null; saveEvent(true); again('main'); } else if (b.dataset.othercar !== undefined) again('car'); else if (b.dataset.save !== undefined) confirmName(); return; }
+    if (state === 'done') { if (b.dataset.rtab !== undefined) { resultTab(+b.dataset.rtab - resTab); return; } if (b.dataset.go !== undefined) onward(); else if (b.dataset.menu !== undefined) { event = null; saveEvent(true); again('main'); } else if (b.dataset.othercar !== undefined) again('car'); else if (b.dataset.replay !== undefined) { if (o.replay) o.replay.play(); } else if (b.dataset.save !== undefined) confirmName(); return; }
     if (state !== 'ready') return;
     if (b.dataset.main) { sel = MAIN.findIndex((x) => x[0] === b.dataset.main); mainPick(b.dataset.main); }
     else if (b.dataset.car) { if (!(event && event.car)) { setCar(b.dataset.car); showMenu(); } }
@@ -686,7 +686,7 @@ export function createRally(o) {
       ${pos && !nameDone ? `<div style="margin:14px 0 2px;padding:10px 12px;border:2px solid #f2c14e;border-radius:9px;background:#3a2f12;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>Your name for the standings:</b> <input data-name maxlength="16" value="${esc(nameDraft !== null ? nameDraft : driver)}" placeholder="type your name" style="flex:1;min-width:140px;font:bold 17px ${FONT};color:#fff;background:#0e141b;border:1px solid #6a5a2a;border-radius:6px;padding:5px 9px"> <button data-save style="cursor:pointer;font:bold 15px ${FONT};color:#111;background:#f2c14e;border:0;border-radius:7px;padding:7px 14px">Save ${KBD('Enter', true)}</button></div>` : pos ? `<div style="margin:12px 0 0;color:#7fe08a">Saved in the standings as <b>${esc(run.name)}</b>.</div>` : ''}
       ${run.pens && run.pens.length ? `<div style="margin:8px 0 0;color:#ff8a6a">Penalties: ${run.pens.map(([w, v]) => esc(w) + ' +' + v + ' s').join(' · ')}</div>` : ''}
       ${run.stops && run.stops.length ? `<div style="margin:6px 0 0;color:#f2c14e">Roadside: ${run.stops.map(([w, v]) => esc(w) + ' ' + v + ' s').join(' · ')} (in the time)</div>` : ''}`;
-    const B0 = `<div style="margin-top:12px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">${second('data-menu', `${inEv && !lastLeg ? 'Give up the rally' : 'Main menu'} ${KBD('Backspace')}`)}${inEv ? '' : second('data-othercar', 'Another car')}${primary('data-go', `${inEv ? (lastLeg ? 'Rally result' : 'On to the service park') : 'Drive again'}${pos && !nameDone ? '' : ' ' + KBD('Enter', true)}`)}</div>`;
+    const B0 = `<div style="margin-top:12px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">${second('data-menu', `${inEv && !lastLeg ? 'Give up the rally' : 'Main menu'} ${KBD('Backspace')}`)}${REPLAY_BTN()}${inEv ? '' : second('data-othercar', 'Another car')}${primary('data-go', `${inEv ? (lastLeg ? 'Rally result' : 'On to the service park') : 'Drive again'}${pos && !nameDone ? '' : ' ' + KBD('Enter', true)}`)}</div>`;
     // (step 38, Ats: 'the lists need scrolling: fit one screen, the data in parts') the card in tabs: the result, the stage classification,
     // the rally standings, your runs; Left / Right (or Tab, or a click) for the next one. The buttons are always on it.
     const tabs = [['Result', R0], [`${st.short} classification`, classHtml(run.t)], inEv ? [`Rally after ${st.short}`, classHtml(0, totalsAfter(event.legs.length))] : null, ['Your runs', standingsHtml(run, null, 10)]].filter(Boolean);
@@ -857,6 +857,7 @@ export function createRally(o) {
     big.style.color = '#ff8a6a'; big.style.textAlign = 'center'; big.style.top = '34%'; big.style.display = 'block';
     finT = 0; ++finTok; return true;
   }
+  const REPLAY_BTN = () => (o.replay && o.replay.ready() ? second('data-replay', `Watch the replay ${KBD('L')}`) : ''); // (step 52)
   function showRetired() {
     const inEv = event && event.legs.length && event.legs[event.legs.length - 1].id === st.id, lastLeg = inEv && event.next >= stages.length;
     layout(false);
@@ -866,7 +867,7 @@ export function createRally(o) {
          <div style="margin-top:8px;font-size:15px;line-height:1.45"><b>Super Rally</b>: ${st.short} counts as the slowest finisher's time + 5:00 = <b>${fmt(retT)}</b>.${lastLeg ? '' : ` Your crew rebuilds the car at the service park (no repair time used for the wreck) and you start ${stages[event.next].short}.`}</div>
          <div style="margin-top:8px;opacity:.85">In the rally now: P${pos} of ${totalsAfter(event.legs.length).filter((r) => !r.dnf).length}</div>`
       : `<div style="margin-top:6px;font-size:15px;line-height:1.45">The car is too badly damaged to go on: <b>${esc(retired)}</b>. No time for this run.</div>`;
-    const B = `<div style="margin-top:14px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">${second('data-menu', `${inEv && !lastLeg ? 'Give up the rally' : 'Main menu'} ${KBD('Backspace')}`)}${primary('data-go', `${inEv ? (lastLeg ? 'Rally result' : 'On to the service park') : 'Drive again'} ${KBD('Enter', true)}`)}</div>`;
+    const B = `<div style="margin-top:14px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">${second('data-menu', `${inEv && !lastLeg ? 'Give up the rally' : 'Main menu'} ${KBD('Backspace')}`)}${REPLAY_BTN()}${primary('data-go', `${inEv ? (lastLeg ? 'Rally result' : 'On to the service park') : 'Drive again'} ${KBD('Enter', true)}`)}</div>`;
     panel.innerHTML = `<div class="fitIn">${head((inEv ? RALLY_NAME.toUpperCase() + ' · ' : '') + st.short + ' ' + st.name.toUpperCase() + ' · OUT OF THE STAGE')}${stepsHtml()}<div style="font-size:34px;font-weight:bold;color:#ff8a6a;margin-top:6px">WRECKED</div>${body}${B}</div>`;
     panel.style.display = 'block'; fitPanel(panel);
   }
@@ -946,6 +947,7 @@ export function createRally(o) {
       if (enter) { if (!retired && !nameDone && lastRun && mine().runs.includes(lastRun)) confirmName(); else onward(); return true; }
       if (code === 'ArrowRight' || code === 'ArrowLeft' || code === 'Tab' || code === 'KeyD' || code === 'KeyA') { resultTab(code === 'ArrowLeft' || code === 'KeyA' ? -1 : 1); return true; } // (step 38: the card's tabs)
       if (code === 'Backspace') { event = null; saveEvent(true); again('main'); return true; }
+      if (code === 'KeyL' && o.replay && o.replay.ready()) { o.replay.play(); return true; } // (step 52: the replay)
       return false;
     }
     if (state === 'run' || state === 'count') { if (enter) { if (!event) again(); return true; } return false; } // (a rally stage cannot be restarted)
@@ -1013,6 +1015,7 @@ export function createRally(o) {
     mapKey, closePreview, setup, get resultsShown() { return resultsShown; },
     restart() { again(); }, toMain() { if (event && state !== 'ready') { event = null; saveEvent(true); } again('main'); },
     setVisible(v) { bar.style.visibility = v ? 'visible' : 'hidden'; },
+    showCard(v) { if (state === 'done' && resultsShown) panel.style.display = v ? 'block' : 'none'; }, // (step 52: away during the replay)
     get rev() { return state === 'count' && keyHand ? rev : null; },
     get field() { return field; }, get ideal() { return prof.total; }, startOrder, totalsAfter,
     penalty, addTime, addStop, get spares() { return spares(); }, setSpares,

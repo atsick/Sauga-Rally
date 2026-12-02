@@ -11,6 +11,9 @@ import { SURF_PARAMS, tireForce, tireOut } from './tire.js';
 const G = 9.81;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
+// (2 Dec, step 52b) the car up to step 38 ('classic', Ats: 'the turning is excellent'): these values switch off everything steps 39-47
+// added, so the car drives exactly as the step-38 car.js (with the tyre curve shapes SURF_C_OLD; test/handling38.test.mjs checks it)
+export const HANDLING_CLASSIC = { brakeValve: 0, rollDampBody: 0, awdFront: 0.4, awdFrontFast: null, arbF: 33000, arbR: 23500, abs: false, absCorner: 0, slideDamp: 0 };
 export const DEFAULTS = {
   // body
   mass: 1150, wheelbase: 2.6, cgToFront: 1.1, track: 1.5, cgHeight: 0.55, wheelR: 0.31,

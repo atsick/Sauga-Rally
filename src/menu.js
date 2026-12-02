@@ -63,6 +63,7 @@ export function createMenu(api) {
     if (api.dockTune) { api.dockTune(tab === 'Car setup'); el.classList.toggle('tuning', tab === 'Car setup'); }
     if (tab === 'Car setup') {
       body.innerHTML = `<h3>Car setup · ${(CARS[s.body] || [s.body])[0]}</h3><div class="note" style="margin-top:0">The sliders on the right change this car: ride height and springs, anti-roll bars, dampers, brakes, drive, steering, grip, damage. The game is paused while you set them; they are saved and stay for the next stage. <b>Reset</b> at the bottom of the panel puts everything back.</div>
+      ${s.handling ? `<h3>Handling</h3><div class="grid"><button class="opt ${s.handling === 'classic' ? 'on' : ''}" data-hand="classic">Classic<small>Quick to turn in, as up to step 38</small></button><button class="opt ${s.handling === 'planted' ? 'on' : ''}" data-hand="planted">Planted<small>Steps 39-47: ABS, catches slides</small></button></div>` : ''}
       ${RALLY_UI ? '' : '<h3>Workshop</h3><div class="grid"><button class="opt" data-act="repair">Repair and wash<small>Fix every dent and part</small></button><button class="opt" data-act="recover">Back on the road<small>Nearest road or track</small></button></div>'}`;
     } else if (tab === 'Settings') { // (rally game) graphics, camera, time of day and sound on one page
       body.innerHTML = `<h3>Graphics quality</h3><div class="grid">${Object.entries(QUAL).map(([k, [n, d]]) => `<button class="opt ${s.quality === k ? 'on' : ''}" data-q="${k}">${n}<small>${d}</small></button>`).join('')}</div>
@@ -129,6 +130,7 @@ export function createMenu(api) {
     if (b.dataset.mir) api.setMirror(b.dataset.mir === '1');
     if (b.dataset.radio && api.setStation) api.setStation(b.dataset.radio);
     if (b.dataset.rstage && api.setRadioStage) api.setRadioStage(b.dataset.rstage);
+    if (b.dataset.hand && api.setHandling) api.setHandling(b.dataset.hand);
     const a = b.dataset.act;
     if (a === 'repair') api.repair();
     if (a === 'recover') { api.recover(); close(); return; }

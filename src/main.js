@@ -1,7 +1,7 @@
 // Game loop, input, chase camera, HUD, effects, tuning panel.
 import * as THREE from 'three';
 import { createWorld, SURF_NAMES, SURF } from './world.js';
-import { createCar, DEFAULTS } from './car.js';
+import { createCar, DEFAULTS, HANDLING_CLASSIC } from './car.js';
 import { SURF_PARAMS, WEATHER, SURF_C_OLD } from './tire.js';
 import { createScene, QUALITY, setSnowShaders } from './scene.js';
 import { createCarMesh, BODY_NAMES as ALL_BODIES, TYRE_LOOK } from './carmesh.js';
@@ -24,6 +24,7 @@ import { createGarage, GARAGE_LAYER } from './garage.js';
 import { createMusic } from './music.js';
 import { createRadio } from './radio.js';
 import { createFaults } from './faults.js';
+import { createReplay } from './replay.js';
 import { makePaceNotes, createPaceHud, addNotes } from './pacenotes.js';
 import { createStageCare } from './stagecare.js';
 import { createTyres, TYRE, WHEEL_NAMES, WHEEL_SHORT } from './tyres.js';
@@ -84,7 +85,24 @@ setTyre(tyreId);
 const { scene, camera } = sc;
 const car = createCar(world);
 const P = car.P;
-if (!RALLY) { P.brakeValve = 0; P.rollDampBody = 0; P.awdFront = 0.4; P.awdFrontFast = null; P.arbF = 33000; P.arbR = 23500; P.abs = false; P.slideDamp = 0; SURF_PARAMS.forEach((sp, i) => { sp.C = SURF_C_OLD[i]; }); } // (steps 39, 40, 45, the slide fixes: the rally game only; the open-world game drives exactly as before)
+// (2 Dec, step 52b, Ats, with the step-38 game attached: 'the turning is excellent and exactly as I wanted it to be: make sure the newest
+// version has the same turning') HANDLING: 'classic' = the car up to step 38, to the last number (the rally standard again, and always the
+// open world's); 'planted' = the step 39-47 car: the rear brake valve, the roll damper on the body only, 50 % front drive with the active
+// centre diff, the even anti-roll bars, ABS on with cornering ABS, the slide catch and the softer loose-surface tyre curve. The car setup
+// page switches (Handling). car.js keeps the planted values as its DEFAULTS (its tests); every one of them is a switch, so 'classic' is exact.
+const HANDLING = {
+  classic: { ...HANDLING_CLASSIC, C: SURF_C_OLD },
+  planted: { brakeValve: DEFAULTS.brakeValve, rollDampBody: DEFAULTS.rollDampBody, awdFront: DEFAULTS.awdFront, awdFrontFast: DEFAULTS.awdFrontFast, arbF: DEFAULTS.arbF, arbR: DEFAULTS.arbR, abs: DEFAULTS.abs, absCorner: DEFAULTS.absCorner, slideDamp: DEFAULTS.slideDamp, C: SURF_PARAMS.map((sp) => sp.C) },
+};
+const TUNED = ['arbF', 'arbR', 'awdFront']; // (setup sliders: a value of the player's own is kept when the handling is switched)
+let handling = 'classic';
+if (RALLY) try { if (localStorage.getItem('rally_handling') === 'planted') handling = 'planted'; } catch (e) { /* private mode */ }
+function applyHandling(m, from) {
+  const H = HANDLING[m], F = from ? HANDLING[from] : null;
+  for (const k in H) if (k !== 'C' && !(F && TUNED.includes(k) && P[k] !== F[k])) P[k] = H[k];
+  SURF_PARAMS.forEach((sp, i) => { sp.C = H.C[i]; });
+}
+applyHandling(handling);
 let carMesh = null, bodyName = RALLY ? BODY_NAMES[0] : 'rally';
 const bodyMeshes = {}; // each body is built once and then only shown or hidden (swapping cars would otherwise build, and leak, a mesh every time)
 const showMesh = (m, v) => { m.root.visible = v; for (const w of m.wheels) w.group.visible = v; };
@@ -191,7 +209,7 @@ const ui = { rows: [], saved: {} };
 try { ui.saved = JSON.parse(localStorage.getItem('rally_tune_v1') || '{}'); } catch (e) { ui.saved = {}; }
 let hourSet = false;
 function save() {
-  const o = { rev: 45, P: {}, mu: SURF_PARAMS.map((s) => s.mu), drive: P.drive, abs: P.abs, hour: sc.state.hour, hourSet, quality: sc.quality, police: police ? police.enabled : true };
+  const o = { rev: 52, P: {}, mu: SURF_PARAMS.map((s) => s.mu), drive: P.drive, abs: P.abs, hour: sc.state.hour, hourSet, quality: sc.quality, police: police ? police.enabled : true };
   for (const s of SLIDERS) if (s[1]) o.P[s[1]] = P[s[1]];
   try { localStorage.setItem('rally_tune_v1', JSON.stringify(o)); } catch (e) { /* private mode */ }
   return o;
@@ -250,13 +268,24 @@ function applySaved() {
   if (!s || !s.P) return;
   // (28 Nov, step 27) anti-roll bars still at an old standard value take the new standard ones; (step 40) so does the old 40 % front drive;
   // (step 46) and the step-27 bars 33000 / 23500 (rally game only: the open world keeps them)
-  const OLD = RALLY ? { arbF: [9000, 33000], arbR: [5000, 23500], awdFront: [0.4] } : { arbF: [9000], arbR: [5000], awdFront: [0.4] };
+  // (step 52b) in the rally a standard value of either handling (classic / planted) takes the standard of the one now chosen
+  const OLD = RALLY ? { arbF: [9000, 33000, 28000], arbR: [5000, 23500, 30000], awdFront: [0.4, 0.5] } : { arbF: [9000], arbR: [5000], awdFront: [0.4] };
   for (const k in s.P) if (k in P && !(k in OLD && OLD[k].includes(s.P[k]))) P[k] = s.P[k];
   if (s.mu) s.mu.forEach((m, i) => { if (SURF_PARAMS[i]) SURF_PARAMS[i].mu = m; });
   if (s.drive) P.drive = s.drive;
-  if (typeof s.abs === 'boolean' && (!RALLY || (s.rev || 0) >= 45)) P.abs = s.abs; // (step 45: a setup saved before it had ABS off as the old standard: it takes the new one, ABS on)
+  // (step 45: a setup saved before it had ABS off as the old standard: it takes the new one, ABS on; step 52b: in the classic handling a setup
+  // saved in steps 45-51 had ABS on as the planted standard: it takes the classic one, off; a choice saved since, or up to step 38, stays)
+  const rev = s.rev || 0;
+  if (typeof s.abs === 'boolean' && (!RALLY || (handling === 'planted' ? rev >= 45 : rev < 45 || rev >= 52))) P.abs = s.abs;
 }
 applySaved();
+function setHandling(m) {
+  if (!RALLY || !HANDLING[m] || m === handling) return;
+  applyHandling(m, handling); handling = m;
+  for (const k in HANDLING[m]) if (k !== 'C') DEF.P[k] = HANDLING[m][k]; // (Reset in the setup: this handling's standard)
+  try { localStorage.setItem('rally_handling', m); } catch (e) { /* private mode */ }
+  save(); if (typeof buildPanel === 'function') buildPanel();
+}
 // (28 Nov, step 26, Ats: 'the handling editor is too detailed for a regular user') SIMPLE car setup: a few controls in plain words over the
 // same values the full list sets (so both always agree), and starting points for the surface; 'Advanced' shows the full list as before
 let tuneMode = 'simple'; try { tuneMode = localStorage.getItem('rally_tune_mode') === 'advanced' ? 'advanced' : 'simple'; } catch (e) { /* private mode */ }
@@ -350,6 +379,7 @@ let paused = false, camMode = 0, helpShown = true;
 let menuPaused = false, photo = false, lookBack = false, orbitKey = 0;
 addEventListener('keydown', (e) => {
   audio.start();
+  if (replay && replay.playing) { replay.key(e.code); e.preventDefault(); return; } // (step 52: the replay's own keys)
   if (e.code === 'Escape') { if (rally && rally.closePreview()) { e.preventDefault(); return; } if (hudUI.mapOpen) hudUI.openMap(false); else if (photo) photo = false; else menu.toggle(); e.preventDefault(); return; }
   if (menu.isOpen) return;
   if (e.code === 'KeyM' && !e.repeat) { if (!hudUI.mapOpen && rally && rally.mapKey()) return; hudUI.openMap(!hudUI.mapOpen); return; } // (rally menus: M shows the map of the stage on the page)
@@ -490,7 +520,7 @@ function emitFx(dt) {
     const spin = Math.abs(W.slipLong), skidI = W.grounded ? clamp((W.slip - 0.85) / 1.1, 0, 1) : 0;
     if (skidI > 0.06) {
       const vx = car.vx, vz = car.vz, l = Math.hypot(vx, vz) || 1;
-      fx.skid(i, W.x, W.h + 0.04, W.z, vx / l, vz / l, skidI, W.surf);
+      if (!(replay && replay.playing)) fx.skid(i, W.x, W.h + 0.04, W.z, vx / l, vz / l, skidI, W.surf); // (the replay: the marks are already there)
     } else fx.endSkid(i);
     if (!W.grounded) continue;
     if (tyres && tyres.T[i].state === 'rim' && sp > 4 && W.surf === 0 && Math.random() < dt * 30) fx.spark(W.x, W.h + 0.05, W.z, car.vx * 0.5 + (Math.random() - 0.5) * 3, 0.5 + Math.random() * 2, car.vz * 0.5 + (Math.random() - 0.5) * 3); // (step 37: the rim on tarmac)
@@ -639,6 +669,17 @@ const hud = { fps: $('fps') };
 const hudUI = createHud({ world, car, P, SURF_NAMES });
 const faults = RALLY ? createFaults({ car, hud: hudUI }) : null; // (step 49) mechanical trouble (faults.js), rally only
 const stageFx = RALLY ? createStageFx(world, scene) : null;
+// (step 52) the replay after a stage (replay.js): recorded during the run, played on the result card with L
+let replayDirt = 0;
+const replay = RALLY ? createReplay({ car, world,
+  heroes: () => (stageFx ? [stageFx.heroes.hairpin && stageFx.heroes.hairpin.s, ...stageFx.heroes.fords.map((f) => f.s), stageFx.heroes.crest && stageFx.heroes.crest.s, ...(world.jumps || []).map((J) => J.s)].filter((v) => v > 0) : []),
+  onEnd: () => { dirtAmt = replayDirt; cam.init = false; carMesh.sync(car); if (rally) rally.showCard(true); } }) : null;
+function startReplay() {
+  if (!replay || !rally || !replay.ready) return false;
+  replayDirt = dirtAmt; const st = world.stage;
+  if (!replay.play({ short: st ? st.short : '', name: st ? st.name : '' })) return false;
+  rally.showCard(false); return true;
+}
 // (step 51) the stage's hero spots (stagefx.js): the water splash goes in the pace notes; main.js sprays and slows the car in it
 if (stageFx && paceNotes) {
   const hc = stageFx.heroes.crest;
@@ -648,7 +689,7 @@ if (stageFx && paceNotes) {
 let inWater = 0;
 function waterSplash(dt) {
   if (!stageFx || !stageFx.heroes.fords.length || !rally || rally.state === 'ready') { inWater = 0; return; }
-  const p = rally.progress; let F = null; for (const f of stageFx.heroes.fords) if (p > f.s0 - 8 && p < f.s1 + 8) F = f;
+  const p = replay && replay.playing ? replay.s : rally.progress; let F = null; for (const f of stageFx.heroes.fords) if (p > f.s0 - 8 && p < f.s1 + 8) F = f;
   if (!F) { inWater = 0; return; }
   let n = 0; for (const w of car.wheels) if (w.h + 0.02 < F.y && w.grounded !== false) n++;
   const v = car.speed;
@@ -855,6 +896,7 @@ function frame(now) {
   if (bench) bench.frameStart();
   if (!paused && !menuPaused && !hudUI.mapOpen) {
     if (benching) bench.drive(dt);
+    else if (replay && replay.playing) { replay.step(dt); accT = 0; } // (step 52: the recording drives the car, the physics waits)
     else {
       accT += dt;
       let steps = 0;
@@ -872,11 +914,12 @@ function frame(now) {
       }
       if (steps === 20) accT = 0;
       if (rally) rally.update(steps * STEP); // (the stage clock runs on physics time)
+      if (replay) replay.record(rally, steps * STEP);
     }
     if (traffic) traffic.update(dt, { camera, night: sc.state.night });
     if (police) police.update(dt, { camera });
     if (stageFx) stageFx.update(dt, car.px, car.pz);
-    if (rally) rally.setVisible(!photo && !hudUI.mapOpen && rally.state !== 'ready');
+    if (rally) rally.setVisible(!photo && !hudUI.mapOpen && rally.state !== 'ready' && !(replay && replay.playing));
     handleEvents();
     // The physics runs in fixed 1/240 s steps, so a frame shows 3, 4 or 5 of them and the scenery would move unevenly. Draw the car
     // where it will be at the true frame time (the part of a step that is left over), and put the real state back after drawing.
@@ -894,6 +937,7 @@ function frame(now) {
     updateDirt(dt);
     emitFx(dt);
     updateCamera(dt);
+    if (replay && replay.playing) replay.camera(camera, dt); // (step 52: the TV cameras)
     if (gOn) { // (28 Nov, step 25) the turntable's top (2.8 cm up) at the ground height, all four tyres standing on it (the car is parked on a
       // sloping stage road, so its wheels hang at different heights; the picture is level)
       const fY = car.wheels.reduce((a, w) => a + w.h, 0) / 4;
@@ -925,7 +969,7 @@ function frame(now) {
   }
   if (RALLY) {
     if (gOn !== gWas) { gWas = gOn; camera.layers.set(gOn ? GARAGE_LAYER : 0); if (!gOn) sc.setTimeOfDay(sc.state.hour); } // (leaving: the lights of the hour come back)
-    { const v = rally && rally.state === 'ready' ? 'hidden' : ''; if (hudUI.el.style.visibility !== v) hudUI.el.style.visibility = v; } // (no driving HUD on the menu pages)
+    { const v = (rally && rally.state === 'ready') || (replay && replay.playing) ? 'hidden' : ''; if (hudUI.el.style.visibility !== v) hudUI.el.style.visibility = v; } // (no driving HUD on the menu pages)
     viewShift(!!rally && !hudUI.mapOpen && !photo, rally ? rally.viewShift : 0);
   }
   focus.x = car.px; focus.y = car.y; focus.z = car.pz;
@@ -981,7 +1025,7 @@ function start() {
       cars: BODY_NAMES.map((id) => ({ id, name: (RALLY_CARS[id] || [id])[0], desc: (RALLY_CARS[id] || ['', ''])[1], credit: __RALLY__ ? glbCredit(id) : undefined })),
       carId: () => bodyName, setCar: (id) => { setBody(id); carMesh.reset(); carMesh.sync(car); },
       setup: (v) => { panel.classList.toggle('dock', v); panel.classList.toggle('open', v); }, get setupOpen() { return panel.classList.contains('dock'); },
-      openSettings: () => menu.open('Settings'), openMap: () => hudUI.openMap(true), leave: (go) => { leaveSnap = go; setTimeout(() => { if (leaveSnap === go) { leaveSnap = null; go(); } }, 500); }, startLights: (n, go) => { if (stageFx) stageFx.startLights(n, go); const v = go ? 99 : n; if (v !== soundState.lights) { if (go) audio.beep(true); else if (n > 0) audio.beep(false); soundState.lights = v; } }, getDamage, setDamage, suitOf: (id) => (__RALLY__ ? glbSuit(id) : 0) });
+      openSettings: () => menu.open('Settings'), openMap: () => hudUI.openMap(true), leave: (go) => { leaveSnap = go; setTimeout(() => { if (leaveSnap === go) { leaveSnap = null; go(); } }, 500); }, startLights: (n, go) => { if (stageFx) stageFx.startLights(n, go); const v = go ? 99 : n; if (v !== soundState.lights) { if (go) audio.beep(true); else if (n > 0) audio.beep(false); soundState.lights = v; } }, getDamage, setDamage, replay: { ready: () => !!replay && replay.ready, play: startReplay }, suitOf: (id) => (__RALLY__ ? glbSuit(id) : 0) });
     $('help').classList.add('hide'); helpShown = false; // (no keyboard box over the screen: the game opens on the main menu, the keys are its Controls page)
   }
   // every body the player can switch to (V, or swapping into a traffic car) is built and its shaders compiled now, behind the loading screen
@@ -1027,7 +1071,7 @@ function teleport(frac, speedKmh, side) {
 }
 const menu = createMenu({
   bodies: BODY_NAMES,
-  state: () => ({ pace: paceOn, tyre: tyreId, wxNow, body: bodyName, quality: sc.quality, hour: sc.state.hour, wet: sc.wetTarget, weather: weatherKind, muted: audio.muted, music: musicOn, camMode, fps: hud.fps.textContent, mirror: mirror.enabled }),
+  state: () => ({ handling: RALLY ? handling : '', pace: paceOn, tyre: tyreId, wxNow, body: bodyName, quality: sc.quality, hour: sc.state.hour, wet: sc.wetTarget, weather: weatherKind, muted: audio.muted, music: musicOn, camMode, fps: hud.fps.textContent, mirror: mirror.enabled }),
   setBody: (n) => { setBody(n); carMesh.reset(); carMesh.sync(car); },
   setQuality: (q) => applyQuality(q, true),
   setHour: (h) => { hourSet = true; sc.setTimeOfDay(h); },
@@ -1045,7 +1089,7 @@ const menu = createMenu({
   mute: () => audio.setMuted(!audio.muted),
   music: () => setMusic(!musicOn),
   radio: () => (radio ? { station: radio.station, state: radio.state, stations: radio.stations, stage: radioStage, vol: radioVol } : null),
-  setPace: (v) => setPace(v),
+  setPace: (v) => setPace(v), setHandling: (m) => setHandling(m),
   setStation: (id) => { if (radio) { radio.setStation(id); if (!musicOn) setMusic(true); } }, setRadioStage, setRadioVol,
   photo: () => { photo = true; },
   openMap: () => hudUI.openMap(true),
@@ -1054,5 +1098,5 @@ const menu = createMenu({
   running: () => !!(rally && (rally.state === 'run' || rally.state === 'count')), inEvent: () => !!(rally && rally.event),
   restart: () => { if (rally) rally.restart(); }, toMain: () => { if (rally) rally.toMain(); },
 });
-window.__game = { get rally() { return rally; }, tyres, audio, radio, paceNotes, paceHud, faults, get heroes() { return stageFx && stageFx.heroes; }, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
+window.__game = { get rally() { return rally; }, replay, tyres, audio, radio, paceNotes, paceHud, faults, get heroes() { return stageFx && stageFx.heroes; }, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
 setTimeout(start, 30);
