@@ -720,6 +720,38 @@ function knock(b, replaying) {
   audio.impact(Math.min(3, 1 + v * 0.06), 2);
   if (!replaying) { const d = b.kind === 'tape' ? 0.995 : 0.985; car.vx *= d; car.vz *= d; if (replay) replay.knocked(b); }
 }
+// (3 Dec, step 60, Ats: 'a jump distance record: how far the car jumps, as measured in the rallies in Estonia and Finland') THE JUMP
+// METER: from the last wheel leaving the ground (over 30 km/h) to the first one touching again, the distance over the ground; over 8 m and
+// 0.4 s it is shown ('JUMP 34 m', the air time, how high), with the best for this stage (kept in the browser: rally_jumps_v1). In the run and
+// in the free drive. A take-off from one of the stage's hidden jumps (world.hiddenJumps, step 61) finds it (rally_hidden_v1).
+const jumpM = { air: false, t: 0, x: 0, z: 0, top: 0, last: 0, best: 0 };
+const stageKey = RALLY && world.stage ? world.stage.short || String(stageIndex) : '';
+let jumpRec = {}, hiddenFound = {};
+try { jumpRec = JSON.parse(localStorage.getItem('rally_jumps_v1') || '{}'); hiddenFound = JSON.parse(localStorage.getItem('rally_hidden_v1') || '{}'); } catch (e) { /* private mode */ }
+function jumpMeter(dt) {
+  const on = RALLY && rally && (rally.state === 'run' || rally.state === 'free');
+  if (!on) { jumpM.air = false; return; }
+  if (!jumpM.air) {
+    if (car.airborne && car.speed > 8.3) {
+      Object.assign(jumpM, { air: true, t: 0, x: car.px, z: car.pz, top: 0 });
+      const H = world.hiddenJumps || [];
+      for (let k = 0; k < H.length; k++) if (Math.hypot(H[k].x - car.px, H[k].z - car.pz) < 7) {
+        const L = hiddenFound[stageKey] || (hiddenFound[stageKey] = []);
+        if (!L.includes(k)) { L.push(k); try { localStorage.setItem('rally_hidden_v1', JSON.stringify(hiddenFound)); } catch (e) { /* private mode */ } hudUI.announce('HIDDEN JUMP FOUND', L.length + ' of ' + H.length + ' on this stage', 'good'); }
+      }
+    }
+    return;
+  }
+  jumpM.t += dt; jumpM.top = Math.max(jumpM.top, car.y - 0.55 - world.heightAt(car.px, car.pz));
+  if (car.airborne) return;
+  jumpM.air = false;
+  const d = Math.hypot(car.px - jumpM.x, car.pz - jumpM.z);
+  if (d < 8 || jumpM.t < 0.4) return;
+  const prev = jumpRec[stageKey] || 0, rec = d > prev;
+  jumpM.last = d; if (rec) { jumpRec[stageKey] = Math.round(d * 10) / 10; try { localStorage.setItem('rally_jumps_v1', JSON.stringify(jumpRec)); } catch (e) { /* private mode */ } }
+  hudUI.announce('JUMP ' + Math.round(d) + ' m', 'air ' + jumpM.t.toFixed(1) + ' s · ' + Math.max(0, jumpM.top).toFixed(1) + ' m high · ' + (rec ? (prev ? 'NEW STAGE RECORD' : 'stage record') : 'record ' + Math.round(prev) + ' m'), rec ? 'good' : '');
+}
+function freeInfo() { const H = world.hiddenJumps || []; return { found: (hiddenFound[stageKey] || []).length, hidden: H.length, last: jumpM.last, best: jumpRec[stageKey] || 0 }; }
 function startReplay() {
   if (!replay || !rally || !replay.ready) return false;
   replayDirt = dirtAmt; replayDebris = new Set(debris); const st = world.stage;
@@ -962,6 +994,7 @@ function frame(now) {
       if (rally) rally.update(steps * STEP); // (the stage clock runs on physics time)
       if (replay) replay.record(rally, steps * STEP);
       if (car.speed > 1.5 && (!rally || rally.state !== 'ready')) for (const b of world.breakables.hits(car)) knock(b, false); // (step 57)
+      jumpMeter(steps * STEP);
     }
     if (traffic) traffic.update(dt, { camera, night: sc.state.night });
     if (police) police.update(dt, { camera });
@@ -1072,7 +1105,7 @@ function start() {
       cars: BODY_NAMES.map((id) => ({ id, name: (RALLY_CARS[id] || [id])[0], desc: (RALLY_CARS[id] || ['', ''])[1], credit: __RALLY__ ? glbCredit(id) : undefined })),
       carId: () => bodyName, setCar: (id) => { setBody(id); carMesh.reset(); carMesh.sync(car); },
       setup: (v) => { panel.classList.toggle('dock', v); panel.classList.toggle('open', v); }, get setupOpen() { return panel.classList.contains('dock'); },
-      openSettings: () => menu.open('Settings'), openMap: () => hudUI.openMap(true), leave: (go) => { leaveSnap = go; setTimeout(() => { if (leaveSnap === go) { leaveSnap = null; go(); } }, 500); }, startLights: (n, go) => { if (stageFx) stageFx.startLights(n, go); const v = go ? 99 : n; if (v !== soundState.lights) { if (go) audio.beep(true); else if (n > 0) audio.beep(false); soundState.lights = v; } }, getDamage, setDamage, replay: { ready: () => !!replay && replay.ready, play: startReplay }, suitOf: (id) => (__RALLY__ ? glbSuit(id) : 0) });
+      openSettings: () => menu.open('Settings'), openMap: () => hudUI.openMap(true), leave: (go) => { leaveSnap = go; setTimeout(() => { if (leaveSnap === go) { leaveSnap = null; go(); } }, 500); }, startLights: (n, go) => { if (stageFx) stageFx.startLights(n, go); const v = go ? 99 : n; if (v !== soundState.lights) { if (go) audio.beep(true); else if (n > 0) audio.beep(false); soundState.lights = v; } }, getDamage, setDamage, freeInfo, replay: { ready: () => !!replay && replay.ready, play: startReplay }, suitOf: (id) => (__RALLY__ ? glbSuit(id) : 0) });
     $('help').classList.add('hide'); helpShown = false; // (no keyboard box over the screen: the game opens on the main menu, the keys are its Controls page)
   }
   // every body the player can switch to (V, or swapping into a traffic car) is built and its shaders compiled now, behind the loading screen

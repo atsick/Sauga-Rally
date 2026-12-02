@@ -621,7 +621,7 @@ export function createFoliage(world, colorAt, renderer) {
     bigPlane: 0.2, bigWalnut: 0.38, lindenHQ: 0.4, yardFruittree: 0.24, shrubThicket: 0.05, shrub: 0.03, deadBarelocust: 0.22, deadBareoak: 0.5, deadDeadpine: 0.3, deadStick: 0.2 };
   const trunkTab = MT ? MT.protos.map((p) => { for (let n = p.name.length; n > 3; n--) { const v = TRUNK[p.name.slice(0, n)]; if (v !== undefined) return v; } return TRUNK[p.cls] !== undefined ? TRUNK[p.cls] : 0.25; }) : null;
   const tLook = {};
-  if (world.stage) world.trunkOf = (t) => { const o = treeLook(t, tLook); return (trunkTab ? trunkTab[o.p] : [0.24, 0.22, 0.12][t.kind] || 0.2) * o.sx; };
+  if (world.stage) world.trunkOf = (t) => { const o = treeLook(t, tLook); t.hDrawn = o.s * 12; return (trunkTab ? trunkTab[o.p] : [0.24, 0.22, 0.12][t.kind] || 0.2) * o.sx; };
   const falling = [], _m0 = new THREE.Matrix4(), _m1 = new THREE.Matrix4(), _ax = new THREE.Vector3(), _q = new THREE.Quaternion();
   let stumps = null;
   function addStump(t, h) {

@@ -866,7 +866,9 @@ export function createRally(o) {
   freeEl.style.cssText = 'position:fixed;left:20px;top:16px;z-index:20;display:none;padding:10px 16px;border-radius:10px;background:rgba(12,17,24,.82);color:#fff;font:15px system-ui,Segoe UI,Arial,sans-serif;pointer-events:none';
   document.body.appendChild(freeEl);
   function drawFree() {
-    freeEl.innerHTML = `<div style="font-weight:bold;font-size:20px;letter-spacing:.06em;color:#7fe08a">FREE DRIVE</div><div style="opacity:.85;margin-top:2px">${st.short} ${esc(st.name)} · no clock · ${((L - prog) / 1000).toFixed(1)} km to the finish</div><div style="opacity:.7;font-size:13px;margin-top:3px">${KBD('F')} repairs the car (free) &nbsp; ${KBD('Backspace')} ends</div>`;
+    const I = o.freeInfo ? o.freeInfo() : null; // (steps 60-61: the jumps)
+    const J = I ? `<div style="opacity:.85;margin-top:4px;font-size:14px">Hidden jumps found: <b>${I.found} of ${I.hidden}</b> · longest jump: <b>${I.best ? Math.round(I.best) + ' m' : '-'}</b>${I.last ? ' (last ' + Math.round(I.last) + ' m)' : ''}</div>` : '';
+    freeEl.innerHTML = `<div style="font-weight:bold;font-size:20px;letter-spacing:.06em;color:#7fe08a">FREE DRIVE</div><div style="opacity:.85;margin-top:2px">${st.short} ${esc(st.name)} · no clock · ${((L - prog) / 1000).toFixed(1)} km to the finish</div>${J}<div style="opacity:.7;font-size:13px;margin-top:3px">${KBD('F')} repairs the car (free) &nbsp; ${KBD('Backspace')} ends</div>`;
   }
   function freeDrive() {
     if (state !== 'done' || !retired || !resultsShown) return false;

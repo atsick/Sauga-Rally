@@ -366,6 +366,51 @@ export function createWorld(seed = 11, opt = {}) {
       }
     }
   }
+  // (3 Dec, step 61, Ats: 'hide a few ramps on the stages, off course, with a path leading up to them; how far the car jumps is what counts,
+  // as in the rallies in Estonia and Finland') HIDDEN JUMPS: two or three per stage, each at the end of a dirt path that leaves the stage road
+  // (no sign: the opening in the verge is the clue). The path runs ~45 m to an earth kicker (2.1 m over 13 m, steepest at the lip: about
+  // 18 deg) and goes on 115 m as the landing strip (trees kept back by the path). Chosen where the ground is fairly level and the landing
+  // does not climb, away from water, other tracks, the start, the finish, the stage's own jumps and each other (1.2 km). bumpAt is the shape.
+  const hiddenJumps = [];
+  if (ST && ST.hidden !== false) {
+    const fin = ST.finishNew || ST.finishS || (M - 1) * DS, s0 = (ST.startS || 0) + 600;
+    const TCELL = 12, tcell = new Set(); for (const T of tracks) for (let k = 0; k < T.n; k++) tcell.add(key(Math.floor(T.x[k] / TCELL), Math.floor(T.z[k] / TCELL)));
+    if (GEO) for (const w of ST.geo.walls || []) for (let k = 1; k + 1 < w.length; k += 2) tcell.add(key(Math.floor(w[k] / TCELL), Math.floor(w[k + 1] / TCELL))); // (the map's fences and walls: not across a landing)
+    const nearTrackPre = (x, z) => { const cx = Math.floor(x / TCELL), cz = Math.floor(z / TCELL); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (tcell.has(key(cx + a, cz + b))) return true; return false; };
+    const APP = 45, LAND = 115, cands = [];
+    for (let i = Math.ceil(s0 / DS); i < (fin - 500) / DS; i += 11) {
+      const s = i * DS; if (jumps.some((j) => Math.abs(j.s - s) < 250)) continue;
+      for (const sd of [-1, 1]) {
+        const nx = -tz[i] * sd, nz = tx[i] * sd, rot = 0.42 * (hash2(i, sd + 3, 611) - 0.5); // (a little off square to the road)
+        const ux = nx * Math.cos(rot) + tx[i] * Math.sin(rot), uz = nz * Math.cos(rot) + tz[i] * Math.sin(rot);
+        const ex = rx[i] + nx * (halfW - 0.5), ez = rz[i] + nz * (halfW - 0.5);
+        let ok = true, lo = 1e9, hi = -1e9, hLip = 0, hEnd = 0;
+        for (let d = 6; d <= APP + LAND && ok; d += 5) {
+          const x = ex + ux * d, z = ez + uz * d;
+          if (d > 14 && nearestRoad(x, z, halfW + (d > 30 ? 28 : 6))) ok = false;
+          else if (waterAt(x, z) > -1e8 || nearTrackPre(x, z)) ok = false;
+          else if (GEO && stageG.coverAt(x, z) === 7) ok = false; // (not into a bog)
+          const h = heightRoad(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h);
+          if (Math.abs(d - APP) < 3) hLip = h; if (d > APP + LAND - 5) hEnd = h;
+        }
+        if (!ok || hi - lo > 7 || hEnd - hLip > 2.5) continue;
+        cands.push({ i, s, ux, uz, ex, ez, sc: -(hi - lo) - Math.max(0, hEnd - hLip) * 2 + hash2(i, sd, 612) * 1.5 });
+      }
+    }
+    cands.sort((a, b) => b.sc - a.sc);
+    const want = fin < 6000 ? 2 : 3;
+    for (const c of cands) {
+      if (hiddenJumps.length >= want) break;
+      if (hiddenJumps.some((h) => Math.abs(h.s - c.s) < 1200)) continue;
+      const pts = []; for (let d = 0; d <= APP + LAND; d += 5) pts.push([c.ex + c.ux * d, c.ez + c.uz * d]);
+      const T = addTrack(pts, SURF.DIRT, ''); T.bump = true; T.hidden = true;
+      const lx = c.ex + c.ux * APP, lz = c.ez + c.uz * APP;
+      bumps.push({ x: lx, z: lz, ux: c.ux, uz: c.uz, w: 6, h: 2.1, len: 13, kick: true });
+      hiddenJumps.push({ s: c.s, x: lx, z: lz, ux: c.ux, uz: c.uz, found: false });
+      for (const [px, pz] of pts) tcell.add(key(Math.floor(px / TCELL), Math.floor(pz / TCELL))); // (the next one keeps away from it)
+    }
+    hiddenJumps.sort((a, b) => a.s - b.s);
+  }
   // track grid
   const tgrid = new Map();
   tracks.forEach((t, ti) => { for (let k = 0; k < t.n - 1; k++) { const kk = key(Math.floor(t.x[k] / CELL), Math.floor(t.z[k] / CELL)); let a = tgrid.get(kk); if (!a) tgrid.set(kk, (a = [])); a.push(ti * 65536 + k); } });
@@ -396,11 +441,12 @@ export function createWorld(seed = 11, opt = {}) {
   function bumpAt(x, z) {
     let h = 0;
     for (let i = 0; i < bumps.length; i++) {
-      const B = bumps[i], dx = x - B.x, dz = z - B.z;
-      if (dx * dx + dz * dz > 196) continue;
+      const B = bumps[i], dx = x - B.x, dz = z - B.z, Lr = B.len || 10;
+      if (dx * dx + dz * dz > (Lr + 4) * (Lr + 4)) continue;
       const a = dx * B.ux + dz * B.uz, l = Math.abs(-dx * B.uz + dz * B.ux);
-      if (a < -10 || a > 1.6 || l > B.w / 2 + 2) continue;
-      const side = 1 - smooth((l - B.w / 2) / 2), k = a <= 0 ? smooth((a + 10) / 10) : 1 - smooth(a / 1.6);
+      if (a < -Lr || a > 1.6 || l > B.w / 2 + 2) continue;
+      // (step 61: a kicker 'kick' is steepest at the lip, (a / L + 1)^2; the old mounds ease into it)
+      const side = 1 - smooth((l - B.w / 2) / 2), k = a <= 0 ? (B.kick ? ((a + Lr) / Lr) ** 2 : smooth((a + Lr) / Lr)) : 1 - smooth(a / 1.6);
       h = Math.max(h, B.h * k * side);
     }
     return h;
@@ -491,6 +537,8 @@ export function createWorld(seed = 11, opt = {}) {
     h.y = lo;
   }
 
+  // (step 61) no building on a hidden jump's path or landing strip
+  for (const T of tracks) if (T.hidden) for (let n = houses.length - 1; n >= 0; n--) { const h = houses[n], R = Math.max(h.w, h.d) / 2 + 7; for (let k = 0; k < T.n; k += 2) if (Math.hypot(T.x[k] - h.x, T.z[k] - h.z) < R) { houses.splice(n, 1); break; } }
   // ---------- poles along the road ----------
   const poles = [];
   if (ST) { for (const p of GEO ? stageSB.poles : stageBuildings({ rx, rz, tx, tz, M, DS, ST: { buildings: [], poles: ST.poles }, halfW }, rnd).poles) { p.y = heightAt(p.x, p.z); poles.push(p); } }
@@ -681,7 +729,14 @@ export function createWorld(seed = 11, opt = {}) {
   // its own size, the hit is logged with that size (stagecare.js scales the damage by it) and a broken one (stagecare -> W.onTreeBreak)
   // is not solid any more
   const THIN = 0.13;
-  function collideCircle(x, z, r) {
+  // (3 Dec, step 59, Ats: 'cars can jump over trees, buildings, rocks: now 20 m above a tree the car still crashes into it, as if it had an
+  // invisible part up in the air') y = the bottom of the car's body (the player's car passes it; traffic, chase and the pace notes do not):
+  // everything has a TOP now and a car above it passes over. A tree: its own height; a house: walls + roof; a power pole 9 m; a boulder
+  // about its size; the other small solids (posts, signs, fences) 3 m; walls 2.2 m.
+  const topOfPole = (o) => (o.top !== undefined ? o.top : (o.top = (o.y !== undefined ? o.y : heightAt(o.x, o.z)) + (o.h || (o.rock ? 0.3 + o.rock * 1.3 : o.r >= 0.15 && o.y !== undefined ? 9 : 3))));
+  const topOfWall = (w) => (w.top !== undefined ? w.top : (w.top = heightAt(w.x0 + w.dx / 2, w.z0 + w.dz / 2) + 2.2));
+  function collideCircle(x, z, r, y) {
+    const air = y !== undefined;
     let bestPen = 0, bestTree = null;
     const tcx = Math.floor(x / TC), tcz = Math.floor(z / TC);
     for (let ox = -1; ox <= 1; ox++) {
@@ -695,6 +750,7 @@ export function createWorld(seed = 11, opt = {}) {
           const d2 = dx * dx + dz * dz;
           if (d2 < rr * rr) {
             if (t.tr === undefined) t.tr = W.trunkOf ? W.trunkOf(t) : 0;
+            if (air && y > (t.y || 0) + (t.hDrawn || t.h || 12)) continue; // (step 59: over the top of it; hDrawn: a shrub is drawn lower)
             if (t.tr > 0 && t.tr < THIN) { rr = r + Math.max(0.07, t.tr * 1.15); if (d2 >= rr * rr) continue; }
             const d = Math.sqrt(d2) || 0.001;
             const pen = rr - d;
@@ -708,6 +764,7 @@ export function createWorld(seed = 11, opt = {}) {
       for (let i = 0; i < a.length; i++) {
         const o = a[i];
         if (o.pole) {
+          if (air && y > topOfPole(o.pole)) continue;
           const dx = x - o.pole.x, dz = z - o.pole.z;
           const rr = r + o.pole.r;
           const d2 = dx * dx + dz * dz;
@@ -717,7 +774,8 @@ export function createWorld(seed = 11, opt = {}) {
             if (pen > bestPen) { bestPen = pen; hit.nx = dx / d; hit.nz = dz / d; hit.kind = 2; hit.rock = o.pole.rock; }
           }
         } else if (o.wall) {
-          const w = o.wall, t = Math.max(0, Math.min(1, ((x - w.x0) * w.dx + (z - w.z0) * w.dz) / w.l2));
+          const w = o.wall; if (air && y > topOfWall(w)) continue;
+          const t = Math.max(0, Math.min(1, ((x - w.x0) * w.dx + (z - w.z0) * w.dz) / w.l2));
           const dx = x - (w.x0 + w.dx * t), dz = z - (w.z0 + w.dz * t), rr = r + w.r, d2 = dx * dx + dz * dz;
           if (d2 < rr * rr) {
             const d = Math.sqrt(d2);
@@ -729,6 +787,7 @@ export function createWorld(seed = 11, opt = {}) {
           }
         } else {
           const h = o.house;
+          if (air && y > (h.y || 0) + (h.h || 4) + (h.d || 6) * 0.5 + 0.5) continue; // (walls + the roof)
           const c = Math.cos(h.rot), s = Math.sin(h.rot);
           const dx = x - h.x, dz = z - h.z;
           // into house-local axes (inverse of the render rotation)
@@ -772,7 +831,7 @@ export function createWorld(seed = 11, opt = {}) {
     road: { rx, rz, ry, tx, tz, curv }, jumps,
     spawn, villages, houses, poles,
     baseH, heightAt, surfaceAt, roadSurfAt, nearestRoad, roadYAt,
-    tracks, TW, nearestTrack, features, featureMask, waterAt, pois, crates, bumps,
+    tracks, TW, nearestTrack, features, featureMask, waterAt, pois, crates, bumps, hiddenJumps,
     treesInCell, TC, inHouse, collideCircle, addCollider, addWall, get extraColliders() { return extraCount; }, forestAt,
     N,
   };

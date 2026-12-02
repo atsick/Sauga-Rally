@@ -756,7 +756,7 @@ export function createScene(world, renderer) {
       for (let k = 0; k < n; k++) {
         const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1);
         let dx = T.x[b] - T.x[a], dz = T.z[b] - T.z[a]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-        const nx = -dz, nz = dx, y = T.y[k] + 0.012; // (was + 0.05, see the road ribbon)
+        const nx = -dz, nz = dx, y = (T.bump ? world.heightAt(T.x[k], T.z[k]) : T.y[k]) + 0.012; // (was + 0.05, see the road ribbon; step 61: a hidden jump's path goes over its kicker)
         const hk = T.wk ? hw * T.wk[k] : hw; // (step 32: wider where it meets the stage road: the junction's rounded corners)
         pos.set([T.x[k] - nx * hk, y, T.z[k] - nz * hk, T.x[k] + nx * hk, y, T.z[k] + nz * hk], k * 6);
         nrm.set([0, 1, 0, 0, 1, 0], k * 6);
@@ -767,7 +767,7 @@ export function createScene(world, renderer) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
       g.setIndex(idx); g.computeBoundingSphere();
-      if (world.tracks.length > 6) { merged[kind].push(g); continue; } // (27 Nov: a map-data stage has ~150 side roads: merge them)
+      if (world.tracks.length > 6 || T.hidden) { merged[kind].push(g); continue; } // (27 Nov: a map-data stage has ~150 side roads: merge them)
       const m = new THREE.Mesh(g, roadMats[kind]); m.receiveShadow = true; m.renderOrder = 1;
       roadGroup.add(m);
     }

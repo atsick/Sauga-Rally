@@ -401,7 +401,7 @@ export function createCar(world, params) {
     const bodyR = P.bodyR;
     for (const lc of [P.bodyReach, 0, -P.bodyReach]) {
       const cx = car.px + lc * fx_, cz = car.pz + lc * fz_;
-      const hit = world.collideCircle(cx, cz, bodyR);
+      const hit = world.collideCircle(cx, cz, bodyR, car.y - 0.35); // (step 59: the body's bottom: a car in the air passes over what is lower)
       if (!hit) continue;
       const nx = hit.nx, nz = hit.nz;
       car.px += nx * hit.pen * 0.95; car.pz += nz * hit.pen * 0.95;
