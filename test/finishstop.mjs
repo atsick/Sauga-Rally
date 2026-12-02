@@ -16,6 +16,7 @@ for (const st of stArg.split(',').map(Number)) {
   const W = createWorld(11, { stage: STAGES[st] }), R = W.road, M = R.rx.length, DS = W.DS, F = W.stage.finishS, hw = W.halfW;
   for (const mode of ['new', 'old']) for (const [v0, off, yawE] of [[25, 0, 0], [33, 0, 0], [40, 0, 0], [33, 1.6, 0.06], [33, -1.6, -0.06], [36, 0.8, 0.12], [30, 0, 0.25], [30, -1, -0.25]]) {
     const car = createCar(W), care = createStageCare(car, W), i = Math.round((F - 12) / DS);
+    if (process.env.ABS) car.P.abs = process.env.ABS === '1';
     const nx = -R.tz[i], nz = R.tx[i]; // (left of travel, see NOTES 'GOTCHA')
     car.reset(R.rx[i] + nx * off, R.rz[i] + nz * off, Math.atan2(-R.tx[i], -R.tz[i]) + yawE);
     car.vx = R.tx[i] * v0; car.vz = R.tz[i] * v0; for (const w of car.wheels) w.omega = v0 / car.P.wheelR; car.gear = 5;

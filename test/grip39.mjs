@@ -6,8 +6,10 @@
 // it holds (g, averaged over 0.5 s), the body slip angle there (deg, how far the car points into the corner beyond its path) and the slip
 // angle at 0.5 g. Then braking in a bend, powering out and lifting off in a bend, and how often a wheel is off the ground on gravel.
 import { createWorld } from '../src/world.js';
-import { SURF_PARAMS, WEATHER } from '../src/tire.js';
+import { SURF_PARAMS, WEATHER, SURF_C_OLD } from '../src/tire.js';
 
+// (step 45) run fn with the tyre curve shapes of up to step 44 (for the old car's column), then put today's back
+export function withOldC(fn) { const now = SURF_PARAMS.map((sp) => sp.C); SURF_PARAMS.forEach((sp, i) => { sp.C = SURF_C_OLD[i]; }); try { return fn(); } finally { SURF_PARAMS.forEach((sp, i) => { sp.C = now[i]; }); } }
 export function padWorld(surf, base, smooth) {
   return { N: base.N, spawn: { x: 0, z: 0, yaw: 0 }, heightAt: () => 0, surfaceAt: () => surf, collideCircle: () => null,
     smooth };
@@ -84,7 +86,7 @@ if (import.meta.url === 'file://' + process.argv[1]) {
   const base = createWorld(11);
   const cars = { 'step 27-38 (car_30nov.js)': (await import('./car_30nov.js')).createCar, 'now (car.js)': (await import('../src/car.js')).createCar };
   WEATHER.wet = 0; WEATHER.gk = null;
-  const both = (f) => Object.entries(cars).map(([n, c]) => '  ' + n.padEnd(26) + f(c)).join('\n');
+  const both = (f) => Object.entries(cars).map(([n, c]) => '  ' + n.padEnd(26) + (n.startsWith('step') ? withOldC(() => f(c)) : f(c))).join('\n');
   for (const [sn, si] of [['GRAVEL', 1], ['TARMAC', 0]]) {
     console.log('== ' + sn + ' (flat pad, right tyres, dry, fresh)');
     console.log('steady corner, steering wound in slowly: most sideways grip | slide angle there | slide angle at 0.5 g (left + right averaged)');

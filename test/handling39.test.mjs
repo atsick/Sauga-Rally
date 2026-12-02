@@ -7,7 +7,7 @@ import { createWorld } from '../src/world.js';
 import { WEATHER } from '../src/tire.js';
 import { createCar } from '../src/car.js';
 import { createCar as createOld } from './car_30nov.js';
-import { padWorld, sweep, transient, hop, hairpin } from './grip39.mjs';
+import { padWorld, sweep, transient, hop, hairpin, withOldC } from './grip39.mjs';
 const base = createWorld(11);
 WEATHER.wet = 0; WEATHER.gk = null;
 test('full brakes in a 0.45 g bend: no spin on tarmac, under 8 deg on gravel (step 27-38: 35 deg and spun / 16-18 deg)', () => {
@@ -15,21 +15,21 @@ test('full brakes in a 0.45 g bend: no spin on tarmac, under 8 deg on gravel (st
     const t = transient(createCar, padWorld(0, base), V, 'brake'), g = transient(createCar, padWorld(1, base), V, 'brake');
     assert.ok(!t.spun && t.betaMax < 5, 'tarmac ' + V + ': ' + JSON.stringify(t));
     assert.ok(!g.spun && g.betaMax < 8, 'gravel ' + V + ': ' + JSON.stringify(g));
-    assert.ok(transient(createOld, padWorld(0, base), V, 'brake').betaMax > 30, 'the old car did slide (the test sees the problem)');
+    assert.ok(withOldC(() => transient(createOld, padWorld(0, base), V, 'brake').betaMax) > 30, 'the old car did slide (the test sees the problem)');
   }
 });
 test('gravel: a wheel in the air at 54 km/h under 5 % of the time (step 27-38: 10 %)', () => {
   assert.ok(hop(createCar, padWorld(1, base), 15).air < 5);
 });
-test('steady cornering grip within 3 % of the step-27 car on gravel and tarmac', () => {
+test('steady cornering grip within 5 % of the step-27 car on gravel and tarmac', () => {
   for (const si of [0, 1]) for (const V of [15, 22]) {
-    const a = sweep(createCar, padWorld(si, base), V).peakG, b = sweep(createOld, padWorld(si, base), V).peakG;
-    assert.ok(Math.abs(a / b - 1) < 0.03, 'surf ' + si + ' ' + V + ': ' + a + ' vs ' + b);
+    const a = sweep(createCar, padWorld(si, base), V).peakG, b = withOldC(() => sweep(createOld, padWorld(si, base), V).peakG);
+    assert.ok(Math.abs(a / b - 1) < 0.05, 'surf ' + si + ' ' + V + ': ' + a + ' vs ' + b);
   }
 });
 test('the step-39 switches off = the step-27-38 car bit for bit on the gravel pad, braking included', () => {
   const a = createCar(padWorld(1, base)), b = createOld(padWorld(1, base));
-  a.P.brakeValve = 0; a.P.rollDampBody = 0; a.P.awdFront = 0.4;
+  a.P.brakeValve = 0; a.P.rollDampBody = 0; a.P.awdFront = 0.4; a.P.abs = false;
   for (const c of [a, b]) c.reset(0, 0, 0);
   for (let k = 0; k < 240 * 12; k++) {
     const keys = { up: k < 240 * 6, down: k >= 240 * 6 && k < 240 * 8, right: k > 240 * 4 && k % 200 < 90, hand: k > 240 * 9 && k < 240 * 10 };

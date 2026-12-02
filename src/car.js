@@ -33,7 +33,8 @@ export const DEFAULTS = {
   engineBrake: 38, engineI: 0.12, wheelI: 1.4, shiftTime: 0.22,
   diffLock: 55, diffLockMax: 650,
   // brakes
-  brakeTorque: 4300, brakeBias: 0.62, handbrakeTorque: 4200, abs: false,
+  brakeTorque: 4300, brakeBias: 0.62, handbrakeTorque: 4200,
+  abs: true, // (2 Dec, step 45: on by default; was false. With on / off keys a full brake locked the front wheels and the car went straight on in a hairpin)
   brakeValve: 1, // (2 Dec, step 39) the rear brakes ease off as the rear wheels lose load under braking (see the brakes code); 0 = as before
   // aerodynamics
   cdA: 0.68, rho: 1.2,

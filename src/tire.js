@@ -9,12 +9,16 @@ export const SURF_PARAMS = [
   // C: curve shape (higher = sharper peak and bigger drop after it),
   // crr: rolling resistance, rough: bumpiness in metres
   { name: 'Tarmac', wl: 0.3, mu: 1.15, kp: 0.12, ap: 0.14, C: 1.45, crr: 0.013, rough: 0.004 },
-  { name: 'Gravel', wl: 0.14, mu: 0.8, kp: 0.2, ap: 0.24, C: 1.35, crr: 0.03, rough: 0.035 },
-  { name: 'Dirt', wl: 0.2, mu: 0.72, kp: 0.22, ap: 0.26, C: 1.32, crr: 0.04, rough: 0.03 },
-  { name: 'Grass', wl: 0.18, mu: 0.58, kp: 0.3, ap: 0.32, C: 1.3, crr: 0.075, rough: 0.04 },
+  // (2 Dec, step 45, Ats: 'very slippery, spins, no grip off the road') C on the loose surfaces 1.35 / 1.32 / 1.3 -> 1.1 / 1.1 / 1.05: a
+  // gravel tyre past its peak now keeps 97 % of its grip instead of 85 % (gravel and grass rolling under a sliding tyre), so a slide stays
+  // a slide and does not snap into a spin; the peak grip is the same. The open-world game keeps the old values (main.js, SURF_C_OLD).
+  { name: 'Gravel', wl: 0.14, mu: 0.8, kp: 0.2, ap: 0.24, C: 1.1, crr: 0.03, rough: 0.035 },
+  { name: 'Dirt', wl: 0.2, mu: 0.72, kp: 0.22, ap: 0.26, C: 1.1, crr: 0.04, rough: 0.03 },
+  { name: 'Grass', wl: 0.18, mu: 0.58, kp: 0.3, ap: 0.32, C: 1.05, crr: 0.075, rough: 0.04 },
   { name: 'Mud', wl: 0.08, mu: 0.4, kp: 0.4, ap: 0.4, C: 1.3, crr: 0.13, rough: 0.025 },
 ];
 
+export const SURF_C_OLD = [1.45, 1.35, 1.32, 1.3, 1.3]; // (the curve shapes up to step 44, by surface)
 export const SLIP_EPS = 2.0; // m/s, keeps slip finite near standstill
 const N_REF = 2900; // typical wheel load, for load sensitivity
 

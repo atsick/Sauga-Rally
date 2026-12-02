@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { createWorld, SURF_NAMES, SURF } from './world.js';
 import { createCar, DEFAULTS } from './car.js';
-import { SURF_PARAMS, WEATHER } from './tire.js';
+import { SURF_PARAMS, WEATHER, SURF_C_OLD } from './tire.js';
 import { createScene, QUALITY, setSnowShaders } from './scene.js';
 import { createCarMesh, BODY_NAMES as ALL_BODIES, TYRE_LOOK } from './carmesh.js';
 import { createGlbCarMesh, isGlbCar, glbCredit, glbSuit } from './carglb.js';
@@ -83,7 +83,7 @@ setTyre(tyreId);
 const { scene, camera } = sc;
 const car = createCar(world);
 const P = car.P;
-if (!RALLY) { P.brakeValve = 0; P.rollDampBody = 0; P.awdFront = 0.4; } // (steps 39 + 40, the slide fixes: the rally game only; the open-world game drives exactly as before)
+if (!RALLY) { P.brakeValve = 0; P.rollDampBody = 0; P.awdFront = 0.4; P.abs = false; SURF_PARAMS.forEach((sp, i) => { sp.C = SURF_C_OLD[i]; }); } // (steps 39, 40, 45, the slide fixes: the rally game only; the open-world game drives exactly as before)
 let carMesh = null, bodyName = RALLY ? BODY_NAMES[0] : 'rally';
 const bodyMeshes = {}; // each body is built once and then only shown or hidden (swapping cars would otherwise build, and leak, a mesh every time)
 const showMesh = (m, v) => { m.root.visible = v; for (const w of m.wheels) w.group.visible = v; };
@@ -190,7 +190,7 @@ const ui = { rows: [], saved: {} };
 try { ui.saved = JSON.parse(localStorage.getItem('rally_tune_v1') || '{}'); } catch (e) { ui.saved = {}; }
 let hourSet = false;
 function save() {
-  const o = { P: {}, mu: SURF_PARAMS.map((s) => s.mu), drive: P.drive, abs: P.abs, hour: sc.state.hour, hourSet, quality: sc.quality, police: police ? police.enabled : true };
+  const o = { rev: 45, P: {}, mu: SURF_PARAMS.map((s) => s.mu), drive: P.drive, abs: P.abs, hour: sc.state.hour, hourSet, quality: sc.quality, police: police ? police.enabled : true };
   for (const s of SLIDERS) if (s[1]) o.P[s[1]] = P[s[1]];
   try { localStorage.setItem('rally_tune_v1', JSON.stringify(o)); } catch (e) { /* private mode */ }
   return o;
@@ -251,7 +251,7 @@ function applySaved() {
   for (const k in s.P) if (k in P && !(k in OLD && s.P[k] === OLD[k])) P[k] = s.P[k];
   if (s.mu) s.mu.forEach((m, i) => { if (SURF_PARAMS[i]) SURF_PARAMS[i].mu = m; });
   if (s.drive) P.drive = s.drive;
-  if (typeof s.abs === 'boolean') P.abs = s.abs;
+  if (typeof s.abs === 'boolean' && (!RALLY || (s.rev || 0) >= 45)) P.abs = s.abs; // (step 45: a setup saved before it had ABS off as the old standard: it takes the new one, ABS on)
 }
 applySaved();
 // (28 Nov, step 26, Ats: 'the handling editor is too detailed for a regular user') SIMPLE car setup: a few controls in plain words over the
