@@ -15,7 +15,7 @@
 // top 20 (remembered for next time in 'rally_driver') and shown in the standings.
 
 import { FAULT_INFO } from './faults.js';
-import { RIVALS, rivalById, idealProfile, stageResults, rivalPos, hashStr, DIFFICULTY, bioOf, traitsOf, titleNotes } from './rivals.js';
+import { RIVALS, rivalById, idealProfile, stageResults, rivalPos, hashStr, DIFFICULTY, bioOf, traitsOf, titleNotes, sweepGrip, sweepTime, sweepText } from './rivals.js';
 import { WX_NAMES, TYRES, tyreById, drawTyre, forecastText, makePlan, drawOutcome, wxLabel, WX_ICON, tyreScore, tyresFor, tyreForPlan } from './weather.js';
 
 const KEY = 'rally_stage_best_v1', NAME_KEY = 'rally_driver', EV_KEY = 'rally_event_v1', SAVE_KEY = 'rally_event_save_v1', EVBEST_KEY = 'rally_event_best_v1', RALLY_NAME = 'Sauga Rally';
@@ -133,11 +133,15 @@ export function createRally(o) {
   function ensureField() { // (in a rally the times are drawn once per stage from the rally's own seed and kept in the event)
     if (event && event.next === stageIndex) {
       if (!event.seed) event.seed = (Date.now() % 2147483647) >>> 0;
-      event.rv = event.rv || []; if (!event.rv[stageIndex]) event.rv[stageIndex] = stageResults(hashStr(event.seed + ':' + st.id), prof.total, gravelSh, plan.start, outBefore(), event.diff || 'normal');
+      event.rv = event.rv || []; if (!event.rv[stageIndex]) event.rv[stageIndex] = swept(stageResults(hashStr(event.seed + ':' + st.id), prof.total, gravelSh, plan.start, outBefore(), event.diff || 'normal'));
       saveEvent(); field = event.rv[stageIndex];
-    } else field = stageResults(hashStr(st.id + ':' + plan.start), prof.total, gravelSh, plan.start, [], diffSel);
+    } else field = swept(stageResults(hashStr(st.id + ':' + plan.start), prof.total, gravelSh, plan.start, [], diffSel));
     return field;
   }
+  // (step 50) road sweeping / ruts: each crew's time by its place in the start order (rivals.js sweepTime); yours through the grip (main.js)
+  const wetPlan = () => plan.start === 'rain' || plan.start === 'slush';
+  function swept(rows) { const ord = startOrder(); for (const r of rows) { const p = ord.indexOf(r.id); if (p < 0 || r.dnf) continue; const k = sweepTime(p + 1, wetPlan(), gravelSh); r.t *= k; r.f *= k; } return rows; }
+  const myRoadPos = () => { const o2 = startOrder(); return Math.max(1, o2.indexOf('me') + 1); };
   // the rally after its first n stages, fastest first (out of the rally at the end): { id, name, car, num, t, dnf, me }
   function totalsAfter(n) {
     const rows = RIVALS.map((r) => { let tt = 0, dnf = false, why = ''; for (let k = 0; k < n; k++) { const x = ((event.rv || [])[k] || []).find((y) => y.id === r.id); if (!x || x.dnf) { dnf = true; why = x ? x.why : ''; break; } tt += x.t; } return { id: r.id, name: r.name, car: r.car, num: r.num, t: tt, dnf, why }; });
@@ -546,13 +550,13 @@ export function createRally(o) {
 ;
       // (step 38) the details in the dock: the next stage's map, the rally standings, the stage times
       dk = [mapView(nx), event.legs.length ? [`Standings after ${stages[event.legs.length - 1].short}`, classMini(totalsAfter(event.legs.length))
-          + `<div style="margin-top:6px;opacity:.8;font-size:12.5px">${nx.short} start order: the slowest first, the leader last${(() => { const tot = totalsAfter(event.legs.length).filter((r) => !r.dnf), k = tot.length - 1 - tot.findIndex((r) => r.me); return ` · you start <b>${k + 1}${['st', 'nd', 'rd'][k] || 'th'}</b> of ${tot.length}`; })()}</div>`] : null,
+          + `<div style="margin-top:6px;opacity:.8;font-size:12.5px">${nx.short} start order: the slowest first, the leader last${(() => { const tot = totalsAfter(event.legs.length).filter((r) => !r.dnf), k = tot.length - 1 - tot.findIndex((r) => r.me); return ` · you start <b>${k + 1}${['st', 'nd', 'rd'][k] || 'th'}</b> of ${tot.length}` + (tarmacOf(nx) < 0.9 ? ' · ' + sweepText(k + 1, nextPlan().start === 'rain' || nextPlan().start === 'slush') : ''); })()}</div>`] : null,
         event.legs.length ? ['Title race', titleHtml(nx)] : null, event.legs.length ? ['Stage times', legsHtml()] : null];
     } else if (page === 'grid' && event) { // the start line of a rally stage
       h = head(`${RALLY_NAME.toUpperCase()} · STAGE ${event.next + 1} OF ${stages.length} · START LINE`) + stepsHtml() + `<div style="font:bold 30px/1.1 ${FONT}">${title(st)}</div>
         <div style="opacity:.8">${st.place || ''} · ${(L / 1000).toFixed(2)} km · ${surfMix(st)}</div>
         ${forecastHtml(plan, st, tarmacShare)}
-        <div style="display:flex;gap:12px;align-items:center;margin-top:10px">${mapImg(STG, 200, 120)}<div style="opacity:.85;font-size:14px">Car: <b>${carLabel(event.car || cid)}</b><br>Tyres: <b>${tyreChip(tyre())}</b> (fitted at the service park) · <b>${spares()}</b> spare wheel${spares() === 1 ? '' : 's'}<br>Stage record: ${recLine(st)}${event.legs.length ? `<br>Rally after ${stages[event.legs.length - 1].short}: <b style="color:#f2c14e">${fmt(evTotal())}</b> · <b>P${totalsAfter(event.legs.length).findIndex((r) => r.me) + 1}</b> of ${totalsAfter(event.legs.length).length}` : ''}<br>${(() => { const ord = startOrder(), k = ord.indexOf('me'); return `Start order: you are car <b>${k + 1}</b> of ${ord.length} on the road${stageIndex ? ' (the slowest first, the leader last)' : ''}${k ? ' · ahead of you: ' + ord.slice(Math.max(0, k - 2), k).map((id) => esc(rivalById(id).short)).join(', ') : ''}`; })()}</div></div>
+        <div style="display:flex;gap:12px;align-items:center;margin-top:10px">${mapImg(STG, 200, 120)}<div style="opacity:.85;font-size:14px">Car: <b>${carLabel(event.car || cid)}</b><br>Tyres: <b>${tyreChip(tyre())}</b> (fitted at the service park) · <b>${spares()}</b> spare wheel${spares() === 1 ? '' : 's'}<br>Stage record: ${recLine(st)}${event.legs.length ? `<br>Rally after ${stages[event.legs.length - 1].short}: <b style="color:#f2c14e">${fmt(evTotal())}</b> · <b>P${totalsAfter(event.legs.length).findIndex((r) => r.me) + 1}</b> of ${totalsAfter(event.legs.length).length}` : ''}<br>${(() => { const ord = startOrder(), k = ord.indexOf('me'); return `Start order: you are car <b>${k + 1}</b> of ${ord.length} on the road${stageIndex ? ' (the slowest first, the leader last)' : ''}${k ? ' · ahead of you: ' + ord.slice(Math.max(0, k - 2), k).map((id) => esc(rivalById(id).short)).join(', ') : ''}${tarmacShare < 0.9 ? '<br><span style="color:#f2c14e">Road: ' + sweepText(k + 1, wetPlan()) + '</span>' : ''}`; })()}</div></div>
 `
         + footer('', MAP_BTN, primary('data-go', `Start ${st.short} ${KBD('Enter', true)}`))
         + hint(`${KBD('Enter', true)} countdown: hold ${KBD('Space')} + ${KBD('&uarr;')} to rev on the handbrake, go at green (moving before it: +10 s) &nbsp; ${KBD('M')} map &nbsp; ${KBD('Backspace')} ${event.legs.length ? 'give up the rally' : 'back to the service park'}`);
@@ -998,6 +1002,7 @@ export function createRally(o) {
   reset();
   return {
     retire, get retired() { return retired; },
+    get sweep() { if (state !== 'run' && state !== 'count') return 1; const p = myRoadPos(); return sweepGrip(p, wetPlan()); }, get roadPos() { return myRoadPos(); },
     update, input, key, reset, start() { if (!event) page = 'car'; startStage(); }, go, startRally, get event() { return event; }, setDriver, confirmName, get page() { return page; }, get driver() { return driver; }, refresh() { if (state === 'ready') showMenu(); },
     // (20 Nov) for main.js: the garage behind the menu pages, the camera round the car at the start line, the car sounds off in menus,
     // how far the picture is shifted right (the panel is on the left), M on a menu page, the car setup panel, restart / main menu from Esc

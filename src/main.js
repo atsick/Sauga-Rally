@@ -915,6 +915,7 @@ function frame(now) {
     roadWet = snowRoad >= 1 ? 1 : sc.wet >= roadWet ? sc.wet : Math.max(sc.wet, roadWet - dt * 0.012);
     // (28 Nov) winter's frozen and slushy roads: part snow grip (snowRoad), part dry / wet; full snow as before (base grip of pouring rain)
     WEATHER.wet = Math.max(roadWet, snowRoad); WEATHER.gk = tyreGrip(tyreId, snowRoad, snowRoad >= 1 ? 0 : roadWet);
+    if (rally && snowRoad < 0.5) { const sw = rally.sweep; if (sw !== 1) { WEATHER.gk.Gravel *= sw; WEATHER.gk.Dirt *= sw; } } // (step 50: road sweeping / ruts by your start position)
   } else WEATHER.wet = sc.snowy ? 1 : sc.wet;
   { const day = 1 - sc.state.night; const k = 0.07 + 0.93 * day; fx.setLight(k * 1.0, k * 0.97, k * 0.93 + 0.02 * (1 - day)); }
   fx.update(dt, camera);

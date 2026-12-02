@@ -135,3 +135,18 @@ export function rivalPos(res, prof, t) {
   const u = (x - prof.cum[lo]) / Math.max(1e-6, prof.cum[hi] - prof.cum[lo]);
   return Math.min(len, (lo + u) * prof.DS);
 }
+
+// (2 Dec, step 50, his list item 7) ROAD SWEEPING: the grip of the loose surfaces by your place in the start order (1 = first on the road).
+// Dry: the first cars sweep the loose gravel off the line (the first car 95 %), by the 6th car it is gone, from the 8th on the line is
+// clean and packed (up to 102 %). Rain: the line is cut into RUTS and mud by every car through: the later, the worse (down to 95 %).
+// The rivals' times follow the same rule (time x 1 + gravel share x (1 - grip) x 0.6).
+export function sweepGrip(pos, wet) {
+  if (wet) return Math.max(0.95, 1 - 0.005 * (pos - 1));
+  return Math.min(1.02, 0.95 + 0.0125 * (pos - 1));
+}
+export const sweepTime = (pos, wet, gravel) => 1 + gravel * (1 - sweepGrip(pos, wet)) * 0.6;
+export function sweepText(pos, wet) {
+  const k = sweepGrip(pos, wet), pc = Math.round((k - 1) * 100);
+  if (wet) return pos <= 2 ? 'rain: the road is still smooth' : 'rain: ruts cut by the ' + (pos - 1) + ' cars before you (' + pc + ' % grip on gravel)';
+  return k < 0.995 ? 'loose gravel on the line: you sweep it (' + pc + ' % grip on gravel)' : k > 1.005 ? 'the line is swept clean (+' + pc + ' % grip on gravel)' : 'the line is half swept';
+}
