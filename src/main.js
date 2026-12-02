@@ -90,8 +90,19 @@ const P = car.P;
 // open world's); 'planted' = the step 39-47 car: the rear brake valve, the roll damper on the body only, 50 % front drive with the active
 // centre diff, the even anti-roll bars, ABS on with cornering ABS, the slide catch and the softer loose-surface tyre curve. The car setup
 // page switches (Handling). car.js keeps the planted values as its DEFAULTS (its tests); every one of them is a switch, so 'classic' is exact.
+// (3 Dec, step 54) ATS'S SETUP, from his screenshots of the Car setup in the step-38 file he drives 'so much better': the setup he had
+// saved in that browser (all the sliders, ABS on, the grip per surface) was the difference all along. It is now the rally game's standard
+// (Reset to defaults gives it too); the open world keeps the plain car. The values that differ from the car.js DEFAULTS:
+const ATS_SETUP = {
+  grip: 1.35, steerAssist: 0.7, steerMaxAngle: 0.55, steerMinAngle: 0.2, steerSpeedRef: 27, steerRate: 2.2,
+  steerRateHigh: 1, yawDamp: 1.4, hsGrip: 0.32,
+  engineScale: 1.08, awdFront: 0.4, diffLock: 55, brakeTorque: 4800, brakeBias: 0.62,
+  lfree: 0.34, kF: 34500, kR: 34500, arbF: 18500, arbR: 26000, rollDamp: 1600, rideF: -0.01, rideR: -0.01, cBump: 2400, cReb: 3600,
+  damageScale: 1, abs: true,
+};
+const ATS_MU = [1.6, 0.86, 0.79, 0.76, 0.85]; // Tarmac, Gravel, Dirt, Grass, Mud (car.js / tire.js: 1.15, 0.8, 0.72, 0.58, 0.4)
 const HANDLING = {
-  classic: { ...HANDLING_CLASSIC, C: SURF_C_OLD },
+  classic: { ...HANDLING_CLASSIC, ...ATS_SETUP, C: SURF_C_OLD }, // (the step-38 car with his setup; ABS on = the step-38 ABS: absCorner 0)
   planted: { brakeValve: DEFAULTS.brakeValve, rollDampBody: DEFAULTS.rollDampBody, awdFront: DEFAULTS.awdFront, awdFrontFast: DEFAULTS.awdFrontFast, arbF: DEFAULTS.arbF, arbR: DEFAULTS.arbR, abs: DEFAULTS.abs, absCorner: DEFAULTS.absCorner, slideDamp: DEFAULTS.slideDamp, C: SURF_PARAMS.map((sp) => sp.C) },
 };
 const TUNED = ['arbF', 'arbR', 'awdFront']; // (setup sliders: a value of the player's own is kept when the handling is switched)
@@ -102,6 +113,7 @@ function applyHandling(m, from) {
   for (const k in H) if (k !== 'C' && !(F && TUNED.includes(k) && P[k] !== F[k])) P[k] = H[k];
   SURF_PARAMS.forEach((sp, i) => { sp.C = H.C[i]; });
 }
+if (RALLY) { Object.assign(P, ATS_SETUP); SURF_PARAMS.forEach((sp, i) => { sp.mu = ATS_MU[i]; }); } // (step 54: his setup under either handling)
 applyHandling(handling);
 let carMesh = null, bodyName = RALLY ? BODY_NAMES[0] : 'rally';
 const bodyMeshes = {}; // each body is built once and then only shown or hidden (swapping cars would otherwise build, and leak, a mesh every time)
@@ -213,14 +225,15 @@ try { ui.saved = JSON.parse(localStorage.getItem('rally_tune_v1') || '{}'); } ca
 // kept apart for each address (the GitHub link has its own, the downloaded files share another), so the GitHub link brought back whatever was
 // set there while the car was sliding. ONCE, in the rally game: a car setup saved before this version is put aside (rally_tune_before53)
 // and the car starts from the standard setup; the picture quality, the time of day and the police choice stay.
-if (RALLY && ui.saved && ui.saved.P && (ui.saved.rev || 0) < 53) {
-  try { localStorage.setItem('rally_tune_before53', JSON.stringify(ui.saved)); } catch (e) { /* private mode */ }
-  const o = ui.saved; ui.saved = { rev: 53, quality: o.quality, hour: o.hour, hourSet: o.hourSet, police: o.police };
+// (step 54: once more for a setup saved by step 53, whose standard was the plain car: the standard is his setup now)
+if (RALLY && ui.saved && ui.saved.P && (ui.saved.rev || 0) < 54) {
+  try { localStorage.setItem((ui.saved.rev || 0) < 53 ? 'rally_tune_before53' : 'rally_tune_before54', JSON.stringify(ui.saved)); } catch (e) { /* private mode */ }
+  const o = ui.saved; ui.saved = { rev: 54, quality: o.quality, hour: o.hour, hourSet: o.hourSet, police: o.police };
   try { localStorage.setItem('rally_tune_v1', JSON.stringify(ui.saved)); } catch (e) { /* private mode */ }
 }
 let hourSet = false;
 function save() {
-  const o = { rev: 53, P: {}, mu: SURF_PARAMS.map((s) => s.mu), drive: P.drive, abs: P.abs, hour: sc.state.hour, hourSet, quality: sc.quality, police: police ? police.enabled : true };
+  const o = { rev: 54, P: {}, mu: SURF_PARAMS.map((s) => s.mu), drive: P.drive, abs: P.abs, hour: sc.state.hour, hourSet, quality: sc.quality, police: police ? police.enabled : true };
   for (const s of SLIDERS) if (s[1]) o.P[s[1]] = P[s[1]];
   try { localStorage.setItem('rally_tune_v1', JSON.stringify(o)); } catch (e) { /* private mode */ }
   return o;
@@ -335,7 +348,7 @@ function buildSimple() {
   addSlider('Front suspension: soft - stiff', () => P.kF, (v) => { P.kF = v; }, 15000, 60000, 500, (v) => pct(v, DEF.P.kF));
   addSlider('Rear suspension: soft - stiff', () => P.kR, (v) => { P.kR = v; }, 15000, 60000, 500, (v) => pct(v, DEF.P.kR));
   addSlider('Steering: calm - quick', () => P.steerRate, (v) => (P.steerRate = v), 1.5, 5, 0.1, (v) => pct(v, DEF.P.steerRate));
-  addSlider('Tyre grip: real - easy', () => P.grip, (v) => (P.grip = v), 1, 1.3, 0.01, (v) => (v < 1.005 ? 'real' : '+' + Math.round((v - 1) * 100) + ' % (easier)')); // (step 46: more grip on every surface; the rivals' times do not change)
+  addSlider('Tyre grip: real - easy', () => P.grip, (v) => (P.grip = v), 1, 1.6, 0.01, (v) => (v < 1.005 ? 'real' : '+' + Math.round((v - 1) * 100) + ' % (easier)')); // (step 46: more grip on every surface; the rivals' times do not change)
   addSlider('Stability at speed (anti-spin)', () => P.yawDamp, (v) => (P.yawDamp = v), 0, 3, 0.05, (v) => (v < 0.05 ? 'off' : v < 1 ? 'light' : v < 2 ? 'medium' : 'strong'));
   addSlider('Engine power', () => P.engineScale, (v) => (P.engineScale = v), 0.6, 1.4, 0.01, (v) => pct(v, DEF.P.engineScale));
   addSlider('Brakes: strength', () => P.brakeTorque, (v) => (P.brakeTorque = v), 2500, 6500, 100, (v) => pct(v, DEF.P.brakeTorque));
