@@ -29,7 +29,7 @@ test('steady cornering grip within 5 % of the step-27 car on gravel and tarmac',
 });
 test('the step-39 switches off = the step-27-38 car bit for bit on the gravel pad, braking included', () => {
   const a = createCar(padWorld(1, base)), b = createOld(padWorld(1, base));
-  a.P.brakeValve = 0; a.P.rollDampBody = 0; a.P.awdFront = 0.4; a.P.abs = false; a.P.awdFrontFast = null; a.P.arbF = 33000; a.P.arbR = 23500;
+  a.P.brakeValve = 0; a.P.rollDampBody = 0; a.P.awdFront = 0.4; a.P.abs = false; a.P.awdFrontFast = null; a.P.arbF = 33000; a.P.arbR = 23500; a.P.slideDamp = 0;
   for (const c of [a, b]) c.reset(0, 0, 0);
   for (let k = 0; k < 240 * 12; k++) {
     const keys = { up: k < 240 * 6, down: k >= 240 * 6 && k < 240 * 8, right: k > 240 * 4 && k % 200 < 90, hand: k > 240 * 9 && k < 240 * 10 };

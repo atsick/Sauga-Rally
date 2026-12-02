@@ -10,7 +10,7 @@ import { createCar as createOld } from './car_30nov.js';
 for (const st of [0, 1]) test('fresh tyres, no spares = the old car.js bit for bit (SS' + (st + 1) + ')', () => {
   const W = createWorld(11, { stage: STAGES[st] }), R = W.road, M = R.rx.length, DS = W.DS, i0 = 20;
   const a = createCar(W), b = createOld(W);
-  a.P.brakeValve = 0; a.P.rollDampBody = 0; a.P.awdFront = 0.4; a.P.abs = false; a.P.awdFrontFast = null; a.P.arbF = 33000; a.P.arbR = 23500; // (step 39 off)
+  a.P.brakeValve = 0; a.P.rollDampBody = 0; a.P.awdFront = 0.4; a.P.abs = false; a.P.awdFrontFast = null; a.P.arbF = 33000; a.P.arbR = 23500; a.P.slideDamp = 0; // (step 39 off)
   for (const c of [a, b]) c.reset(R.rx[i0], R.rz[i0], Math.atan2(-R.tx[i0], -R.tz[i0]));
   let idx = i0, steer = 0, bad = null;
   for (let k = 0; k < 240 * 40 && !bad; k++) {

@@ -37,6 +37,8 @@ export const DEFAULTS = {
   diffLock: 55, diffLockMax: 650,
   // brakes
   brakeTorque: 4300, brakeBias: 0.62, handbrakeTorque: 4200,
+  slideDamp: 4, slideFrom: 0.22, // (step 47: see the yaw code; slideDamp 0 = off; slideFrom = the slide angle (rad, 12.6 deg) where it starts)
+  absCorner: 2, // (step 47: the ABS also leaves a turning tyre its side grip; see the brakes code; 0 = the old ABS)
   abs: true, // (2 Dec, step 45: on by default; was false. With on / off keys a full brake locked the front wheels and the car went straight on in a hairpin)
   brakeValve: 1, // (2 Dec, step 39) the rear brakes ease off as the rear wheels lose load under braking (see the brakes code); 0 = as before
   // aerodynamics
@@ -306,7 +308,11 @@ export function createCar(world, params) {
       if (holdBrake) Tb += 1800; // keeps the car put when nobody is touching the pedals
       if (P.abs && car.brk > 0 && W.N > 0) {
         const kap = (W.omega * R - vxw) / Math.max(Math.abs(vxw), 2);
-        const ka = S.kp * 1.3;
+        // (2 Dec, step 47) CORNERING ABS (absCorner 1): the slip the brake may take is what is left of the tyre once it is turning: a tyre
+        // already sliding sideways is let roll, so it keeps its side grip (turning and braking together no longer slides the car); straight
+        // on it is the old limit. absCorner 0 = the old ABS (only how fast the wheel turns).
+        let ka = S.kp * 1.3;
+        if (P.absCorner) { const ny = vyw / Math.max(Math.abs(vxw), 2) / S.ap; ka = S.kp * Math.max(0.15, Math.sqrt(Math.max(0, 1.3 * 1.3 - P.absCorner * ny * ny))); }
         if (kap < -ka) Tb *= clamp(1 - (-kap - ka) / 0.08, 0, 1);
       }
       let omega = W.omega;
@@ -350,6 +356,9 @@ export function createCar(world, params) {
     car.vx += ax * dt; car.vz += az * dt;
     car.yawRate += (torqueYaw / P.inertiaYaw) * dt;
     car.yawRate *= 1 - (0.15 + P.yawDamp * hsK) * dt; // a little aerodynamic and tyre-scrub damping (more at speed if asked)
+    // (2 Dec, step 47) SLIDE CATCH (slideDamp): only when the car is already sideways beyond slideFrom (12.6 deg; a controlled drift below it is left alone) AND still rotating further into the slide,
+    // that rotation is damped, like a driver catching it with the throttle and the wheel; grip turning (small slide angles) is not touched
+    if (P.slideDamp > 0 && u > 5) { const bt = Math.atan2(w, u); if (bt * car.yawRate > 0) car.yawRate *= 1 - P.slideDamp * clamp((Math.abs(bt) - (P.slideFrom || 0.22)) / 0.35, 0, 1) * dt; }
     car.yaw += car.yawRate * dt;
     car.px += car.vx * dt; car.pz += car.vz * dt;
 

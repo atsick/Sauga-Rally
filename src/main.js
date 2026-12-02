@@ -83,7 +83,7 @@ setTyre(tyreId);
 const { scene, camera } = sc;
 const car = createCar(world);
 const P = car.P;
-if (!RALLY) { P.brakeValve = 0; P.rollDampBody = 0; P.awdFront = 0.4; P.awdFrontFast = null; P.arbF = 33000; P.arbR = 23500; P.abs = false; SURF_PARAMS.forEach((sp, i) => { sp.C = SURF_C_OLD[i]; }); } // (steps 39, 40, 45, the slide fixes: the rally game only; the open-world game drives exactly as before)
+if (!RALLY) { P.brakeValve = 0; P.rollDampBody = 0; P.awdFront = 0.4; P.awdFrontFast = null; P.arbF = 33000; P.arbR = 23500; P.abs = false; P.slideDamp = 0; SURF_PARAMS.forEach((sp, i) => { sp.C = SURF_C_OLD[i]; }); } // (steps 39, 40, 45, the slide fixes: the rally game only; the open-world game drives exactly as before)
 let carMesh = null, bodyName = RALLY ? BODY_NAMES[0] : 'rally';
 const bodyMeshes = {}; // each body is built once and then only shown or hidden (swapping cars would otherwise build, and leak, a mesh every time)
 const showMesh = (m, v) => { m.root.visible = v; for (const w of m.wheels) w.group.visible = v; };
