@@ -37,7 +37,7 @@ export function createMenu(api) {
     if (!RALLY_UI) return api.dockTune ? ['Resume', 'Map', 'Car', 'Car setup', 'Graphics', 'World', 'Camera', 'Controls'] : ['Resume', 'Map', 'Car', 'Graphics', 'World', 'Camera', 'Controls'];
     const inStage = api.inStage();
     const inEv = api.inEvent && api.inEvent(); // (step 29: a rally stage cannot be restarted; R costs 10 s, the roadside repair 60 s)
-    return ['Resume'].concat(inStage ? (inEv ? [] : ['Restart stage']).concat(['Back on the road (+10 s)', 'Roadside repair (+60 s)']) : [], ['Map', 'Car setup', 'Settings', 'Controls'], inStage ? ['Main menu'] : []);
+    return ['Resume'].concat(inStage ? (inEv ? [] : ['Restart stage']).concat(['Back on the road (+10 s)', 'Roadside repair (+60 s)']) : [], ['Map', 'Car setup', 'Settings', 'Radio', 'Controls'], inStage ? ['Main menu'] : []);
   };
   el.innerHTML = `<div class="side"></div><div class="body"></div>`;
   document.body.appendChild(el);
@@ -70,7 +70,9 @@ export function createMenu(api) {
       <h3>Camera</h3><div class="grid">${['Chase', 'Far chase', 'Close'].map((n, i) => `<button class="opt ${s.camMode === i ? 'on' : ''}" data-cam="${i}">${n}</button>`).join('')}</div>
       <h3>Time of day</h3><div class="row"><span>00</span><input id="mhour" type="range" min="0" max="24" step="0.25" value="${s.hour}"><span>24</span><b id="mhv">${fmtH(s.hour)}</b></div>
       <div class="note">The weather is not set here: every stage has its own forecast (shown before the start) and may change during the run.</div>
-      <h3>Sound</h3><div class="grid"><button class="opt ${s.muted ? '' : 'on'}" data-act="mute">${s.muted ? 'Sound off' : 'Sound on'}<small>Key N does the same</small></button><button class="opt ${s.music ? 'on' : ''}" data-act="music">${s.music ? 'Music on' : 'Music off'}<small>Music in the menus</small></button></div>`;
+      <h3>Sound</h3><div class="grid"><button class="opt ${s.muted ? '' : 'on'}" data-act="mute">${s.muted ? 'Sound off' : 'Sound on'}<small>Key N does the same</small></button><button class="opt ${s.music ? 'on' : ''}" data-act="music">${s.music ? 'Music on' : 'Music off'}<small>Radio or the garage loop</small></button><button class="opt" data-t="Radio">Radio<small>Five stations · key P: next</small></button></div>`;
+    } else if (tab === 'Radio') { // (step 40) the five stations
+      body.innerHTML = radioHtml() + `<div class="note">${s.music ? 'Music is on.' : 'Music is OFF (Settings > Sound): pick a station to switch it on.'} Lege FM is a real station; the other four play music only. Without internet the garage loop plays.</div>`;
     } else if (tab === 'Main menu') { // (20 Nov) asked before a running stage is thrown away
       const ev = api.inEvent && api.inEvent();
       body.innerHTML = `<h3>Quit the stage?</h3><div class="note" style="margin-top:0">${ev ? 'The time of this stage is lost and the rally is given up: the event ends here.' : 'The time of this run is lost.'}</div>
@@ -99,6 +101,15 @@ export function createMenu(api) {
       <h3>Game</h3><div class="keys"><div><kbd>Esc</kbd></div><div>This menu</div><div><kbd>M</kbd></div><div>Full map, click to set a waypoint</div><div><kbd>R</kbd></div><div>Back on the road</div><div><kbd>F</kbd></div><div>Repair</div>${RALLY_UI ? "<div><kbd>J</kbd></div><div>Change a punctured wheel (standing still, with a spare: 30-45 s)</div>" : ""}<div><kbd>V</kbd></div><div>Next car</div><div><kbd>C</kbd></div><div>Camera distance</div><div><kbd>X</kbd></div><div>Rear-view mirror on / off</div><div><kbd>E</kbd></div><div>Rain on / off</div><div><kbd>[</kbd><kbd>]</kbd></div><div>Time of day</div><div><kbd>1</kbd>–<kbd>4</kbd></div><div>Graphics Low / Medium / High / Ultra</div><div><kbd>N</kbd></div><div>Sound on / off</div><div><kbd>T</kbd></div><div>Tuning panel</div><div><kbd>P</kbd></div><div>Pause</div></div>`;
     }
   }
+  // (step 40) the radio stations, how loud on the stage, the volume
+  const RST = { connecting: 'tuning in…', playing: 'playing', click: 'click or press a key to start', failed: 'no signal (offline or blocked): the garage loop plays instead', off: '' };
+  function radioHtml() {
+    const r = api.radio && api.radio(); if (!r) return '';
+    const st = (id) => (r.station === id && RST[r.state] ? ' · ' + RST[r.state] : '');
+    return `<h3>Radio <span style="opacity:.6;font-size:12px;font-weight:normal">key P: next station</span></h3><div class="grid">${r.stations.map((S) => `<button class="opt ${r.station === S.id ? 'on' : ''}" data-radio="${S.id}">${S.name}<small>${S.sub}${st(S.id)}</small></button>`).join('')}<button class="opt ${r.station === 'loop' ? 'on' : ''}" data-radio="loop">Garage loop<small>The game's own tune, works offline</small></button></div>
+      <div class="grid">${[['off', 'Off on the stage', 'Only in the menus'], ['quiet', 'Quiet on the stage', 'Under the engine'], ['full', 'Loud on the stage', 'Over the engine']].map(([k, n, d]) => `<button class="opt ${r.stage === k ? 'on' : ''}" data-rstage="${k}">${n}<small>${d}</small></button>`).join('')}</div>
+      <div class="row">Radio volume <input id="mrvol" type="range" min="0" max="1" step="0.05" value="${r.vol}"><b id="mrvv">${Math.round(r.vol * 100)} %</b></div>`;
+  }
   const fmtH = (h) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -116,6 +127,8 @@ export function createMenu(api) {
     if (b.dataset.w) api.setWet(+b.dataset.w);
     if (b.dataset.cam) api.setCam(+b.dataset.cam);
     if (b.dataset.mir) api.setMirror(b.dataset.mir === '1');
+    if (b.dataset.radio && api.setStation) api.setStation(b.dataset.radio);
+    if (b.dataset.rstage && api.setRadioStage) api.setRadioStage(b.dataset.rstage);
     const a = b.dataset.act;
     if (a === 'repair') api.repair();
     if (a === 'recover') { api.recover(); close(); return; }
@@ -127,8 +140,8 @@ export function createMenu(api) {
     if (a === 'photo') { close(); api.photo(); return; }
     render();
   });
-  el.addEventListener('input', (e) => { if (e.target.id === 'mhour') { api.setHour(+e.target.value); el.querySelector('#mhv').textContent = fmtH(+e.target.value); } });
+  el.addEventListener('input', (e) => { if (e.target.id === 'mrvol' && api.setRadioVol) { api.setRadioVol(+e.target.value); el.querySelector('#mrvv').textContent = Math.round(+e.target.value * 100) + ' %'; } if (e.target.id === 'mhour') { api.setHour(+e.target.value); el.querySelector('#mhv').textContent = fmtH(+e.target.value); } });
   function open(t) { if (t) tab = t; el.classList.add('open'); render(); api.pause(true); }
   function close() { el.classList.remove('open'); el.classList.remove('tuning'); if (api.dockTune) api.dockTune(false); api.pause(false); }
-  return { open, close, toggle() { if (el.classList.contains('open')) close(); else open(); }, get isOpen() { return el.classList.contains('open'); } };
+  return { open, close, refresh() { if (el.classList.contains('open') && tab === 'Radio' && !(document.activeElement && document.activeElement.id === 'mrvol')) render(); }, toggle() { if (el.classList.contains('open')) close(); else open(); }, get isOpen() { return el.classList.contains('open'); } };
 }

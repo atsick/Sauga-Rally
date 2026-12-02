@@ -72,6 +72,14 @@ export function hop(createCar, world, V, opts = {}) {
   const m = s / n; return { air: +((100 * zero) / n).toFixed(1), cv: +(Math.sqrt(s2 / n - m * m) / m).toFixed(2) };
 }
 
+// (step 40) out of a hairpin: rolling at V, full lock held and full throttle for 3 s (the keyboard way): the worst slide angle
+export function hairpin(createCar, world, V, opts = {}) {
+  const car = createCar(world); if (opts.setup) opts.setup(car); car.reset(0, 0, 0);
+  for (let k = 0; k < 240 * 20 && car.u < V; k++) car.step(STEP, { up: true });
+  let b = 0; for (let k = 0; k < 240 * 3; k++) { car.step(STEP, { up: true, right: true }); b = Math.max(b, Math.abs(Math.atan2(car.w, Math.max(1, Math.abs(car.u)))) * 57.3); }
+  return +b.toFixed(1);
+}
+
 if (import.meta.url === 'file://' + process.argv[1]) {
   const base = createWorld(11);
   const cars = { 'step 27-38 (car_30nov.js)': (await import('./car_30nov.js')).createCar, 'now (car.js)': (await import('../src/car.js')).createCar };
@@ -85,6 +93,8 @@ if (import.meta.url === 'file://' + process.argv[1]) {
     console.log(both((c) => [17, 25].map((V) => { const x = transient(c, padWorld(si, base), V, 'brake'); return Math.round(V * 3.6) + ' km/h ' + x.betaMax + '°' + (x.spun ? ' SPUN' : '') + ' (-' + x.vLost + ' km/h)'; }).join(' | ')));
     console.log('full throttle / throttle off in a 0.45 g bend: worst slide angle');
     console.log(both((c) => [17, 25].map((V) => { const p = transient(c, padWorld(si, base), V, 'power'), l = transient(c, padWorld(si, base), V, 'lift'); return Math.round(V * 3.6) + ' km/h power ' + p.betaMax + '° lift ' + l.betaMax + '°'; }).join(' | ')));
+    console.log('out of a hairpin: full lock + full throttle for 3 s: worst slide angle');
+    console.log(both((c) => [6, 9, 12].map((V) => Math.round(V * 3.6) + ' km/h ' + hairpin(c, padWorld(si, base), V) + '°').join(' | ')));
     console.log('a wheel off the ground, straight line (share of the time) | load swing');
     console.log(both((c) => [8, 15, 25].map((V) => { const h = hop(c, padWorld(si, base), V); return Math.round(V * 3.6) + ' km/h ' + h.air + ' % | ' + h.cv; }).join('   ')));
   }

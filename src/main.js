@@ -22,6 +22,7 @@ import { createStageFx } from './stagefx.js';
 import { createRally } from './rally.js';
 import { createGarage, GARAGE_LAYER } from './garage.js';
 import { createMusic } from './music.js';
+import { createRadio } from './radio.js';
 import { createStageCare } from './stagecare.js';
 import { createTyres, TYRE, WHEEL_NAMES, WHEEL_SHORT } from './tyres.js';
 // The same source builds two games (build.mjs): the open-world one, and the rally one (__RALLY__ true): a timed stage on a real route,
@@ -81,7 +82,7 @@ setTyre(tyreId);
 const { scene, camera } = sc;
 const car = createCar(world);
 const P = car.P;
-if (!RALLY) { P.brakeValve = 0; P.rollDampBody = 0; } // (step 39, the slide fix: the rally game only; the open-world game drives exactly as before)
+if (!RALLY) { P.brakeValve = 0; P.rollDampBody = 0; P.awdFront = 0.4; } // (steps 39 + 40, the slide fixes: the rally game only; the open-world game drives exactly as before)
 let carMesh = null, bodyName = RALLY ? BODY_NAMES[0] : 'rally';
 const bodyMeshes = {}; // each body is built once and then only shown or hidden (swapping cars would otherwise build, and leak, a mesh every time)
 const showMesh = (m, v) => { m.root.visible = v; for (const w of m.wheels) w.group.visible = v; };
@@ -126,6 +127,19 @@ audio.setCar(bodyName, car.P.redline); audioReady = true;
 const music = RALLY ? createMusic(audio) : null;
 let musicOn = true; try { musicOn = localStorage.getItem('rally_music') !== '0'; } catch (e) { /* private mode */ }
 function setMusic(v) { musicOn = v; try { localStorage.setItem('rally_music', v ? '1' : '0'); } catch (e) { /* private mode */ } }
+// (step 40) the radio: five online stations (radio.js) or the garage loop; in the menus at full volume, on the stage as he sets it
+const radio = RALLY ? createRadio() : null;
+let radioStage = 'quiet', radioVol = 0.8;
+try { radioStage = localStorage.getItem('rally_radio_stage') || 'quiet'; radioVol = Number(localStorage.getItem('rally_radio_vol') || 0.8); } catch (e) { /* private mode */ }
+function setRadioStage(v) { radioStage = v; try { localStorage.setItem('rally_radio_stage', v); } catch (e) { /* private mode */ } }
+function setRadioVol(v) { radioVol = v; try { localStorage.setItem('rally_radio_vol', String(v)); } catch (e) { /* private mode */ } }
+const radioToast = document.createElement('div');
+radioToast.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:60;padding:7px 16px;border-radius:8px;background:rgba(10,14,20,.82);color:#fff;font:600 15px system-ui,sans-serif;pointer-events:none;opacity:0;transition:opacity .3s';
+document.body.appendChild(radioToast);
+let toastT = 0;
+const RADIO_STATE = { connecting: 'tuning in…', playing: '', click: 'click or press a key to start the sound', failed: 'no signal: the garage loop instead', off: '' };
+function radioSay() { if (!radio) return; const st = RADIO_STATE[radio.state] || ''; radioToast.textContent = '\u266A ' + radio.label() + (st ? ' · ' + st : '') + '   (P: next station)'; radioToast.style.opacity = '1'; clearTimeout(toastT); toastT = setTimeout(() => (radioToast.style.opacity = '0'), 3500); }
+if (radio) radio.onChange(() => { if (toastT) radioSay(); try { menu.refresh(); } catch (e) { /* the menu is made later */ } });
 addEventListener('pointerdown', () => audio.start()); // (browsers only allow sound after a click or a key; the menus are mostly clicked)
 // traffic on the loop road (?traffic=0 turns it off, ?traffic=N sets how many cars)
 const trafficN = params.get('traffic') === null ? undefined : Number(params.get('traffic'));
@@ -227,7 +241,7 @@ function addPresetRow() {
 function applySaved() {
   const s = ui.saved;
   if (!s || !s.P) return;
-  const OLD = { arbF: 9000, arbR: 5000 }; // (28 Nov, step 27) anti-roll bars still at the old standard values take the new standard ones
+  const OLD = { arbF: 9000, arbR: 5000, awdFront: 0.4 }; // (28 Nov, step 27) anti-roll bars still at the old standard values take the new standard ones; (step 40) so does the old 40 % front drive
   for (const k in s.P) if (k in P && !(k in OLD && s.P[k] === OLD[k])) P[k] = s.P[k];
   if (s.mu) s.mu.forEach((m, i) => { if (SURF_PARAMS[i]) SURF_PARAMS[i].mu = m; });
   if (s.drive) P.drive = s.drive;
@@ -347,6 +361,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyT') { if (rally && rally.state === 'ready') rally.setup(); else panel.classList.toggle('open'); } // (rally menus: the setup panel docks on the right)
   else if (e.code === 'KeyH') { if (!RALLY) $('help').classList.toggle('hide'); else menu.open('Controls'); } // (rally: the keys are in the menu)
   else if (e.code === 'KeyN') audio.setMuted(!audio.muted);
+  else if (e.code === 'KeyP' && radio) { radio.next(e.shiftKey ? -1 : 1); radioSay(); } // (step 40: the next radio station)
   else if (e.code === 'KeyP' && !RALLY) { paused = !paused; $('paused').classList.toggle('hide', !paused); } // (rally game: no P; Esc pauses and opens the menu, where the car and its setup are)
   else if (e.code === 'KeyK') fx.clearSkids();
   else if (e.code === 'KeyX' && !RALLY) { setMirror(!mirror.enabled); swapSay('Rear-view mirror ' + (mirror.enabled ? 'on' : 'off'), 1.4); }
@@ -850,7 +865,11 @@ function frame(now) {
     }
   }
   audio.quiet(paused || menuPaused || hudUI.mapOpen || !!(rally && rally.quiet));
-  if (music) music.set(musicOn && !!(rally && rally.quiet) && !photo);
+  if (music) { // (step 40) the radio, or the garage loop when 'Garage loop' is chosen or no station can be reached
+    const menuOn = musicOn && !!(rally && rally.quiet) && !photo, stageOn = musicOn && !!rally && !rally.quiet && !photo && radioStage !== 'off';
+    if (radio) { radio.setMuted(audio.muted); radio.setVolume(radioVol); radio.update(clamp(rawDt, 0, 0.1), menuOn || stageOn, menuOn ? 1 : radioStage === 'full' ? 0.9 : 0.4); }
+    music.set(menuOn && (!radio || radio.station === 'loop' || radio.failed));
+  }
   if (RALLY) {
     if (gOn !== gWas) { gWas = gOn; camera.layers.set(gOn ? GARAGE_LAYER : 0); if (!gOn) sc.setTimeOfDay(sc.state.hour); } // (leaving: the lights of the hour come back)
     { const v = rally && rally.state === 'ready' ? 'hidden' : ''; if (hudUI.el.style.visibility !== v) hudUI.el.style.visibility = v; } // (no driving HUD on the menu pages)
@@ -971,6 +990,8 @@ const menu = createMenu({
   afterCar: () => { if (rally) rally.refresh(); },
   mute: () => audio.setMuted(!audio.muted),
   music: () => setMusic(!musicOn),
+  radio: () => (radio ? { station: radio.station, state: radio.state, stations: radio.stations, stage: radioStage, vol: radioVol } : null),
+  setStation: (id) => { if (radio) { radio.setStation(id); if (!musicOn) setMusic(true); } }, setRadioStage, setRadioVol,
   photo: () => { photo = true; },
   openMap: () => hudUI.openMap(true),
   pause: (v) => { menuPaused = v; },
@@ -978,5 +999,5 @@ const menu = createMenu({
   running: () => !!(rally && (rally.state === 'run' || rally.state === 'count')), inEvent: () => !!(rally && rally.event),
   restart: () => { if (rally) rally.restart(); }, toMain: () => { if (rally) rally.toMain(); },
 });
-window.__game = { get rally() { return rally; }, tyres, audio, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
+window.__game = { get rally() { return rally; }, tyres, audio, radio, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
 setTimeout(start, 30);

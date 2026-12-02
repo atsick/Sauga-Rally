@@ -260,7 +260,7 @@ export function createRally(o) {
   const totKm = stages.reduce((a, S) => a + (S.km || 0), 0);
   const MAIN = [['rally', 'Start rally', `${RALLY_NAME}: ${stages.length} stages, ${totKm.toFixed(1)} km. One car, a service park before every stage, times added up`],
     ['stage', 'Single stage', 'Practise one stage against the clock'], ['garage', 'Garage', 'The cars: choose yours, car setup'],
-    ['standings', 'Standings', 'Best stage times and rally totals'], ['settings', 'Settings', 'Graphics, camera, time of day, sound, keys'], ['name', 'Driver name', '']];
+    ['standings', 'Standings', 'Best stage times and rally totals'], ['settings', 'Settings', 'Graphics, camera, time of day, sound, radio (P), keys'], ['name', 'Driver name', '']];
   const hint = (t) => `<div style="margin-top:14px;opacity:.6;font-size:13px">${t}</div>`;
   const BACK = `${KBD('Backspace')} back`;
   const primary = (attr, html) => `<button ${attr} style="cursor:pointer;white-space:nowrap;font:bold 18px ${FONT};color:#111;background:#f2c14e;border:0;border-radius:9px;padding:10px 20px">${html}</button>`;

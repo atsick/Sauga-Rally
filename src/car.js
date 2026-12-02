@@ -27,7 +27,8 @@ export const DEFAULTS = {
   grip: 1.0, // global grip multiplier
   surf: SURF_PARAMS,
   // drivetrain
-  drive: 'AWD', awdFront: 0.4, engineScale: 0.9, idle: 850, launchRpm: 3200, redline: 6900,
+  drive: 'AWD', awdFront: 0.5, // (2 Dec, step 40, Ats: 'front wheels 50 % instead of 40 %': 40 % before; the power slide out of a gravel hairpin 41 -> 7 deg)
+  engineScale: 0.9, idle: 850, launchRpm: 3200, redline: 6900,
   gears: [3.62, 2.19, 1.52, 1.14, 0.9], reverseRatio: 3.4, finalDrive: 4.1, driveEff: 0.9,
   engineBrake: 38, engineI: 0.12, wheelI: 1.4, shiftTime: 0.22,
   diffLock: 55, diffLockMax: 650,

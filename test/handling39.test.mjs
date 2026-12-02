@@ -7,7 +7,7 @@ import { createWorld } from '../src/world.js';
 import { WEATHER } from '../src/tire.js';
 import { createCar } from '../src/car.js';
 import { createCar as createOld } from './car_30nov.js';
-import { padWorld, sweep, transient, hop } from './grip39.mjs';
+import { padWorld, sweep, transient, hop, hairpin } from './grip39.mjs';
 const base = createWorld(11);
 WEATHER.wet = 0; WEATHER.gk = null;
 test('full brakes in a 0.45 g bend: no spin on tarmac, under 8 deg on gravel (step 27-38: 35 deg and spun / 16-18 deg)', () => {
@@ -29,11 +29,15 @@ test('steady cornering grip within 3 % of the step-27 car on gravel and tarmac',
 });
 test('the step-39 switches off = the step-27-38 car bit for bit on the gravel pad, braking included', () => {
   const a = createCar(padWorld(1, base)), b = createOld(padWorld(1, base));
-  a.P.brakeValve = 0; a.P.rollDampBody = 0;
+  a.P.brakeValve = 0; a.P.rollDampBody = 0; a.P.awdFront = 0.4;
   for (const c of [a, b]) c.reset(0, 0, 0);
   for (let k = 0; k < 240 * 12; k++) {
     const keys = { up: k < 240 * 6, down: k >= 240 * 6 && k < 240 * 8, right: k > 240 * 4 && k % 200 < 90, hand: k > 240 * 9 && k < 240 * 10 };
     a.step(1 / 240, keys); b.step(1 / 240, keys);
     for (const f of ['px', 'pz', 'yaw', 'yawRate', 'roll', 'vx', 'vz']) assert.ok(Object.is(a[f], b[f]), f + ' at ' + k);
   }
+});
+test('(step 40) out of a gravel hairpin on full throttle and full lock the rear no longer swings round (21 / 43 km/h: under 15 / 45 deg; 40 % front drive: 41 / 85)', () => {
+  assert.ok(hairpin(createCar, padWorld(1, base), 6) < 15);
+  assert.ok(hairpin(createCar, padWorld(1, base), 12) < 45);
 });
