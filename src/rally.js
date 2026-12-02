@@ -14,7 +14,7 @@
 // 20 best runs (time, car, splits, date, jump start, DRIVER NAME). The name is typed on the results screen after a run that makes the
 // top 20 (remembered for next time in 'rally_driver') and shown in the standings.
 
-import { RIVALS, rivalById, idealProfile, stageResults, rivalPos, hashStr, DIFFICULTY } from './rivals.js';
+import { RIVALS, rivalById, idealProfile, stageResults, rivalPos, hashStr, DIFFICULTY, bioOf, traitsOf, titleNotes } from './rivals.js';
 import { WX_NAMES, TYRES, tyreById, drawTyre, forecastText, makePlan, drawOutcome, wxLabel, WX_ICON, tyreScore, tyresFor, tyreForPlan } from './weather.js';
 
 const KEY = 'rally_stage_best_v1', NAME_KEY = 'rally_driver', EV_KEY = 'rally_event_v1', SAVE_KEY = 'rally_event_save_v1', EVBEST_KEY = 'rally_event_best_v1', RALLY_NAME = 'Sauga Rally';
@@ -465,6 +465,14 @@ export function createRally(o) {
   }
   dock.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.dock !== undefined && state === 'ready') { dockTab = +b.dataset.dock; showMenu(); } });
   // the rally standings in two columns, so that every crew fits in the dock at once
+  // (step 44) the crews' cards and the title race (rivals.js)
+  function crewsHtml() {
+    return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;font-size:12px;line-height:1.3">${RIVALS.map((r) => `<div><b style="font-size:12.5px">#${r.num} ${esc(r.name)}</b> <span style="opacity:.6">${esc(r.car)}</span><br><span style="color:#f2c14e">${traitsOf(r).join(' · ')}</span></div>`).join('')}</div>`;
+  }
+  function titleHtml(nx) {
+    const n = event.legs.length, gr = 1 - tarmacOf(nx), P = nextPlan(), L = titleNotes(totalsAfter(n), gr, P.start, nx.short);
+    return `<div style="display:grid;gap:5px;font-size:13.5px;line-height:1.35">${L.map((t, k) => `<div style="${k ? '' : 'font-weight:bold;'}">${esc(t)}</div>`).join('')}</div><div style="margin-top:7px;opacity:.65;font-size:12px">${nx.short}: ${Math.round(gr * 100)} % gravel · forecast ${P.start}</div>`;
+  }
   function classMini(rows) {
     const lead = rows[0].t, half = Math.ceil(rows.length / 2);
     const one = (r, k) => `<div style="display:grid;grid-template-columns:24px 1fr auto 46px;gap:6px;padding:1px 6px;border-radius:5px;${r.me ? 'background:rgba(242,193,78,.2);font-weight:bold;' : ''}${r.dnf ? 'opacity:.5' : ''}"><span style="opacity:.7">${r.dnf ? '-' : k + 1 + '.'}</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</span><span style="font-variant-numeric:tabular-nums">${r.dnf ? 'out' : fmt(r.t)}</span><span style="opacity:.75;text-align:right;font-variant-numeric:tabular-nums">${r.dnf || !k ? '' : '+' + (r.t - lead).toFixed(1)}</span></div>`;
@@ -494,7 +502,7 @@ export function createRally(o) {
 `
         + footer(`Best rally: <b>${evBest[0] ? fmt(evBest[0].total) + '</b> · ' + esc(evBest[0].name) : '--</b>'}`, MAP_BTN, primary('data-gocar', `${seasonSel === 'winter' ? 'Winter' : 'Summer'}: choose the car ${KBD('Enter', true)}`))
         + hint(`${KBD('&larr;')} ${KBD('&rarr;')} season &nbsp; ${KBD('&uarr;')} ${KBD('&darr;')} difficulty &nbsp; ${KBD('Enter', true)} next: the car &nbsp; ${KBD('M')} map of ${stages[event.next].short} &nbsp; ${KBD('Backspace')} main menu`);
-      dk = [['The stages', `<div style="display:grid;gap:4px">${rows}</div>`]];
+      dk = [['The stages', `<div style="display:grid;gap:4px">${rows}</div>`], ['The crews', crewsHtml()]];
     } else if (page === 'stage') {
       const S = stages[stageSel];
       h = head('SINGLE STAGE · CHOOSE THE STAGE') + stepsHtml() + `<div style="display:grid;gap:6px">${stages.map((T, k) => { const b = best[T.id] && best[T.id].all; return btn(`data-stage="${k}"`, k === stageSel, `<div style="display:flex;justify-content:space-between;gap:14px"><div><b style="font-size:18px">${title(T)}</b><br><span style="opacity:.75;font-size:13px">${T.km ? T.km.toFixed(2) + ' km · ' : ''}${surfMix(T)}</span></div><div style="text-align:right;white-space:nowrap;font-size:13px"><span style="opacity:.6">RECORD</span><br><b style="color:#f2c14e;font-size:16px">${b ? fmt(b.t) : '--'}</b>${b && b.name ? '<br>' + esc(b.name) : ''}</div></div>`); }).join('')}</div>
@@ -535,7 +543,7 @@ export function createRally(o) {
       // (step 38) the details in the dock: the next stage's map, the rally standings, the stage times
       dk = [mapView(nx), event.legs.length ? [`Standings after ${stages[event.legs.length - 1].short}`, classMini(totalsAfter(event.legs.length))
           + `<div style="margin-top:6px;opacity:.8;font-size:12.5px">${nx.short} start order: the slowest first, the leader last${(() => { const tot = totalsAfter(event.legs.length).filter((r) => !r.dnf), k = tot.length - 1 - tot.findIndex((r) => r.me); return ` · you start <b>${k + 1}${['st', 'nd', 'rd'][k] || 'th'}</b> of ${tot.length}`; })()}</div>`] : null,
-        event.legs.length ? ['Stage times', legsHtml()] : null];
+        event.legs.length ? ['Title race', titleHtml(nx)] : null, event.legs.length ? ['Stage times', legsHtml()] : null];
     } else if (page === 'grid' && event) { // the start line of a rally stage
       h = head(`${RALLY_NAME.toUpperCase()} · STAGE ${event.next + 1} OF ${stages.length} · START LINE`) + stepsHtml() + `<div style="font:bold 30px/1.1 ${FONT}">${title(st)}</div>
         <div style="opacity:.8">${st.place || ''} · ${(L / 1000).toFixed(2)} km · ${surfMix(st)}</div>

@@ -35,6 +35,45 @@ export const RIVALS = [
   { id: 'nerderidis', name: 'Hourdan Nerderidis', short: 'Nerderidis', num: 2, car: 'Savanna GT', pace: 0.36, cons: 0.015, grav: 0.0, tarm: 0.0, wet: 0.02, risk: 0.04, out: 0.006 },
 ];
 export const rivalById = (id) => RIVALS.find((r) => r.id === id);
+// (2 Dec, step 44, his list item 4: RIVAL PERSONALITIES) his own words for each crew (step 35) as the crew card, and short tags read from
+// the numbers above, so what the card says is what the results do. Shown in the rally page's dock ('The crews') and, at every service
+// park, the TITLE RACE: the crews around you and the leader, with what the next stage (its surface, the forecast) means for them.
+const BIO = { ogier: 'The best: always in the top 3.', evans: 'Super fast: top 5 always, usually 2nd, rarely wins.', tanak: 'Super fast, almost always top 3, can crash at times.',
+  movanpera: 'One of the fastest on every stage.', meuville: 'Never the fastest and crashes at times; without a crash top 5, rarely top 3.',
+  zolberg: 'Very fast on dirt, quite fast on tarmac, but one or two crashes a rally: rarely wins, often in the upper half.', bajari: 'Young, almost never crashes, not that fast; quick on dirt: upper half.',
+  wourmaux: 'Fast, ends up in the middle; fast on tarmac.', kirves: 'Young and fast, always somewhere in the middle; rarely crashes, just slower.',
+  gatsuta: 'Very fast, but crashes on nearly every stage: ends up near the bottom.', nerderidis: 'Almost always the slowest: slower even than the ones who crash.' };
+export const bioOf = (r) => BIO[r.id] || '';
+export function traitsOf(r) {
+  const t = [];
+  if (r.grav <= -0.008) t.push('gravel specialist'); else if (r.grav <= -0.003) t.push('quick on gravel'); else if (r.grav >= 0.006) t.push('weaker on gravel');
+  if (r.tarm <= -0.01) t.push('tarmac specialist'); else if (r.tarm <= -0.002) t.push('quick on tarmac'); else if (r.tarm >= 0.006) t.push('weaker on tarmac');
+  if (r.wet <= -0.005) t.push('good in the rain'); else if (r.wet >= 0.01) t.push('struggles in the rain');
+  if (r.risk >= 0.5) t.push('crashes on nearly every stage'); else if (r.risk >= 0.15) t.push('crash-prone'); else if (r.risk <= 0.03) t.push('hardly ever crashes');
+  if (r.cons <= 0.005) t.push('steady'); else if (r.cons >= 0.012) t.push('up and down');
+  return t;
+}
+// the title-race notes before a stage: rows = the standings (totalsAfter: { id, t, me, dnf }), gravel = the next stage's gravel share 0..1,
+// wx = its forecast start weather. Returns lines of plain text (the leader, the crew just ahead and just behind you, and anyone the next
+// stage suits or does not suit within 30 s of you).
+export function titleNotes(rows, gravel, wx, next) {
+  const live = rows.filter((r) => !r.dnf), me = live.findIndex((r) => r.me), out = [];
+  if (me < 0) return out;
+  const fmtGap = (d) => (d < 60 ? d.toFixed(1) + ' s' : Math.floor(d / 60) + ':' + String((d % 60).toFixed(1)).padStart(4, '0'));
+  const wet = wx === 'rain' || wx === 'snow' || wx === 'frozen' || wx === 'slush';
+  const suits = (r) => { const R = rivalById(r.id); if (!R) return 0; let v = -(R.grav * gravel + R.tarm * (1 - gravel)) * 100; if (wet) v -= R.wet * 100; return v; }; // + = the stage suits them (% faster)
+  const why = (r) => { const R = rivalById(r.id); const w = []; if (gravel > 0.6 && R.grav <= -0.003) w.push('gravel suits them'); if (gravel < 0.4 && R.tarm <= -0.002) w.push('tarmac suits them');
+    if (gravel > 0.6 && R.grav >= 0.006) w.push('not at home on gravel'); if (gravel < 0.4 && R.tarm >= 0.006) w.push('not at home on tarmac'); if (wet && R.wet <= -0.005) w.push('the rain helps them'); if (wet && R.wet >= 0.01) w.push('the rain will slow them');
+    if (R.risk >= 0.15) w.push('may crash'); return w.join(', '); };
+  if (me === 0) { const b = live[1]; out.push('You lead the rally' + (b ? ' by ' + fmtGap(b.t - live[0].t) + ' from ' + b.name + '.' : '.')); }
+  else out.push(live[0].name + ' leads; you are P' + (me + 1) + ', ' + fmtGap(live[me].t - live[0].t) + ' behind.');
+  const near = [];
+  if (me > 0) near.push([live[me - 1], 'ahead']);
+  if (me + 1 < live.length) near.push([live[me + 1], 'behind']);
+  for (const r of live) if (!r.me && Math.abs(r.t - live[me].t) < 30 && !near.some((x) => x[0] === r) && Math.abs(suits(r)) > 0.4) near.push([r, r.t < live[me].t ? 'ahead' : 'behind']);
+  for (const [r, w] of near.slice(0, 4)) { const y = why(r); out.push(r.name + ' ' + fmtGap(Math.abs(r.t - live[me].t)) + ' ' + w + (y ? ': ' + y + ' on ' + next + '.' : '.')); }
+  return out;
+}
 
 // small seeded random numbers (the same rally gives the same rival times on every reload)
 export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
