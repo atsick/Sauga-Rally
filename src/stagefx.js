@@ -552,6 +552,53 @@ export function createStageFx(world, scene) {
 
   if (!mm.empty) { const m = new THREE.Mesh(mm.build(), mat); m.castShadow = true; m.receiveShadow = true; group.add(m); }
   scene.add(group);
+  // ---------- (2 Dec, step 51, his list item 8) HERO MOMENTS: the tracks stay exactly as they are ----------
+  // (1) THE HAIRPIN CROWD: the tightest bend of the stage (away from the start, the finish, the jumps and the stage's own crowds) gets a
+  //     big crowd on its outside and another on the inside, past the apex: the crowd sound comes from them (spotMap) like the others.
+  // (2) THE WATER SPLASH: the deepest dip of the stage (the road at least 0.3 m below the line between 24 m before and after, no bend
+  //     tighter than R 40, no bridge or jump near, 100 m from the hairpin crowd) holds a puddle over its lowest metres (27 cm over the centre line): one ribbon of muddy water (all splashes of a
+  //     stage in one draw call); main.js sprays and slows the car through it, the pace notes call it, a crowd watches.
+  const heroes = { hairpin: null, fords: [], crest: null };
+  { const near = (s, list, d) => list.some((x) => Math.abs(x - s) < d), busy = (world.jumps || []).map((J) => J.s).concat((world.stage && world.stage.crowds || []).map((c) => c.s));
+    const ok = (s) => s > (st ? st.startS : 0) + 300 && s < (st ? st.finishS : M * DS) - 300;
+    let best = null;
+    for (const b of bends) { const s = ((b.i0 + b.i1) / 2) * DS; if (!ok(s) || near(s, (world.jumps || []).map((J) => J.s), 150)) continue; if (!best || b.maxK > best.maxK) best = b; } // (a stage crowd already there: it just gets bigger)
+    if (best && best.maxK > 1 / 30) {
+      const s = ((best.i0 + best.i1) / 2) * DS, out = best.dir > 0 ? 1 : -1;
+      crowdAt(s + 6, out, 34); crowdAt(s + 18, -out, 18); heroes.hairpin = { s, r: Math.round(1 / best.maxK) };
+    }
+    let ford = null;
+    for (let i = startI + 100; i < finI - 100; i++) {
+      const s = i * DS; if (!ok(s) || near(s, (world.jumps || []).map((J) => J.s), 150) || (heroes.hairpin && Math.abs(s - heroes.hairpin.s) < 100) || (world.bridges || []).some((b) => s > b.s0 - 60 && s < b.s1 + 60)) continue;
+      const y = R.ry[i]; let lowest = true; for (let j = i - 6; j <= i + 6; j++) if (R.ry[j] < y) { lowest = false; break; }
+      if (!lowest) continue;
+      const depth = (R.ry[i - 8] + R.ry[i + 8]) / 2 - y; let bend = 0; for (let j = i - 6; j <= i + 6; j++) bend = Math.max(bend, Math.abs(R.curv[j]));
+      if (depth < 0.3 || bend > 1 / 40) continue;
+      if (!ford || depth > ford.depth) ford = { i, depth };
+    }
+    if (ford) {
+      const i = ford.i, wy = R.ry[i] + 0.27; let a = i, b = i; // (27 cm over the centre line: the road ribbon sits a little above it)
+      while (a > i - 4 && R.ry[a - 1] < wy + 0.03) a--; while (b < i + 4 && R.ry[b + 1] < wy + 0.03) b++;
+      a = Math.min(a, i - 2); b = Math.max(b, i + 2);
+      const w = hw + 1.2, n = b - a + 1, pos = new Float32Array(n * 6), idx = [];
+      for (let k = 0; k < n; k++) { const j = a + k, [lx, lz] = L(j); pos.set([R.rx[j] + lx * w, wy, R.rz[j] + lz * w, R.rx[j] - lx * w, wy, R.rz[j] - lz * w], k * 6); if (k < n - 1) { const q = k * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 6).map((v, k) => (k % 3 === 1 ? 1 : 0)), 3)); g.setIndex(idx); g.computeBoundingSphere();
+      const fm = new THREE.MeshStandardMaterial({ color: 0x7d8c86, roughness: 0.03, metalness: 0.15, envMapIntensity: 1.6, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+      const o = new THREE.Mesh(g, fm); o.renderOrder = 2; group.add(o);
+      heroes.fords.push({ s0: a * DS, s1: b * DS, s: i * DS, y: wy, i0: a, i1: b });
+      crowdAt(i * DS + 14, rnd() < 0.5 ? 1 : -1, 16);
+    }
+  }
+  // (3) THE HIDDEN CREST, on a stage without a water splash: the biggest crest (not a jump) gets a crowd on both sides just over it, and the
+  //     pace notes call it 'caution hidden crest'
+  if (!heroes.fords.length) {
+    let bc = null;
+    for (let i = startI + 100; i < finI - 100; i++) {
+      const s = i * DS; if ((world.jumps || []).some((J) => Math.abs(J.s - s) < 150) || (heroes.hairpin && Math.abs(s - heroes.hairpin.s) < 150)) continue;
+      const c = R.ry[i] - (R.ry[i - 7] + R.ry[i + 7]) / 2; if (c > 0.18 && (!bc || c > bc.c)) bc = { i, c };
+    }
+    if (bc) { const s = bc.i * DS; crowdAt(s + 12, 1, 14); crowdAt(s + 16, -1, 14); heroes.crest = { s, h: +bc.c.toFixed(2) }; }
+  }
   const crowdSpots = [...spotMap.values()].map((c) => ({ x: c.x / c.n, z: c.z / c.n, n: c.n }));
-  return { group, startLights, crowdSpots, get furniture() { return furniture; }, update(dt, cx, cz) { uT.value += dt; hu.uTime.value += dt; if (cx !== undefined) hu.uCar.value.set(cx, 0, cz); } };
+  return { group, startLights, crowdSpots, heroes, get furniture() { return furniture; }, update(dt, cx, cz) { uT.value += dt; hu.uTime.value += dt; if (cx !== undefined) hu.uCar.value.set(cx, 0, cz); } };
 }

@@ -428,5 +428,7 @@ export function createAudio() {
     q = !!q; if (q === quietOn) return; quietOn = q;
     if (started) bus.gain.setTargetAtTime(q ? 0 : 1, ctx.currentTime, q ? 0.25 : 0.12);
   }
-  return { start, update, impact, part, beep, cheer, setCar, siren, setMuted, quiet, get muted() { return muted; }, get ctx() { return ctx; }, get out() { return master; } };
+  // (step 51) driving into the water splash: a whoosh and a slap, louder with speed
+  function splash(k) { if (!ctx || muted) return; const t = ctx.currentTime, g = Math.min(1, k); burst({ type: 'lowpass', f: 2400, f2: 300, dur: 0.7, gain: 0.35 * g, at: t }); burst({ type: 'bandpass', f: 900, q: 0.7, dur: 0.25, gain: 0.25 * g, at: t + 0.04 }); burst({ type: 'highpass', f: 4000, dur: 0.5, gain: 0.12 * g, at: t + 0.1 }); }
+  return { splash, start, update, impact, part, beep, cheer, setCar, siren, setMuted, quiet, get muted() { return muted; }, get ctx() { return ctx; }, get out() { return master; } };
 }

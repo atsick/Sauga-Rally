@@ -85,14 +85,23 @@ export function makePaceNotes(world, s0 = 0, s1 = Infinity) {
   for (const n of out) n.text = noteText(n);
   return out;
 }
+// (step 51) extra notes from the stage furniture (the water splash): put in order, the gaps and the words again
+export function addNotes(notes, extra) {
+  if (!notes) return notes;
+  notes.push(...extra); notes.sort((a, b) => a.s - b.s);
+  for (let n = 0; n < notes.length; n++) { const nx = notes[n + 1]; if (!nx) { notes[n].gap = ''; continue; } const g = nx.s - notes[n].s1; notes[n].gap = g < 25 ? 'into' : g < 45 ? 'and' : g > 320 ? '' : String(Math.round(g / 50) * 50); }
+  for (const n of notes) n.text = noteText(n);
+  return notes;
+}
 export function noteText(n) {
   if (n.kind === 'corner') {
     const g = n.grade === 'H' ? 'hairpin ' + (n.dir === 'L' ? 'left' : 'right') : n.grade === 'sq' ? 'square ' + (n.dir === 'L' ? 'left' : 'right') : (n.dir === 'L' ? 'left ' : 'right ') + n.grade;
     return [n.caution ? 'caution' : '', n.pre || '', g].concat(n.mods).filter(Boolean).join(' ');
   }
-  if (n.kind === 'crest') return n.big ? 'big crest' : 'crest';
+  if (n.kind === 'crest') return (n.caution ? 'caution ' : '') + (n.hidden ? 'hidden crest' : n.big ? 'big crest' : 'crest');
   if (n.kind === 'jump') return 'jump';
   if (n.kind === 'bridge') return 'bridge';
+  if (n.kind === 'water') return 'water splash';
   if (n.kind === 'surface') return 'onto ' + n.to;
   return n.kind;
 }

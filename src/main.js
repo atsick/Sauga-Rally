@@ -24,7 +24,7 @@ import { createGarage, GARAGE_LAYER } from './garage.js';
 import { createMusic } from './music.js';
 import { createRadio } from './radio.js';
 import { createFaults } from './faults.js';
-import { makePaceNotes, createPaceHud } from './pacenotes.js';
+import { makePaceNotes, createPaceHud, addNotes } from './pacenotes.js';
 import { createStageCare } from './stagecare.js';
 import { createTyres, TYRE, WHEEL_NAMES, WHEEL_SHORT } from './tyres.js';
 // The same source builds two games (build.mjs): the open-world one, and the rally one (__RALLY__ true): a timed stage on a real route,
@@ -639,6 +639,29 @@ const hud = { fps: $('fps') };
 const hudUI = createHud({ world, car, P, SURF_NAMES });
 const faults = RALLY ? createFaults({ car, hud: hudUI }) : null; // (step 49) mechanical trouble (faults.js), rally only
 const stageFx = RALLY ? createStageFx(world, scene) : null;
+// (step 51) the stage's hero spots (stagefx.js): the water splash goes in the pace notes; main.js sprays and slows the car in it
+if (stageFx && paceNotes) {
+  const hc = stageFx.heroes.crest;
+  if (hc) { const n = paceNotes.find((x) => Math.abs(x.s - hc.s) < 30 && (x.kind === 'crest' || (x.pre && x.kind === 'corner'))); if (n) { n.caution = true; if (n.kind === 'crest') n.hidden = true; else n.pre = 'over hidden crest'; } else paceNotes.push({ s: hc.s - 6, s1: hc.s + 6, kind: 'crest', hidden: true, caution: true }); }
+  addNotes(paceNotes, stageFx.heroes.fords.map((f) => ({ s: f.s0 - 4, s1: f.s1, kind: 'water' })));
+}
+let inWater = 0;
+function waterSplash(dt) {
+  if (!stageFx || !stageFx.heroes.fords.length || !rally || rally.state === 'ready') { inWater = 0; return; }
+  const p = rally.progress; let F = null; for (const f of stageFx.heroes.fords) if (p > f.s0 - 8 && p < f.s1 + 8) F = f;
+  if (!F) { inWater = 0; return; }
+  let n = 0; for (const w of car.wheels) if (w.h + 0.02 < F.y && w.grounded !== false) n++;
+  const v = car.speed;
+  if (n && v > 2) {
+    if (!inWater) audio.splash(v / 18);
+    const k = (n / 4) * Math.min(1, v / 25), drag = 1 - Math.min(0.5, 0.9 * k * dt); car.vx *= drag; car.vz *= drag; // (the water holds the car back)
+    const f = [-Math.sin(car.yaw), -Math.cos(car.yaw)], r = [Math.cos(car.yaw), -Math.sin(car.yaw)];
+    for (let q = 0; q < Math.min(14, 2 + v * 0.5); q++) { const side = q % 2 ? 1 : -1, x = car.px + f[0] * 1.2 + r[0] * side * 0.9, z = car.pz + f[1] * 1.2 + r[1] * side * 0.9;
+      fx.dust(x, F.y + 0.1, z, r[0] * side * (2 + Math.random() * 3) + car.vx * 0.3, 1.5 + Math.random() * v * 0.18, r[1] * side * (2 + Math.random() * 3) + car.vz * 0.3, [0.72, 0.74, 0.72], 1.1, 0.9, 0.55); }
+    if (!inWater) dirtAmt = Math.min(1, dirtAmt + 0.15);
+  }
+  inWater = n;
+}
 let rally = null; // (made in start(), once everything it uses exists)
 // (step 29) the car's damage as plain data (a rally carries it from stage to stage; the service park fixes what is chosen)
 // (step 36) `bw` = bodywork-only damage (dents from small stones, stagecare.js): it costs service time but does not change how the car drives
@@ -892,6 +915,7 @@ function frame(now) {
     }
   }
   audio.quiet(paused || menuPaused || hudUI.mapOpen || !!(rally && rally.quiet));
+  waterSplash(clamp(rawDt, 0, 0.1));
   if (faults) faults.update(clamp(rawDt, 0, 0.1), !!rally && rally.state === 'run', rally ? rally.progress : 0, world.stage ? world.stage.finishS : 1);
   if (paceHud) paceHud.update(paceNotes, rally ? rally.progress : 0, car.speed, paceOn && !!rally && (rally.state === 'run' || rally.state === 'count') && !hudUI.mapOpen && !photo && !menu.isOpen);
   if (music) { // (step 40) the radio, or the garage loop when 'Garage loop' is chosen or no station can be reached
@@ -1030,5 +1054,5 @@ const menu = createMenu({
   running: () => !!(rally && (rally.state === 'run' || rally.state === 'count')), inEvent: () => !!(rally && rally.event),
   restart: () => { if (rally) rally.restart(); }, toMain: () => { if (rally) rally.toMain(); },
 });
-window.__game = { get rally() { return rally; }, tyres, audio, radio, paceNotes, paceHud, faults, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
+window.__game = { get rally() { return rally; }, tyres, audio, radio, paceNotes, paceHud, faults, get heroes() { return stageFx && stageFx.heroes; }, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
 setTimeout(start, 30);
