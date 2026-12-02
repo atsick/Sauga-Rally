@@ -83,7 +83,7 @@ setTyre(tyreId);
 const { scene, camera } = sc;
 const car = createCar(world);
 const P = car.P;
-if (!RALLY) { P.brakeValve = 0; P.rollDampBody = 0; P.awdFront = 0.4; P.abs = false; SURF_PARAMS.forEach((sp, i) => { sp.C = SURF_C_OLD[i]; }); } // (steps 39, 40, 45, the slide fixes: the rally game only; the open-world game drives exactly as before)
+if (!RALLY) { P.brakeValve = 0; P.rollDampBody = 0; P.awdFront = 0.4; P.awdFrontFast = null; P.arbF = 33000; P.arbR = 23500; P.abs = false; SURF_PARAMS.forEach((sp, i) => { sp.C = SURF_C_OLD[i]; }); } // (steps 39, 40, 45, the slide fixes: the rally game only; the open-world game drives exactly as before)
 let carMesh = null, bodyName = RALLY ? BODY_NAMES[0] : 'rally';
 const bodyMeshes = {}; // each body is built once and then only shown or hidden (swapping cars would otherwise build, and leak, a mesh every time)
 const showMesh = (m, v) => { m.root.visible = v; for (const w of m.wheels) w.group.visible = v; };
@@ -247,8 +247,10 @@ function addPresetRow() {
 function applySaved() {
   const s = ui.saved;
   if (!s || !s.P) return;
-  const OLD = { arbF: 9000, arbR: 5000, awdFront: 0.4 }; // (28 Nov, step 27) anti-roll bars still at the old standard values take the new standard ones; (step 40) so does the old 40 % front drive
-  for (const k in s.P) if (k in P && !(k in OLD && s.P[k] === OLD[k])) P[k] = s.P[k];
+  // (28 Nov, step 27) anti-roll bars still at an old standard value take the new standard ones; (step 40) so does the old 40 % front drive;
+  // (step 46) and the step-27 bars 33000 / 23500 (rally game only: the open world keeps them)
+  const OLD = RALLY ? { arbF: [9000, 33000], arbR: [5000, 23500], awdFront: [0.4] } : { arbF: [9000], arbR: [5000], awdFront: [0.4] };
+  for (const k in s.P) if (k in P && !(k in OLD && OLD[k].includes(s.P[k]))) P[k] = s.P[k];
   if (s.mu) s.mu.forEach((m, i) => { if (SURF_PARAMS[i]) SURF_PARAMS[i].mu = m; });
   if (s.drive) P.drive = s.drive;
   if (typeof s.abs === 'boolean' && (!RALLY || (s.rev || 0) >= 45)) P.abs = s.abs; // (step 45: a setup saved before it had ABS off as the old standard: it takes the new one, ABS on)
@@ -292,6 +294,7 @@ function buildSimple() {
   addSlider('Front suspension: soft - stiff', () => P.kF, (v) => { P.kF = v; }, 15000, 60000, 500, (v) => pct(v, DEF.P.kF));
   addSlider('Rear suspension: soft - stiff', () => P.kR, (v) => { P.kR = v; }, 15000, 60000, 500, (v) => pct(v, DEF.P.kR));
   addSlider('Steering: calm - quick', () => P.steerRate, (v) => (P.steerRate = v), 1.5, 5, 0.1, (v) => pct(v, DEF.P.steerRate));
+  addSlider('Tyre grip: real - easy', () => P.grip, (v) => (P.grip = v), 1, 1.3, 0.01, (v) => (v < 1.005 ? 'real' : '+' + Math.round((v - 1) * 100) + ' % (easier)')); // (step 46: more grip on every surface; the rivals' times do not change)
   addSlider('Stability at speed (anti-spin)', () => P.yawDamp, (v) => (P.yawDamp = v), 0, 3, 0.05, (v) => (v < 0.05 ? 'off' : v < 1 ? 'light' : v < 2 ? 'medium' : 'strong'));
   addSlider('Engine power', () => P.engineScale, (v) => (P.engineScale = v), 0.6, 1.4, 0.01, (v) => pct(v, DEF.P.engineScale));
   addSlider('Brakes: strength', () => P.brakeTorque, (v) => (P.brakeTorque = v), 2500, 6500, 100, (v) => pct(v, DEF.P.brakeTorque));

@@ -20,7 +20,9 @@ export const DEFAULTS = {
   // (28 Nov, step 27, asked for by Ats: 'in a fast bend it stays more grounded') anti-roll bars stiffer (were 9000 / 5000): the roll stiffness
   // is doubled with the same front / rear share, so the body leans half as much and the balance between the axles stays the same; rollDamp =
   // a damper across each axle (N s/m on the difference of the two wheels' compression speeds), so the body settles instead of rocking
-  arbF: 33000, arbR: 23500, rollDamp: 1600, rollDampBody: 1, // (rollDampBody: step 39, see the suspension code; 0 = as in step 27)
+  // (2 Dec, step 46) 33000 / 23500 -> 28000 / 30000: the same total roll stiffness (the step-27 lean kept), shared more evenly front / rear,
+  // so the front tyres carry less of the load shift in a bend: +3 % cornering grip on tarmac and less pushing wide at speed
+  arbF: 28000, arbR: 30000, rollDamp: 1600, rollDampBody: 1, // (rollDampBody: step 39, see the suspension code; 0 = as in step 27)
   lfree: 0.34, bumpStart: 0.2, kBump: 120000,
   rideF: 0, rideR: 0, // (28 Nov, step 27) front / rear ride height on top of lfree (m): + raises that end; 0 / 0 = as before
   // tyres
@@ -28,6 +30,7 @@ export const DEFAULTS = {
   surf: SURF_PARAMS,
   // drivetrain
   drive: 'AWD', awdFront: 0.5, // (2 Dec, step 40, Ats: 'front wheels 50 % instead of 40 %': 40 % before; the power slide out of a gravel hairpin 41 -> 7 deg)
+  awdFrontFast: 0.45, awdFast: [12, 20], // (step 46: the active centre diff, see drivenFront; the open world sets awdFrontFast null)
   engineScale: 0.9, idle: 850, launchRpm: 3200, redline: 6900,
   gears: [3.62, 2.19, 1.52, 1.14, 0.9], reverseRatio: 3.4, finalDrive: 4.1, driveEff: 0.9,
   engineBrake: 38, engineI: 0.12, wheelI: 1.4, shiftTime: 0.22,
@@ -139,7 +142,15 @@ export function createCar(world, params) {
   }
 
   // ---------- drivetrain helpers ----------
-  const drivenFront = () => (P.drive === 'FWD' ? 1 : P.drive === 'RWD' ? 0 : P.awdFront);
+  // (2 Dec, step 46) an ACTIVE CENTRE DIFFERENTIAL, as rally cars have: the front share of the drive is awdFront (0.5) at low speed, where it
+  // keeps the back from swinging round out of a hairpin on the throttle, and falls to awdFrontFast (0.45) at speed (awdFast[0] -> [1] m/s),
+  // where more drive at the back lets the car turn on the throttle instead of running wide. awdFrontFast undefined = one fixed split, as before.
+  const drivenFront = () => {
+    if (P.drive === 'FWD') return 1; if (P.drive === 'RWD') return 0;
+    if (P.awdFrontFast === undefined || P.awdFrontFast === null) return P.awdFront;
+    const a = P.awdFast ? P.awdFast[0] : 12, b = P.awdFast ? P.awdFast[1] : 20, k = clamp((Math.abs(car.u) - a) / (b - a), 0, 1);
+    return P.awdFront + (P.awdFrontFast - P.awdFront) * k * k * (3 - 2 * k);
+  };
 
   const hAt = new Float32Array(4);
   let lastN = 0;

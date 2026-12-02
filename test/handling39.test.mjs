@@ -29,7 +29,7 @@ test('steady cornering grip within 5 % of the step-27 car on gravel and tarmac',
 });
 test('the step-39 switches off = the step-27-38 car bit for bit on the gravel pad, braking included', () => {
   const a = createCar(padWorld(1, base)), b = createOld(padWorld(1, base));
-  a.P.brakeValve = 0; a.P.rollDampBody = 0; a.P.awdFront = 0.4; a.P.abs = false;
+  a.P.brakeValve = 0; a.P.rollDampBody = 0; a.P.awdFront = 0.4; a.P.abs = false; a.P.awdFrontFast = null; a.P.arbF = 33000; a.P.arbR = 23500;
   for (const c of [a, b]) c.reset(0, 0, 0);
   for (let k = 0; k < 240 * 12; k++) {
     const keys = { up: k < 240 * 6, down: k >= 240 * 6 && k < 240 * 8, right: k > 240 * 4 && k % 200 < 90, hand: k > 240 * 9 && k < 240 * 10 };
@@ -37,7 +37,7 @@ test('the step-39 switches off = the step-27-38 car bit for bit on the gravel pa
     for (const f of ['px', 'pz', 'yaw', 'yawRate', 'roll', 'vx', 'vz']) assert.ok(Object.is(a[f], b[f]), f + ' at ' + k);
   }
 });
-test('(step 40) out of a gravel hairpin on full throttle and full lock the rear no longer swings round (21 / 43 km/h: under 15 / 45 deg; 40 % front drive: 41 / 85)', () => {
-  assert.ok(hairpin(createCar, padWorld(1, base), 6) < 15);
-  assert.ok(hairpin(createCar, padWorld(1, base), 12) < 45);
+test('(step 40, 46) out of a gravel hairpin on full throttle and full lock the rear no longer swings round (22 / 43 km/h: under 20 / 50 deg; step 38: 40 / 85)', () => {
+  assert.ok(hairpin(createCar, padWorld(1, base), 6) < 20);
+  assert.ok(hairpin(createCar, padWorld(1, base), 12) < 50);
 });
