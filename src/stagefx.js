@@ -180,7 +180,12 @@ export function createStageFx(world, scene) {
       if (nearArch(i)) { prev = null; continue; }
       const [lx, lz] = L(i), x = R.rx[i] + lx * side * off, z = R.rz[i] + lz * side * off, y = world.heightAt(x, z);
       fm.box(x, y + 0.55, z, 0.07, 1.1, 0.07, 0, 0x8a8a84);
-      if (prev) { const mx = (x + prev[0]) / 2, mz = (z + prev[1]) / 2, my = (y + prev[2]) / 2, len = Math.hypot(x - prev[0], z - prev[1]); fm.box(mx, my + (h || 0.95), mz, 0.02, 0.08, len, Math.atan2(x - prev[0], z - prev[1]), (i >> 1) % 2 ? 0xf2c400 : 0x1a1a1a); }
+      if (prev) {
+        const mx = (x + prev[0]) / 2, mz = (z + prev[1]) / 2, my = (y + prev[2]) / 2, len = Math.hypot(x - prev[0], z - prev[1]), rot = Math.atan2(x - prev[0], z - prev[1]), col = (i >> 1) % 2 ? 0xf2c400 : 0x1a1a1a;
+        fm.box(mx, my + (h || 0.95), mz, 0.02, 0.08, len, rot, col);
+        // (step 57) the car tears the tape and knocks its post over: no damage to the car
+        if (world.breakables) world.breakables.add({ x: mx, z: mz, r: len * 0.4, kind: 'tape', boxes: [[x, y + 0.55, z, 0.07, 1.1, 0.07, 0, 0x8a8a84], [mx, my + (h || 0.95), mz, 0.02, 0.08, len, rot, col]] });
+      }
       prev = [x, z, y];
     }
   };
@@ -344,7 +349,11 @@ export function createStageFx(world, scene) {
       const x = cx + tx * a + lx * side * TAPE_OFF, z = cz + tz * a + lz * side * TAPE_OFF;
       if (world.nearestRoad(x, z, hw + 4.5)) { prev = null; continue; }
       const y = world.heightAt(x, z); fm.box(x, y + 0.55, z, 0.07, 1.1, 0.07, 0, 0x8a8a84);
-      if (prev) fm.box((x + prev[0]) / 2, (y + prev[2]) / 2 + 0.9, (z + prev[1]) / 2, 0.02, 0.08, Math.hypot(x - prev[0], z - prev[1]), Math.atan2(x - prev[0], z - prev[1]), Math.round(a / 5) % 2 ? 0xf2c400 : 0x1a1a1a);
+      if (prev) {
+        const mx = (x + prev[0]) / 2, my = (y + prev[2]) / 2 + 0.9, mz = (z + prev[1]) / 2, len = Math.hypot(x - prev[0], z - prev[1]), rot = Math.atan2(x - prev[0], z - prev[1]), col = Math.round(a / 5) % 2 ? 0xf2c400 : 0x1a1a1a;
+        fm.box(mx, my, mz, 0.02, 0.08, len, rot, col);
+        if (world.breakables) world.breakables.add({ x: mx, z: mz, r: len * 0.4, kind: 'tape', boxes: [[x, y + 0.55, z, 0.07, 1.1, 0.07, 0, 0x8a8a84], [mx, my, mz, 0.02, 0.08, len, rot, col]] }); // (step 57)
+      }
       prev = [x, z, y];
     }
     for (let k = 0, tries = 0; k < n && tries < n * 6; tries++) {
@@ -600,5 +609,5 @@ export function createStageFx(world, scene) {
     if (bc) { const s = bc.i * DS; crowdAt(s + 12, 1, 14); crowdAt(s + 16, -1, 14); heroes.crest = { s, h: +bc.c.toFixed(2) }; }
   }
   const crowdSpots = [...spotMap.values()].map((c) => ({ x: c.x / c.n, z: c.z / c.n, n: c.n }));
-  return { group, startLights, crowdSpots, heroes, get furniture() { return furniture; }, update(dt, cx, cz) { uT.value += dt; hu.uTime.value += dt; if (cx !== undefined) hu.uCar.value.set(cx, 0, cz); } };
+  return { group, startLights, crowdSpots, heroes, get furniture() { return furniture; }, update(dt, cx, cz, vx, vz) { uT.value += dt; hu.uTime.value += dt; if (cx !== undefined) hu.uCar.value.set(cx, 0, cz); if (vx !== undefined) hu.uCarV.value.set(vx, 0, vz); } };
 }

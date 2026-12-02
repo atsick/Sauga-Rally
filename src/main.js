@@ -25,6 +25,7 @@ import { createMusic } from './music.js';
 import { createRadio } from './radio.js';
 import { createFaults } from './faults.js';
 import { createReplay } from './replay.js';
+import { createBreakables } from './breakables.js';
 import { makePaceNotes, createPaceHud, addNotes } from './pacenotes.js';
 import { createStageCare } from './stagecare.js';
 import { createTyres, TYRE, WHEEL_NAMES, WHEEL_SHORT } from './tyres.js';
@@ -66,6 +67,7 @@ const wxPlan = (() => {
 const weatherKind = wxPlan.start, WINTER_NOW = WINTER[weatherKind]; // (28 Nov) a winter stage: snow / frozen / slush
 const snowRoad = WINTER_NOW ? WINTER_NOW.snowRoad : 0; // how much of the road's grip is snow grip
 setSnowShaders(!!WINTER_NOW);
+world.breakables = createBreakables(); // (step 57: the posts and the tape the car knocks over; filled while the scene and the stage are built)
 const sc = createScene(world, renderer);
 sc.setWeather(weatherKind, wxPlan.rainK, WINTER_NOW ? { snowG: WINTER_NOW.snowG, snowR: WINTER_NOW.snowR, over: WINTER_NOW.over, fall: weatherKind === 'snow' ? (wxPlan.fall === undefined ? 1 : wxPlan.fall) : 0 } : undefined);
 // the weather of the stage as it is now (it may turn during a run: rally.js calls wxSet), and the road wetness the tyres feel: it follows the
@@ -105,11 +107,12 @@ const HANDLING = {
   classic: { ...HANDLING_CLASSIC, ...ATS_SETUP, C: SURF_C_OLD }, // (the step-38 car with his setup; ABS on = the step-38 ABS: absCorner 0)
   planted: { brakeValve: DEFAULTS.brakeValve, rollDampBody: DEFAULTS.rollDampBody, awdFront: DEFAULTS.awdFront, awdFrontFast: DEFAULTS.awdFrontFast, arbF: DEFAULTS.arbF, arbR: DEFAULTS.arbR, abs: DEFAULTS.abs, absCorner: DEFAULTS.absCorner, slideDamp: DEFAULTS.slideDamp, C: SURF_PARAMS.map((sp) => sp.C) },
 };
+const OPEN_WORLD_CAR = { ...HANDLING_CLASSIC, C: SURF_C_OLD };
 const TUNED = ['arbF', 'arbR', 'awdFront']; // (setup sliders: a value of the player's own is kept when the handling is switched)
 let handling = 'classic';
 if (RALLY) try { if (localStorage.getItem('rally_handling') === 'planted') handling = 'planted'; } catch (e) { /* private mode */ }
 function applyHandling(m, from) {
-  const H = HANDLING[m], F = from ? HANDLING[from] : null;
+  const H = RALLY ? HANDLING[m] : OPEN_WORLD_CAR, F = from ? HANDLING[from] : null; // (step 57 fix: his setup is the rally's only; the open world keeps the plain step-38 car)
   for (const k in H) if (k !== 'C' && !(F && TUNED.includes(k) && P[k] !== F[k])) P[k] = H[k];
   SURF_PARAMS.forEach((sp, i) => { sp.C = H.C[i]; });
 }
@@ -700,6 +703,7 @@ const stageFx = RALLY ? createStageFx(world, scene) : null;
 // (step 52) the replay after a stage (replay.js): recorded during the run, played on the result card with L
 let replayDirt = 0, replayDebris = null;
 const replay = RALLY ? createReplay({ car, world,
+  knock: { fall: (b) => knock(b, true), stand: (b) => world.breakables.unfold(b), settle: (b) => world.breakables.fold(scene, b) },
   dirt: { get: () => dirtAmt, set: (v) => { dirtAmt = v; } }, redent: () => { if (carMesh.redent) carMesh.redent(car); },
   heroes: () => (stageFx ? [stageFx.heroes.hairpin && stageFx.heroes.hairpin.s, ...stageFx.heroes.fords.map((f) => f.s), stageFx.heroes.crest && stageFx.heroes.crest.s, ...(world.jumps || []).map((J) => J.s)].filter((v) => v > 0) : []),
   onEnd: () => {
@@ -708,6 +712,14 @@ const replay = RALLY ? createReplay({ car, world,
     if (rally) rally.showCard(true);
   } }) : null;
 if (replay && world.onTreeBreak) { const ob = world.onTreeBreak; world.onTreeBreak = (t, vx, vz) => { ob(t, vx, vz); replay.treeBroke(t); }; } // (step 56)
+// (step 57) a post or a stretch of tape knocked over: out of its mesh, a loose copy flies off; the car loses a little speed, no damage
+function knock(b, replaying) {
+  b.hit = true; world.breakables.fold(scene, b);
+  const v = Math.hypot(car.vx, car.vz), k = b.kind === 'tape' ? 0.5 : 0.75;
+  spawnDebris(world.breakables.piece(b), car.vx * k + (Math.random() - 0.5) * 2, 1.5 + Math.random() * 2 + v * 0.06, car.vz * k + (Math.random() - 0.5) * 2);
+  audio.impact(Math.min(3, 1 + v * 0.06), 2);
+  if (!replaying) { const d = b.kind === 'tape' ? 0.995 : 0.985; car.vx *= d; car.vz *= d; if (replay) replay.knocked(b); }
+}
 function startReplay() {
   if (!replay || !rally || !replay.ready) return false;
   replayDirt = dirtAmt; replayDebris = new Set(debris); const st = world.stage;
@@ -949,10 +961,11 @@ function frame(now) {
       if (steps === 20) accT = 0;
       if (rally) rally.update(steps * STEP); // (the stage clock runs on physics time)
       if (replay) replay.record(rally, steps * STEP);
+      if (car.speed > 1.5 && (!rally || rally.state !== 'ready')) for (const b of world.breakables.hits(car)) knock(b, false); // (step 57)
     }
     if (traffic) traffic.update(dt, { camera, night: sc.state.night });
     if (police) police.update(dt, { camera });
-    if (stageFx) stageFx.update(dt, car.px, car.pz);
+    if (stageFx) stageFx.update(dt, car.px, car.pz, car.vx, car.vz); // (step 58: the car's velocity: the people jump aside)
     if (rally) rally.setVisible(!photo && !hudUI.mapOpen && rally.state !== 'ready' && !(replay && replay.playing));
     handleEvents();
     // The physics runs in fixed 1/240 s steps, so a frame shows 3, 4 or 5 of them and the scenery would move unevenly. Draw the car

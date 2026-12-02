@@ -830,6 +830,7 @@ export function createFoliage(world, colorAt, renderer) {
         const y = world.heightAt(x, z);
         posts.box(x, y + 0.45, z, 0.1, 0.9, 0.1, 0, [0.62, 0.62, 0.6]);
         posts.box(x, y + 0.72, z, 0.105, 0.14, 0.105, 0, [0.9, 0.12, 0.08]);
+        if (world.breakables) world.breakables.add({ x, z, r: 0.08, kind: 'post', boxes: [[x, y + 0.45, z, 0.1, 0.9, 0.1, 0, [0.62, 0.62, 0.6]], [x, y + 0.72, z, 0.105, 0.14, 0.105, 0, [0.9, 0.12, 0.08]]] }); // (step 57: the car knocks it over)
       }
     }
     if (L.count) { const m = new THREE.Mesh(L.build(), leafMat); out.add(m); }

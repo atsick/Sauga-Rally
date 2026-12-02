@@ -165,22 +165,43 @@ export function animateHumans(mat, uni) {
     if (prev) prev(sh, r);
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-attribute vec4 aPiv; attribute vec2 aAn; uniform vec3 uCar; uniform float uTime, uCheer;
-vec3 rotAx(vec3 v, vec3 k, float a) { float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }`)
+attribute vec4 aPiv; attribute vec2 aAn; uniform vec3 uCar, uCarV; uniform float uTime, uCheer;
+vec3 rotAx(vec3 v, vec3 k, float a) { float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }
+// (3 Dec, step 58, Ats: 'when the car comes at them, they run away') a car heading at a person (within about 1.6 s ahead, its line passing
+// within 5 m) makes them jump aside, away from its line, up to 3.2 m; they come back once it has gone. Returns how far (0-1); off = the shift
+float fleeFrom(vec2 at, out vec3 off, out vec2 dir) {
+  off = vec3(0.0); dir = vec2(0.0, 1.0);
+  float sp = length(uCarV.xz); if (sp < 3.0) return 0.0;
+  vec2 vd = uCarV.xz / sp, nd = vec2(-vd.y, vd.x), rel = at - uCar.xz;
+  float al = dot(rel, vd), la = dot(rel, nd), reach = clamp(sp * 1.6, 9.0, 40.0);
+  float k = smoothstep(reach, reach * 0.4, al) * smoothstep(-14.0, -4.0, al) * (1.0 - smoothstep(3.0, 5.5, abs(la))) * smoothstep(3.0, 7.0, sp);
+  float sd = la >= 0.0 ? 1.0 : -1.0; dir = nd * sd;
+  off = vec3(dir.x, 0.0, dir.y) * k * 3.2;
+  return k;
+}`)
       // (step 33) kinds 4 / 5 = the model-pack figures (figures.js): they turn about their feet to follow the car (4 a marshal, up to
       // 0.8 rad; 5 a photographer or cameraman, up to 1.4), back to their own facing once it has passed behind them; normals turn too
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-float hYaw = 0.0;
+float hYaw = 0.0, fleeK = 0.0; vec3 fleeOff = vec3(0.0);
 if (aPiv.w > 3.5) {
   vec2 dc = uCar.xz - aPiv.xz; float dl = atan(dc.x, dc.y) - aAn.y; dl = mod(dl + 3.14159265, 6.2831853) - 3.14159265;
   float lim = aPiv.w > 4.5 ? 1.4 : 0.8;
   hYaw = clamp(dl, -lim, lim) * smoothstep(120.0, 35.0, length(dc)) * (1.0 - smoothstep(lim + 0.4, lim + 1.3, abs(dl))) + 0.06 * sin(uTime * 0.37 + aAn.x);
-  objectNormal = vec3(objectNormal.x * cos(hYaw) + objectNormal.z * sin(hYaw), objectNormal.y, -objectNormal.x * sin(hYaw) + objectNormal.z * cos(hYaw));
-}`)
+  // (step 58) running away from the car, turned the way they run (the model figures turn about their feet)
+  vec2 fdir; fleeK = fleeFrom(aPiv.xz, fleeOff, fdir);
+  float run = atan(fdir.x, fdir.y) - aAn.y; run = mod(run + 3.14159265, 6.2831853) - 3.14159265;
+  hYaw = mix(hYaw, run, smoothstep(0.15, 0.5, fleeK));
+} else if (aPiv.w > 0.5) { // (the drawn people: the arms' pivot is the shoulder, so the feet are found from it and the facing)
+  float fc = aAn.y - step(50.0, aAn.y) * 100.0; vec2 rr = vec2(cos(fc), -sin(fc));
+  vec2 at = aPiv.w > 1.5 ? aPiv.xz - rr * (aPiv.w > 2.5 ? 1.0 : -1.0) * 0.16 : aPiv.xz; vec2 fdir;
+  fleeK = fleeFrom(at, fleeOff, fdir);
+}
+if (aPiv.w > 3.5) objectNormal = vec3(objectNormal.x * cos(hYaw) + objectNormal.z * sin(hYaw), objectNormal.y, -objectNormal.x * sin(hYaw) + objectNormal.z * cos(hYaw));`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 if (aPiv.w > 3.5) {
   vec3 r = transformed - aPiv.xyz;
-  transformed = aPiv.xyz + vec3(r.x * cos(hYaw) + r.z * sin(hYaw), r.y, -r.x * sin(hYaw) + r.z * cos(hYaw));
+  transformed = aPiv.xyz + vec3(r.x * cos(hYaw) + r.z * sin(hYaw), r.y, -r.x * sin(hYaw) + r.z * cos(hYaw)) + fleeOff;
+  transformed.y += fleeK * 0.1 * abs(sin(uTime * 12.0 + aAn.x)); // (running)
 } else if (aPiv.w > 0.5) {
   float still = step(50.0, aAn.y), face = aAn.y - still * 100.0, ph = aAn.x;
   float near = (1.0 - still) * max(uCheer, smoothstep(75.0, 18.0, distance(aPiv.xz, uCar.xz)));
@@ -191,9 +212,10 @@ if (aPiv.w > 3.5) {
     transformed = aPiv.xyz + rotAx(transformed - aPiv.xyz, fw, sd * a);
   }
   transformed.y += near * 0.09 * abs(sin(uTime * 6.5 + ph)); // the bounce
+  transformed += fleeOff; transformed.y += fleeK * 0.1 * abs(sin(uTime * 12.0 + ph)); // (step 58: out of the way)
 }`);
   };
-  mat.customProgramCacheKey = () => 'humans2' + (prev ? 'p' : '');
+  mat.customProgramCacheKey = () => 'humans3' + (prev ? 'p' : '');
 }
-export const humanUniforms = () => ({ uCar: { value: new THREE.Vector3(1e5, 0, 1e5) }, uTime: { value: 0 }, uCheer: { value: 0 } });
+export const humanUniforms = () => ({ uCar: { value: new THREE.Vector3(1e5, 0, 1e5) }, uCarV: { value: new THREE.Vector3(0, 0, 0) }, uTime: { value: 0 }, uCheer: { value: 0 } });
 export { JACKET, HAT };
