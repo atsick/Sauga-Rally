@@ -17,7 +17,7 @@
 import { RIVALS, rivalById, idealProfile, stageResults, rivalPos, hashStr } from './rivals.js';
 import { WX_NAMES, TYRES, tyreById, drawTyre, forecastText, makePlan, drawOutcome, wxLabel, WX_ICON, tyreScore, tyresFor, tyreForPlan } from './weather.js';
 
-const KEY = 'rally_stage_best_v1', NAME_KEY = 'rally_driver', EV_KEY = 'rally_event_v1', EVBEST_KEY = 'rally_event_best_v1', RALLY_NAME = 'Sauga Rally';
+const KEY = 'rally_stage_best_v1', NAME_KEY = 'rally_driver', EV_KEY = 'rally_event_v1', SAVE_KEY = 'rally_event_save_v1', EVBEST_KEY = 'rally_event_best_v1', RALLY_NAME = 'Sauga Rally';
 // RECORDS_EPOCH: raise it to wipe every saved stage record and rally total once (the stages changed too much to compare: 20 Nov
 // evening, Ats: 'remove all the records, SS1 was 2 km shorter'). The driver's name and settings stay.
 const RECORDS_EPOCH = '2';
@@ -106,7 +106,20 @@ export function createRally(o) {
   try { event = JSON.parse(sessionStorage.getItem(EV_KEY) || 'null'); } catch (e) { event = null; }
   // (step 35: the field changed; a rally begun with the old crews is dropped rather than shown with names that no longer exist)
   if (event && (event.rv || []).some((st) => (st || []).some((x) => !rivalById(x.id)))) event = null;
-  const saveEvent = () => { try { if (event) sessionStorage.setItem(EV_KEY, JSON.stringify(event)); else sessionStorage.removeItem(EV_KEY); } catch (e) { /* no session storage */ } };
+  // (step 42, his list item 2: SAVE AND CONTINUE) a rally with at least one stage driven is also kept in localStorage, so it survives
+  // closing the browser: the main menu then offers 'Continue rally' (back to the service park before the next stage, with the times,
+  // the rivals, the damage, the tyres and the forecast as they were). drop = the player ended it (finished, gave up, started another).
+  const saveEvent = (drop) => {
+    try { if (event) sessionStorage.setItem(EV_KEY, JSON.stringify(event)); else sessionStorage.removeItem(EV_KEY); } catch (e) { /* no session storage */ }
+    try {
+      if (event && event.legs.length > 0 && event.legs.length < stages.length) {
+        let sum = ''; try { const n = event.legs.length, T = totalsAfter(n), me = T.findIndex((r) => r.me); sum = 'After ' + stages[n - 1].short + ' ' + stages[n - 1].name + ' · ' + fmt(T[me].t) + ' · P' + (me + 1) + ' of ' + T.length; } catch (e) { sum = ''; }
+        localStorage.setItem(SAVE_KEY, JSON.stringify({ ev: event, at: Date.now(), sum, driver }));
+      } else if (drop || (event && event.legs.length >= stages.length)) localStorage.removeItem(SAVE_KEY);
+    } catch (e) { /* private mode */ }
+  };
+  const savedRally = () => { try { const x = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return x && x.ev && x.ev.legs && x.ev.legs.length > 0 && x.ev.next < stages.length && !(x.ev.rv || []).some((st) => (st || []).some((y) => !rivalById(y.id))) ? x : null; } catch (e) { return null; } };
+  function continueRally() { const x = savedRally(); if (!x) return; event = x.ev; saveEvent(); go('service'); }
   let evBest = []; try { evBest = JSON.parse(localStorage.getItem(EVBEST_KEY) || '[]'); } catch (e) { evBest = []; }
   evBest = evBest.filter((r) => (r.legs || []).length === stages.length); // (25 Nov) rally totals only compare over the same stages: a 3-stage total from before SS4 is not shown (and is dropped at the next save)
   const svcPen = (n) => (event && event.svc ? event.svc.reduce((a, v, k) => a + (k <= (n === undefined ? 99 : n) && v ? v : 0), 0) : 0);
@@ -258,9 +271,12 @@ export function createRally(o) {
   if (event && event.legs.length > 0 && event.cs && o.setDamage) o.setDamage(event.cs); // (step 29: the damage the car left the service park with)
   if (!event && (page === 'grid' || page === 'service' || page === 'rally')) page = 'main';
   const totKm = stages.reduce((a, S) => a + (S.km || 0), 0);
-  const MAIN = [['rally', 'Start rally', `${RALLY_NAME}: ${stages.length} stages, ${totKm.toFixed(1)} km. One car, a service park before every stage, times added up`],
+  const MAIN0 = [['rally', 'Start rally', `${RALLY_NAME}: ${stages.length} stages, ${totKm.toFixed(1)} km. One car, a service park before every stage, times added up`],
     ['stage', 'Single stage', 'Practise one stage against the clock'], ['garage', 'Garage', 'The cars: choose yours, car setup'],
     ['standings', 'Standings', 'Best stage times and rally totals'], ['settings', 'Settings', 'Graphics, camera, time of day, sound, radio (P), keys'], ['name', 'Driver name', '']];
+  // (step 42) 'Continue rally' on top when a saved rally is waiting
+  const MAINS = () => { const x = !event && savedRally(); return x ? [['continue', 'Continue rally', (x.sum || 'The rally you left') + ' · saved ' + new Date(x.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })]].concat(MAIN0.map((m) => (m[0] === 'rally' ? ['rally', 'Start a new rally', 'Drops the saved rally'] : m))) : MAIN0; };
+  let MAIN = MAINS();
   const hint = (t) => `<div style="margin-top:14px;opacity:.6;font-size:13px">${t}</div>`;
   const BACK = `${KBD('Backspace')} back`;
   const primary = (attr, html) => `<button ${attr} style="cursor:pointer;white-space:nowrap;font:bold 18px ${FONT};color:#111;background:#f2c14e;border:0;border-radius:9px;padding:10px 20px">${html}</button>`;
@@ -282,10 +298,10 @@ export function createRally(o) {
     return '<table style="width:100%;border-collapse:collapse;font-size:14px">' + evBest.slice(0, 20).map((r, k) => `<tr style="${hi && r.id === hi ? 'background:rgba(242,193,78,.18);' : ''}"><td style="${td};opacity:.7">${k + 1}.</td><td style="${td};font-weight:bold">${esc(r.name)}</td><td style="${td};font-weight:bold">${fmt(r.total)}</td><td style="${td};opacity:.75">${k ? '+' + (r.total - rec).toFixed(1) : ''}</td><td style="${td}">${carLabel(r.car)}</td><td style="${td};opacity:.7">${(r.legs || []).map((t) => fmt(t)).join(' + ')}</td><td style="${td};opacity:.6;text-align:right">${r.date || ''}</td></tr>`).join('') + '</table>';
   }
   function startRally() { // always from the first stage
-    event = { car: null, legs: [], next: 0 }; saveEvent();
+    event = { car: null, legs: [], next: 0 }; saveEvent(true);
     if (stageIndex !== 0) toStage(0, 'rally'); else if (state !== 'ready') again('rally'); else go('rally'); // (from a results screen too: back to the start first)
   }
-  function endRally() { event = null; saveEvent(); go('main'); }
+  function endRally() { event = null; saveEvent(true); go('main'); }
   function nextStage() { if (event && event.next < stages.length) toStage(event.next, 'grid'); }
   function finishRally() { // after the last stage: the total goes into the rally standings (once)
     if (!event.saved) {
@@ -461,7 +477,7 @@ export function createRally(o) {
     if (page === 'main') {
       h = `<div style="padding:4px 0 2px"><div style="font-size:13px;letter-spacing:.3em;color:#f2c14e">GRAVEL ROAD</div><div style="font:bold 50px/1 ${FONT};letter-spacing:.04em">RALLY</div>
         <div style="opacity:.7;margin-top:4px">${driver ? 'Driver: <b>' + esc(driver) + '</b>' : 'Real roads of Estonia, against the clock'}</div></div>
-        <div style="display:grid;gap:6px;margin-top:10px">${MAIN.map(([id, t, d], k) => btn(`data-main="${id}"`, k === sel, id === 'name'
+        <div style="display:grid;gap:6px;margin-top:10px">${(MAIN = MAINS()).map(([id, t, d], k) => btn(`data-main="${id}"`, k === sel, id === 'name'
           ? `<b style="font-size:18px">${t}</b> <input data-drv maxlength="16" value="${esc(driver)}" placeholder="type your name" style="margin-left:10px;width:180px;font:inherit;color:#fff;background:#0e141b;border:1px solid #3a4656;border-radius:6px;padding:3px 8px">`
           : `<b style="font-size:18px">${t}</b><br><span style="opacity:.7;font-size:13px">${d}</span>`)).join('')}</div>
         ${hint(`${KBD('&uarr;')} ${KBD('&darr;')} choose &nbsp; ${KBD('Enter', true)} OK &nbsp; ${KBD('Esc')} settings`)}`;
@@ -571,7 +587,8 @@ export function createRally(o) {
     }
     applyService(); if (event.next === stageIndex) go('grid'); else nextStage(); } // (before SS1 the stage is here already)
   function mainPick(id) {
-    if (id === 'rally') startRally();
+    if (id === 'continue') continueRally();
+    else if (id === 'rally') startRally();
     else if (id === 'settings') { if (o.openSettings) o.openSettings(); }
     else if (id === 'name') { const drv = panel.querySelector('[data-drv]'); if (drv) { drv.focus(); drv.select(); } }
     else go(id);
@@ -579,7 +596,7 @@ export function createRally(o) {
   panel.addEventListener('click', (e) => {
     if (e.target.closest('input')) return;
     const b = e.target.closest('button'); if (!b) return;
-    if (state === 'done') { if (b.dataset.rtab !== undefined) { resultTab(+b.dataset.rtab - resTab); return; } if (b.dataset.go !== undefined) onward(); else if (b.dataset.menu !== undefined) { event = null; saveEvent(); again('main'); } else if (b.dataset.othercar !== undefined) again('car'); else if (b.dataset.save !== undefined) confirmName(); return; }
+    if (state === 'done') { if (b.dataset.rtab !== undefined) { resultTab(+b.dataset.rtab - resTab); return; } if (b.dataset.go !== undefined) onward(); else if (b.dataset.menu !== undefined) { event = null; saveEvent(true); again('main'); } else if (b.dataset.othercar !== undefined) again('car'); else if (b.dataset.save !== undefined) confirmName(); return; }
     if (state !== 'ready') return;
     if (b.dataset.main) { sel = MAIN.findIndex((x) => x[0] === b.dataset.main); mainPick(b.dataset.main); }
     else if (b.dataset.car) { if (!(event && event.car)) { setCar(b.dataset.car); showMenu(); } }
@@ -871,7 +888,7 @@ export function createRally(o) {
       if (!resultsShown) { if (enter || code === 'Backspace') { revealResults(); return true; } return false; }
       if (enter) { if (!nameDone && lastRun && mine().runs.includes(lastRun)) confirmName(); else onward(); return true; }
       if (code === 'ArrowRight' || code === 'ArrowLeft' || code === 'Tab' || code === 'KeyD' || code === 'KeyA') { resultTab(code === 'ArrowLeft' || code === 'KeyA' ? -1 : 1); return true; } // (step 38: the card's tabs)
-      if (code === 'Backspace') { event = null; saveEvent(); again('main'); return true; }
+      if (code === 'Backspace') { event = null; saveEvent(true); again('main'); return true; }
       return false;
     }
     if (state === 'run' || state === 'count') { if (enter) { if (!event) again(); return true; } return false; } // (a rally stage cannot be restarted)
@@ -934,7 +951,7 @@ export function createRally(o) {
     get podium() { if (!(state === 'ready' && page === 'podium' && event)) return null; return totalsAfter(stages.length).filter((r) => !r.dnf).slice(0, 3).map((r) => ({ name: r.name, me: !!r.me, suit: r.me ? (o.suitOf ? o.suitOf(event.car) : 0xc8102e) : RIVAL_SUIT[r.id] || 0x3a4a5a })); },
     get cheer() { return state === 'done' && field && (1 + field.filter((r) => !r.dnf && r.t < t).length) <= 3; },
     mapKey, closePreview, setup, get resultsShown() { return resultsShown; },
-    restart() { again(); }, toMain() { if (event && state !== 'ready') { event = null; saveEvent(); } again('main'); },
+    restart() { again(); }, toMain() { if (event && state !== 'ready') { event = null; saveEvent(true); } again('main'); },
     setVisible(v) { bar.style.visibility = v ? 'visible' : 'hidden'; },
     get rev() { return state === 'count' && keyHand ? rev : null; },
     get field() { return field; }, get ideal() { return prof.total; }, startOrder, totalsAfter,
