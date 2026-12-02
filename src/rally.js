@@ -14,6 +14,7 @@
 // 20 best runs (time, car, splits, date, jump start, DRIVER NAME). The name is typed on the results screen after a run that makes the
 // top 20 (remembered for next time in 'rally_driver') and shown in the standings.
 
+import { FAULT_INFO } from './faults.js';
 import { RIVALS, rivalById, idealProfile, stageResults, rivalPos, hashStr, DIFFICULTY, bioOf, traitsOf, titleNotes } from './rivals.js';
 import { WX_NAMES, TYRES, tyreById, drawTyre, forecastText, makePlan, drawOutcome, wxLabel, WX_ICON, tyreScore, tyresFor, tyreForPlan } from './weather.js';
 
@@ -168,6 +169,7 @@ export function createRally(o) {
     D.w.forEach((v, k) => { if (v > 0.03) it.push({ key: 'w' + k, label: 'Suspension ' + WN[k], sec: r30(60 + 360 * v), v }); });
     for (const z of ['front', 'rear', 'left', 'right']) { const v = Math.min(1, D.dmg[z] + ((D.bw && D.bw[z]) || 0)); if (v > 0.03) it.push({ key: 'z' + z, label: 'Bodywork ' + z, sec: r30(45 + 300 * v), v }); } // (step 36: + the dents of small stones, bodywork only)
     if (D.eh < 0.97) it.push({ key: 'eng', label: 'Engine', sec: r30(90 + 600 * (1 - D.eh)), v: 1 - D.eh });
+    for (const k of D.fl || []) if (FAULT_INFO[k]) it.push({ key: 'f' + k, label: FAULT_INFO[k].name + ' (fault)', sec: FAULT_INFO[k].svc, v: 0.9 }); // (step 49)
     const ps = Object.keys(D.parts).filter((p) => D.parts[p]); // (panels, lamps and glass: one job, so the list stays short)
     // (step 37) tyres: a NEW SET (3:00; a new compound is always a new set, so it is on the list and chosen by itself), or one wheel's
     // tyre (1:00) for a puncture, a flat or a wheel on the rim when no new set is chosen
@@ -233,6 +235,7 @@ export function createRally(o) {
       if (x.key[0] === 'w') D.w[+x.key[1]] = 0;
       else if (x.key[0] === 'z') { const z = x.key.slice(1); D.dmg[z] = 0; if (D.bw) D.bw[z] = 0; D.dents = D.dents.filter((d) => (Math.abs(d.lon) > Math.abs(d.lat) * 1.5 ? (d.lon > 0 ? 'front' : 'rear') : d.lat > 0 ? 'left' : 'right') !== z); }
       else if (x.key === 'eng') D.eh = 1;
+      else if (x.key[0] === 'f' && D.fl) D.fl = D.fl.filter((k) => 'f' + k !== x.key);
       else if (x.key === 'parts') D.parts = {};
       else if (x.key === 'tyres' && D.ty) D.ty = D.ty.map(() => ({ wear: 0, air: 1, leak: 0, state: 'ok', flatM: 0, rimAt: 0 }));
       else if (x.key.startsWith('tw') && D.ty) D.ty[+x.key[2]] = { wear: 0, air: 1, leak: 0, state: 'ok', flatM: 0, rimAt: 0 };
@@ -644,7 +647,7 @@ export function createRally(o) {
   // after the results: in a rally on to the service page (or the final result after the last stage), otherwise drive the stage again
   function onward() {
     if (retired && event && o.getDamage && o.setDamage) { // (step 48) Super Rally: the crew rebuilds the wreck (the body, the suspension, the engine; the tyres stay as they are)
-      const D = o.getDamage(); for (const z in D.dmg) D.dmg[z] = 0; if (D.bw) for (const z in D.bw) D.bw[z] = 0; D.w = D.w.map(() => 0); D.eh = 1; D.parts = {}; D.dents = [];
+      const D = o.getDamage(); for (const z in D.dmg) D.dmg[z] = 0; if (D.bw) for (const z in D.bw) D.bw[z] = 0; D.w = D.w.map(() => 0); D.eh = 1; D.parts = {}; D.dents = []; D.fl = [];
       o.setDamage(D); event.cs = D; saveEvent(); retired = null;
     }
     if (event && event.legs.length === event.next && event.legs.length > 0 && event.legs[event.legs.length - 1].id === st.id) {

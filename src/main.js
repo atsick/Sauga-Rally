@@ -23,6 +23,7 @@ import { createRally } from './rally.js';
 import { createGarage, GARAGE_LAYER } from './garage.js';
 import { createMusic } from './music.js';
 import { createRadio } from './radio.js';
+import { createFaults } from './faults.js';
 import { makePaceNotes, createPaceHud } from './pacenotes.js';
 import { createStageCare } from './stagecare.js';
 import { createTyres, TYRE, WHEEL_NAMES, WHEEL_SHORT } from './tyres.js';
@@ -572,7 +573,9 @@ function crowdNear() {
 const WRECK = { hit: 0.7, sus: 0.35, wheel: 0.98 };
 function wreckCheck(e) {
   if (!rally || rally.state !== 'run' || rally.retired || !rally.retire) return;
-  const eff = e.sev * (e.mech === undefined ? 1 : e.mech), broken = car.wheels.filter((w) => w.dmg >= WRECK.wheel).length;
+  const eff = e.sev * (e.mech === undefined ? 1 : e.mech);
+  if (faults) faults.impact(eff, e.lon, e.lat); // (step 49: the crashes that can lead to mechanical trouble later)
+  const broken = car.wheels.filter((w) => w.dmg >= WRECK.wheel).length;
   if (eff < WRECK.sus || (eff < WRECK.hit && broken < 2)) return;
   const what = e.kind === 1 ? 'a tree' : e.kind === 3 ? 'a building' : e.rock ? 'a boulder' : 'a post or a rail', kmh = Math.round(e.speed * 3.6);
   rally.retire((eff >= WRECK.hit ? 'into ' + what + ' at ' + kmh + ' km/h' : 'the suspension broken: ' + what + ' at ' + kmh + ' km/h'));
@@ -634,6 +637,7 @@ function changeWheel() {
 // ---------- HUD ----------
 const hud = { fps: $('fps') };
 const hudUI = createHud({ world, car, P, SURF_NAMES });
+const faults = RALLY ? createFaults({ car, hud: hudUI }) : null; // (step 49) mechanical trouble (faults.js), rally only
 const stageFx = RALLY ? createStageFx(world, scene) : null;
 let rally = null; // (made in start(), once everything it uses exists)
 // (step 29) the car's damage as plain data (a rally carries it from stage to stage; the service park fixes what is chosen)
@@ -643,12 +647,13 @@ const tyres = RALLY ? createTyres(car) : null;
 car.tyreInfo = tyres; // (hud.js shows them in the damage panel)
 const care = RALLY ? createStageCare(car, world, tyres) : null;
 car.bodyCos = car.bodyCos || { front: 0, rear: 0, left: 0, right: 0 };
-function getDamage() { return JSON.parse(JSON.stringify({ dmg: car.dmg, eh: car.engineHealth, parts: car.parts, dents: car.dents, w: car.wheels.map((w) => w.dmg), bw: car.bodyCos, ty: tyres ? tyres.get().t : null })); }
+function getDamage() { return JSON.parse(JSON.stringify({ fl: faults ? faults.get() : [], dmg: car.dmg, eh: car.engineHealth, parts: car.parts, dents: car.dents, w: car.wheels.map((w) => w.dmg), bw: car.bodyCos, ty: tyres ? tyres.get().t : null })); }
 function setDamage(D) {
   Object.assign(car.dmg, D.dmg); car.engineHealth = D.eh; car.parts = Object.assign({}, D.parts); car.dents.length = 0; for (const d of D.dents) car.dents.push(d);
   D.w.forEach((v, k) => { car.wheels[k].dmg = v; });
   Object.assign(car.bodyCos, { front: 0, rear: 0, left: 0, right: 0 }, D.bw || {});
   if (tyres) tyres.set(D.ty ? { t: D.ty } : null); // (step 37: the tyres as they left the service park; none = a new set)
+  if (faults) faults.set(D.fl || []); // (step 49: faults not fixed at the service park stay)
   carMesh.reset(); carMesh.sync(car); carMesh.debris.length = 0; // (parts already off stay off, they do not fly again)
 }
 // R and F in the rally game (step 29, firm rules): back on the road during a stage costs 10 s, a roadside repair 60 s; in a rally the car
@@ -887,6 +892,7 @@ function frame(now) {
     }
   }
   audio.quiet(paused || menuPaused || hudUI.mapOpen || !!(rally && rally.quiet));
+  if (faults) faults.update(clamp(rawDt, 0, 0.1), !!rally && rally.state === 'run', rally ? rally.progress : 0, world.stage ? world.stage.finishS : 1);
   if (paceHud) paceHud.update(paceNotes, rally ? rally.progress : 0, car.speed, paceOn && !!rally && (rally.state === 'run' || rally.state === 'count') && !hudUI.mapOpen && !photo && !menu.isOpen);
   if (music) { // (step 40) the radio, or the garage loop when 'Garage loop' is chosen or no station can be reached
     const menuOn = musicOn && !!(rally && rally.quiet) && !photo, stageOn = musicOn && !!rally && !rally.quiet && !photo && radioStage !== 'off';
@@ -1023,5 +1029,5 @@ const menu = createMenu({
   running: () => !!(rally && (rally.state === 'run' || rally.state === 'count')), inEvent: () => !!(rally && rally.event),
   restart: () => { if (rally) rally.restart(); }, toMain: () => { if (rally) rally.toMain(); },
 });
-window.__game = { get rally() { return rally; }, tyres, audio, radio, paceNotes, paceHud, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
+window.__game = { get rally() { return rally; }, tyres, audio, radio, paceNotes, paceHud, faults, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
 setTimeout(start, 30);

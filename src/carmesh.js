@@ -1998,8 +1998,8 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.125, 0.085), mudK * 0.9);`
       const brake = A.brk > .05, on = night > .35 ? 1 : 0;
       uni.uBrake.value = brake ? 1 : 0; uni.uTail.value = on ? 1 : .25; uni.uHeadOn.value = on ? 7 : 0;
       uni.uDRL.value = on ? 2.2 : 1.4;
-      beams[0].intensity = on * ((A.parts.lightL || 0) === 0 ? 220 : 0);
-      beams[1].intensity = on * ((A.parts.lightR || 0) === 0 ? 220 : 0);
+      beams[0].intensity = on * ((A.parts.lightL || 0) === 0 && !(A.fault && A.fault.lights) ? 220 : 0);
+      beams[1].intensity = on * ((A.parts.lightR || 0) === 0 && !(A.fault && A.fault.lights) ? 220 : 0);
     }
     function reset() { lastDents = -1; for (const k in parts) parts[k].state = -1; uni.uHL.value = 0; uni.uHR.value = 0; uni.uGlassF.value = 0; uni.uGlassR.value = 0; }
     function setDirt(v) { uni.uDirt.value = v; }

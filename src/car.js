@@ -87,6 +87,9 @@ export function createCar(world, params) {
     yaw: 0, yawRate: 0, pitch: 0, pitchRate: 0, roll: 0, rollRate: 0,
     u: 0, w: 0, speed: 0, thr: 0, brk: 0, str: 0, delta: 0,
     gear: 1, shiftTimer: 0, rpm: 900, rpmW: 0, engineHealth: 1,
+    // (2 Dec, step 49) mechanical faults (faults.js sets them in the rally; all 1 / 0 / 9 = no fault, the car exactly as before):
+    // power x, brakes x, brake pull (+ = the right front brakes harder), gear-change time x, the highest gear that still works, lights out
+    fault: { power: 1, brake: 1, pull: 0, shiftK: 1, topGear: 9, lights: false, list: [] },
     accLong: 0, accLat: 0, airborne: false, groundedCount: 4,
     dmg: { front: 0, rear: 0, left: 0, right: 0 }, pullSign: 1,
     parts: {}, events: [], dents: [], smoke: { amount: 0, dark: 0 },
@@ -105,6 +108,7 @@ export function createCar(world, params) {
     car.dmg.front = car.dmg.rear = car.dmg.left = car.dmg.right = 0;
     car.engineHealth = 1; car.parts = {}; car.dents.length = 0; car.smoke.amount = 0; car.smoke.dark = 0;
     for (const w of wheels) w.dmg = 0;
+    Object.assign(car.fault, { power: 1, brake: 1, pull: 0, shiftK: 1, topGear: 9, lights: false, list: [] }); // (step 49: F fixes the faults too)
     car.events.push({ type: 'repair' });
   }
   car.reset = reset;
@@ -261,13 +265,13 @@ export function createCar(world, params) {
     if (car.shiftTimer > 0) car.shiftTimer -= dt;
     else if (car.gear > 0) {
       const down = 2100 + 1100 * car.thr;
-      if (rpmW > 6300 && car.gear < P.gears.length) { car.gear++; car.shiftTimer = P.shiftTime; }
-      else if (car.gear > 1 && rpmW < down) { car.gear--; car.shiftTimer = P.shiftTime * 0.6; }
+      if (rpmW > 6300 && car.gear < Math.min(P.gears.length, car.fault.topGear)) { car.gear++; car.shiftTimer = P.shiftTime * car.fault.shiftK; }
+      else if ((car.gear > 1 && rpmW < down) || car.gear > car.fault.topGear) { car.gear--; car.shiftTimer = P.shiftTime * 0.6 * car.fault.shiftK; }
     }
     let Te = 0;
     if (car.shiftTimer <= 0 || car.gear < 0) {
       const lim = clamp((P.redline + 200 - rpm) / 200, 0, 1);
-      Te = torqueCurve(rpm) * P.engineScale * car.thr * lim * car.engineHealth;
+      Te = torqueCurve(rpm) * P.engineScale * car.thr * lim * car.engineHealth * car.fault.power;
       Te -= (1 - car.thr) * P.engineBrake * (rpm / P.redline) * Math.min(1, rpmW / 1000);
     }
     const Twheels = Te * total * P.driveEff * (car.gear < 0 ? -1 : 1);
@@ -304,6 +308,7 @@ export function createCar(world, params) {
       const grip = P.grip * (1 + P.hsGrip * hsK) * (1 - 0.35 * W.dmg * 0.5) * W.gk;
       let Tb = 0;
       if (car.brk > 0) Tb = P.brakeTorque * car.brk * (W.front ? P.brakeBias / 2 : ((1 - P.brakeBias) / 2) * valveK);
+      if (Tb > 0 && (car.fault.brake !== 1 || car.fault.pull)) Tb *= car.fault.brake * (W.front ? 1 + car.fault.pull * (W.lat > 0 ? 1 : -1) : 1); // (step 49: a brake fault)
       if (inp.hand && !W.front) Tb += P.handbrakeTorque / 2;
       if (holdBrake) Tb += 1800; // keeps the car put when nobody is touching the pedals
       if (P.abs && car.brk > 0 && W.N > 0) {
