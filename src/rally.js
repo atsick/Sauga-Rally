@@ -14,7 +14,7 @@
 // 20 best runs (time, car, splits, date, jump start, DRIVER NAME). The name is typed on the results screen after a run that makes the
 // top 20 (remembered for next time in 'rally_driver') and shown in the standings.
 
-import { RIVALS, rivalById, idealProfile, stageResults, rivalPos, hashStr } from './rivals.js';
+import { RIVALS, rivalById, idealProfile, stageResults, rivalPos, hashStr, DIFFICULTY } from './rivals.js';
 import { WX_NAMES, TYRES, tyreById, drawTyre, forecastText, makePlan, drawOutcome, wxLabel, WX_ICON, tyreScore, tyresFor, tyreForPlan } from './weather.js';
 
 const KEY = 'rally_stage_best_v1', NAME_KEY = 'rally_driver', EV_KEY = 'rally_event_v1', SAVE_KEY = 'rally_event_save_v1', EVBEST_KEY = 'rally_event_best_v1', RALLY_NAME = 'Sauga Rally';
@@ -131,9 +131,9 @@ export function createRally(o) {
   function ensureField() { // (in a rally the times are drawn once per stage from the rally's own seed and kept in the event)
     if (event && event.next === stageIndex) {
       if (!event.seed) event.seed = (Date.now() % 2147483647) >>> 0;
-      event.rv = event.rv || []; if (!event.rv[stageIndex]) event.rv[stageIndex] = stageResults(hashStr(event.seed + ':' + st.id), prof.total, gravelSh, plan.start, outBefore());
+      event.rv = event.rv || []; if (!event.rv[stageIndex]) event.rv[stageIndex] = stageResults(hashStr(event.seed + ':' + st.id), prof.total, gravelSh, plan.start, outBefore(), event.diff || 'normal');
       saveEvent(); field = event.rv[stageIndex];
-    } else field = stageResults(hashStr(st.id + ':' + plan.start), prof.total, gravelSh, plan.start, []);
+    } else field = stageResults(hashStr(st.id + ':' + plan.start), prof.total, gravelSh, plan.start, [], diffSel);
     return field;
   }
   // the rally after its first n stages, fastest first (out of the rally at the end): { id, name, car, num, t, dnf, me }
@@ -295,7 +295,7 @@ export function createRally(o) {
   function eventStandingsHtml(hi) {
     if (!evBest.length) return '<div style="opacity:.6">No finished rallies yet.</div>';
     const td = 'padding:2px 6px', rec = evBest[0].total;
-    return '<table style="width:100%;border-collapse:collapse;font-size:14px">' + evBest.slice(0, 20).map((r, k) => `<tr style="${hi && r.id === hi ? 'background:rgba(242,193,78,.18);' : ''}"><td style="${td};opacity:.7">${k + 1}.</td><td style="${td};font-weight:bold">${esc(r.name)}</td><td style="${td};font-weight:bold">${fmt(r.total)}</td><td style="${td};opacity:.75">${k ? '+' + (r.total - rec).toFixed(1) : ''}</td><td style="${td}">${carLabel(r.car)}</td><td style="${td};opacity:.7">${(r.legs || []).map((t) => fmt(t)).join(' + ')}</td><td style="${td};opacity:.6;text-align:right">${r.date || ''}</td></tr>`).join('') + '</table>';
+    return '<table style="width:100%;border-collapse:collapse;font-size:14px">' + evBest.slice(0, 20).map((r, k) => `<tr style="${hi && r.id === hi ? 'background:rgba(242,193,78,.18);' : ''}"><td style="${td};opacity:.7">${k + 1}.</td><td style="${td};font-weight:bold">${esc(r.name)}</td><td style="${td};font-weight:bold">${fmt(r.total)}</td><td style="${td};opacity:.75">${k ? '+' + (r.total - rec).toFixed(1) : ''}</td><td style="${td}">${carLabel(r.car)}${r.diff && r.diff !== 'normal' ? ' · ' + DIFFICULTY[r.diff].name : ''}</td><td style="${td};opacity:.7">${(r.legs || []).map((t) => fmt(t)).join(' + ')}</td><td style="${td};opacity:.6;text-align:right">${r.date || ''}</td></tr>`).join('') + '</table>';
   }
   function startRally() { // always from the first stage
     event = { car: null, legs: [], next: 0 }; saveEvent(true);
@@ -306,7 +306,7 @@ export function createRally(o) {
   function finishRally() { // after the last stage: the total goes into the rally standings (once)
     if (!event.saved) {
       const d = new Date(), id = d.getTime();
-      evBest.push({ id, name: driver || 'Driver', car: event.car, total: evTotal(), legs: event.legs.map((l) => l.t), date: d.getDate() + '.' + (d.getMonth() + 1) + '.' + d.getFullYear() });
+      evBest.push({ id, name: driver || 'Driver', car: event.car, diff: event.diff || 'normal', total: evTotal(), legs: event.legs.map((l) => l.t), date: d.getDate() + '.' + (d.getMonth() + 1) + '.' + d.getFullYear() });
       evBest.sort((a, b) => a.total - b.total); evBest.length = Math.min(evBest.length, 20);
       try { localStorage.setItem(EVBEST_KEY, JSON.stringify(evBest)); } catch (e) { /* private mode */ }
       event.saved = id; saveEvent();
@@ -423,12 +423,17 @@ export function createRally(o) {
   // the next stage's forecast in a rally, made once at the service park and handed to the next page load in the event (main.js reads it)
   const nextPlan = () => { if (!event.wx || event.wxFor !== event.next) { event.wx = makePlan({ season: event.season }); event.wxFor = event.next; saveEvent(); } return event.wx; };
   // (28 Nov, step 26) the season of the rally, chosen on the rally page: summer (sun, cloud, rain) or winter (each stage snow, frozen or a thaw)
+  // (step 43) the difficulty: chosen on the rally page with the season (kept in the event), and used for a single stage too
+  let diffSel = 'normal'; try { const d0 = localStorage.getItem('rally_diff'); if (DIFFICULTY[d0]) diffSel = d0; } catch (e) { /* private mode */ }
+  const DIFFS = Object.keys(DIFFICULTY);
+  function setDiff(k) { if (!DIFFICULTY[k]) return; diffSel = k; try { localStorage.setItem('rally_diff', k); } catch (e) { /* private mode */ } if (!event || !event.legs.length) field = null; showMenu(); }
+  const diffRow = () => `<div style="margin-top:8px;font-size:13px;letter-spacing:.12em;color:#f2c14e">DIFFICULTY <span style="opacity:.6;letter-spacing:0">${KBD('&uarr;')} ${KBD('&darr;')}</span></div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:4px">${DIFFS.map((k) => btn(`data-diff="${k}"`, k === diffSel, `<b style="font-size:15px">${DIFFICULTY[k].name}</b><div style="opacity:.72;font-size:11.5px;line-height:1.25;margin-top:2px">${DIFFICULTY[k].d}</div>`)).join('')}</div>`;
   let seasonSel = 'summer'; try { seasonSel = localStorage.getItem('rally_season') === 'winter' ? 'winter' : 'summer'; } catch (e) { /* private mode */ }
   const SEASONS = [['summer', 'Summer rally', '☀ ☁ ☔', 'Sun, cloud or rain: each stage has its own forecast, and rain may start or stop during a stage. Gravel, wet and tarmac tyres (no studs).'],
     ['winter', 'Winter rally', '❄ ❅ ☂', 'Each stage its own winter: deep packed snow, frozen and icy with snow on the fields, or a thaw above zero with slush and sleet. Read the temperature and the ground: studs for snow and ice, wet tyres for slush.']];
   function chooseSeason(k) {
     seasonSel = k; try { localStorage.setItem('rally_season', k); } catch (e) { /* private mode */ }
-    event.season = k; event.wx = makePlan({ season: k }); event.wxFor = 0; event.tyre = null;
+    event.season = k; event.diff = diffSel; event.wx = makePlan({ season: k }); event.wxFor = 0; event.tyre = null;
     if (k === 'summer' && tyre() === 'snow') setTyre('gravel');
     saveEvent(); toStage(0, 'car'); // (SS1 loads again with the season's weather: snow needs its own shaders, made at load)
   }
@@ -485,10 +490,10 @@ export function createRally(o) {
       const rows = stages.map((S) => `<div style="display:flex;gap:10px;align-items:baseline;background:#16202b;border:1px solid #2c3644;border-radius:8px;padding:4px 10px"><b style="font-size:15px;min-width:118px">${S.short} ${S.name}</b><span style="flex:1;opacity:.75;font-size:12.5px">${S.km ? S.km.toFixed(2) + ' km' : ''} · ${surfMix(S)}</span><span style="font-size:12.5px;white-space:nowrap"><span style="opacity:.6">record</span> ${(best[S.id] && best[S.id].all) ? `<b style="color:#f2c14e">${fmt(best[S.id].all.t)}</b>` : '--'}</span></div>`).join('');
       h = head(RALLY_NAME.toUpperCase() + ' · CHOOSE THE SEASON') + stepsHtml() + `<div style="font:bold 30px/1.1 ${FONT}">${RALLY_NAME}</div>
         <div style="opacity:.8;font-size:14px">${stages.length} stages · ${totKm.toFixed(1)} km against the clock · one car for the whole rally · a service park before every stage</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">${SEASONS.map(([k, n, ic, d]) => btn(`data-season="${k}"`, k === seasonSel, `<div style="font-size:24px;letter-spacing:.1em">${ic}</div><b style="font-size:19px">${n}</b><div style="opacity:.75;font-size:12.5px;line-height:1.35;margin-top:3px">${d}</div>`)).join('')}</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">${SEASONS.map(([k, n, ic, d]) => btn(`data-season="${k}"`, k === seasonSel, `<div style="font-size:24px;letter-spacing:.1em">${ic}</div><b style="font-size:19px">${n}</b><div style="opacity:.75;font-size:12.5px;line-height:1.35;margin-top:3px">${d}</div>`)).join('')}</div>${diffRow()}
 `
         + footer(`Best rally: <b>${evBest[0] ? fmt(evBest[0].total) + '</b> · ' + esc(evBest[0].name) : '--</b>'}`, MAP_BTN, primary('data-gocar', `${seasonSel === 'winter' ? 'Winter' : 'Summer'}: choose the car ${KBD('Enter', true)}`))
-        + hint(`${KBD('&larr;')} ${KBD('&rarr;')} season &nbsp; ${KBD('Enter', true)} next: the car &nbsp; ${KBD('M')} map of ${stages[event.next].short} &nbsp; ${KBD('Backspace')} main menu`);
+        + hint(`${KBD('&larr;')} ${KBD('&rarr;')} season &nbsp; ${KBD('&uarr;')} ${KBD('&darr;')} difficulty &nbsp; ${KBD('Enter', true)} next: the car &nbsp; ${KBD('M')} map of ${stages[event.next].short} &nbsp; ${KBD('Backspace')} main menu`);
       dk = [['The stages', `<div style="display:grid;gap:4px">${rows}</div>`]];
     } else if (page === 'stage') {
       const S = stages[stageSel];
@@ -603,6 +608,7 @@ export function createRally(o) {
     else if (b.dataset.tyre) { setTyre(b.dataset.tyre); if (event && page === 'service') { event.tyre = tyre(); saveEvent(); } showMenu(); drawWx(); }
     else if (b.dataset.tyres !== undefined) { if (event) go('service'); else go('tyres'); }
     else if (b.dataset.gocar !== undefined) { if (page === 'rally' && event) chooseSeason(seasonSel); else go('car'); }
+    else if (b.dataset.diff) setDiff(b.dataset.diff);
     else if (b.dataset.season) { if (b.dataset.season === seasonSel) chooseSeason(seasonSel); else { seasonSel = b.dataset.season; showMenu(); } }
     else if (b.dataset.setup !== undefined) setup();
     else if (b.dataset.map !== undefined) { if (!mapKey() && o.openMap) o.openMap(); }
@@ -904,7 +910,8 @@ export function createRally(o) {
     }
     if (page === 'rally') {
       if (enter) { chooseSeason(seasonSel); return true; }
-      if (left || right || up || down) { seasonSel = seasonSel === 'summer' ? 'winter' : 'summer'; showMenu(); return true; }
+      if (left || right) { seasonSel = seasonSel === 'summer' ? 'winter' : 'summer'; showMenu(); return true; }
+      if (up || down) { setDiff(DIFFS[(DIFFS.indexOf(diffSel) + (down ? 1 : DIFFS.length - 1)) % DIFFS.length]); return true; }
       if (code === 'Backspace') { endRally(); return true; }
       return arrows || code === 'KeyV';
     }

@@ -59,12 +59,23 @@ export function idealProfile(world, startS, finishS) {
 // one stage's results for the whole field. ideal = idealProfile(...).total, gravel = the stage's gravel share (0..1), wx = the start
 // weather ('sun' 'cloud' 'rain' 'snow' 'frozen' 'slush'), out = ids already out of the rally. Each result: { id, f (factor on the ideal),
 // tr (where on the stage a problem struck, as a share 0..1, or -1), d (seconds it cost), t (stage time) | dnf: true, why }
-export function stageResults(seed, ideal, gravel, wx, out) {
+// (2 Dec, step 43, his list item 3) DIFFICULTY: the rivals' pace. f = 1 + pace x k + add + the rest; Normal = as since step 29.
+// Easy: the field 25 % more spread and 7 % slower (the leader about 14 % off the ideal run); Hard: 20 % closer and 3 % quicker (leader 1.8 %
+// off); Expert: the leader on the ideal run itself (an ideal driver, every bend at the limit). The stage-time floor follows (1.02 -> 1.0).
+export const DIFFICULTY = {
+  easy: { name: 'Easy', k: 1.25, add: 0.07, floor: 1.04, d: 'The crews take it steady: a clean run wins' },
+  normal: { name: 'Normal', k: 1, add: 0, floor: 1.02, d: 'A real fight: as the rally has always been' },
+  hard: { name: 'Hard', k: 0.8, add: -0.03, floor: 1.01, d: 'Every crew pushes: small mistakes cost places' },
+  expert: { name: 'Expert', k: 0.65, add: -0.05, floor: 0.995, d: 'The leaders drive the ideal line: perfect stages only' },
+};
+export const diffOf = (id) => DIFFICULTY[id] || DIFFICULTY.normal;
+export function stageResults(seed, ideal, gravel, wx, out, diff) {
+  const D = diffOf(diff);
   const R = rng(seed), wet = wx === 'rain' ? 1 : wx === 'snow' || wx === 'frozen' ? 1.6 : wx === 'slush' ? 1.3 : 0;
   return RIVALS.filter((r) => !(out || []).includes(r.id)).map((r) => {
     const g = () => (R() + R() + R() - 1.5) / 0.75; // (about a normal spread)
-    let f = 1 + r.pace + r.grav * gravel + r.tarm * (1 - gravel) + wet * (0.035 + r.wet) + g() * r.cons;
-    f = Math.max(1.02, f);
+    let f = 1 + r.pace * D.k + D.add + r.grav * gravel + r.tarm * (1 - gravel) + wet * (0.035 + r.wet) + g() * r.cons;
+    f = Math.max(D.floor, f);
     const res = { id: r.id, f, tr: -1, d: 0 };
     const roll = R(), pOut = r.out !== undefined ? r.out : r.risk * 0.18;
     if (roll < pOut) { res.dnf = true; res.why = ['off the road, stuck in a ditch', 'broken suspension', 'engine failure', 'rolled the car'][Math.floor(R() * 4)]; return res; }
