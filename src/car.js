@@ -20,7 +20,7 @@ export const DEFAULTS = {
   // (28 Nov, step 27, asked for by Ats: 'in a fast bend it stays more grounded') anti-roll bars stiffer (were 9000 / 5000): the roll stiffness
   // is doubled with the same front / rear share, so the body leans half as much and the balance between the axles stays the same; rollDamp =
   // a damper across each axle (N s/m on the difference of the two wheels' compression speeds), so the body settles instead of rocking
-  arbF: 33000, arbR: 23500, rollDamp: 1600,
+  arbF: 33000, arbR: 23500, rollDamp: 1600, rollDampBody: 1, // (rollDampBody: step 39, see the suspension code; 0 = as in step 27)
   lfree: 0.34, bumpStart: 0.2, kBump: 120000,
   rideF: 0, rideR: 0, // (28 Nov, step 27) front / rear ride height on top of lfree (m): + raises that end; 0 / 0 = as before
   // tyres
@@ -33,6 +33,7 @@ export const DEFAULTS = {
   diffLock: 55, diffLockMax: 650,
   // brakes
   brakeTorque: 4300, brakeBias: 0.62, handbrakeTorque: 4200, abs: false,
+  brakeValve: 1, // (2 Dec, step 39) the rear brakes ease off as the rear wheels lose load under braking (see the brakes code); 0 = as before
   // aerodynamics
   cdA: 0.68, rho: 1.2,
   // controls
@@ -202,7 +203,12 @@ export function createCar(world, params) {
     for (const [i, j, k] of [[0, 1, P.arbF], [2, 3, P.arbR]]) {
       const wi = wheels[i], wj = wheels[j];
       if (wi.comp > 0 && wj.comp > 0) {
-        const t = k * (wi.comp - wj.comp) + (P.rollDamp || 0) * (wi.vcomp - wj.vcomp);
+        // (2 Dec, step 39) rollDampBody 1: the roll damper works on the body's roll only (what it is for: the body settles instead of rocking).
+        // At 0 (step 27-38) it also felt the road: every gravel ripple under one wheel pushed the wheel on the other side up off the ground,
+        // and at 50-90 km/h on gravel a wheel was in the air 10-20 % of the time (2-13 % before step 27); an unloaded wheel locks under
+        // braking or spins under power. Now 3 % at 54 km/h and 13 % at 90, as before step 27, with the step-27 lean kept.
+        const dv = P.rollDampBody ? -(wi.lat - wj.lat) * car.rollRate : wi.vcomp - wj.vcomp;
+        const t = k * (wi.comp - wj.comp) + (P.rollDamp || 0) * dv;
         wi.F += t; wj.F -= t;
       }
     }
@@ -262,6 +268,12 @@ export function createCar(world, params) {
 
     // ----- tyre forces -----
     const holdBrake = car.speed < 1.0 && car.thr < 0.02 && car.brk < 0.02 && !inp.up && !inp.down;
+    // (2 Dec, step 39) a load-sensing brake valve, as old cars like the Volvo 240 had: under braking the weight goes onto the front wheels,
+    // so the rear brakes get less pressure in the same proportion as the rear wheels lose load. Without it the rear wheels locked first
+    // (62 % front bias, but 75-80 % of the weight on the front at full braking), a locked rear tyre has almost no side grip, and braking in
+    // a bend turned the car round on tarmac and sent it sideways on gravel. brakeValve 0 = as before; the handbrake is not affected.
+    const rearShare = P.wheelbase > 0 ? P.cgToFront / P.wheelbase : 0.42;
+    const valveK = P.brakeValve > 0 && car.brk > 0 && sumN > 0 ? 1 - P.brakeValve * (1 - clamp((wheels[2].N + wheels[3].N) / (sumN * rearShare), 0.2, 1)) : 1;
     let sumFu = 0, sumFw = 0, torqueYaw = 0;
     for (let i = 0; i < 4; i++) {
       const W = wheels[i];
@@ -276,7 +288,7 @@ export function createCar(world, params) {
       const I = P.wheelI + (isDriven ? drivenInertia : 0);
       const grip = P.grip * (1 + P.hsGrip * hsK) * (1 - 0.35 * W.dmg * 0.5) * W.gk;
       let Tb = 0;
-      if (car.brk > 0) Tb = P.brakeTorque * car.brk * (W.front ? P.brakeBias / 2 : (1 - P.brakeBias) / 2);
+      if (car.brk > 0) Tb = P.brakeTorque * car.brk * (W.front ? P.brakeBias / 2 : ((1 - P.brakeBias) / 2) * valveK);
       if (inp.hand && !W.front) Tb += P.handbrakeTorque / 2;
       if (holdBrake) Tb += 1800; // keeps the car put when nobody is touching the pedals
       if (P.abs && car.brk > 0 && W.N > 0) {

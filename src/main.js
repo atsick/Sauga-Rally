@@ -81,6 +81,7 @@ setTyre(tyreId);
 const { scene, camera } = sc;
 const car = createCar(world);
 const P = car.P;
+if (!RALLY) { P.brakeValve = 0; P.rollDampBody = 0; } // (step 39, the slide fix: the rally game only; the open-world game drives exactly as before)
 let carMesh = null, bodyName = RALLY ? BODY_NAMES[0] : 'rally';
 const bodyMeshes = {}; // each body is built once and then only shown or hidden (swapping cars would otherwise build, and leak, a mesh every time)
 const showMesh = (m, v) => { m.root.visible = v; for (const w of m.wheels) w.group.visible = v; };

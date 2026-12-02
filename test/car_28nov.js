@@ -6,7 +6,7 @@
 //  - impact damage that dents the body, breaks parts and changes how it drives
 // Conventions: forward = (-sin yaw, -cos yaw), right = (cos yaw, -sin yaw),
 // yaw increases anticlockwise from above, pitch + = nose up, roll + = right side up.
-import { SURF_PARAMS, tireForce, tireOut } from './tire.js';
+import { SURF_PARAMS, tireForce, tireOut } from '../src/tire.js';
 
 const G = 9.81;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

@@ -1,5 +1,6 @@
 // (step 37) the tyre hook in car.js (per-wheel gk / rr / sag + P.extraMass): with full, fresh tyres and no spares the car must drive EXACTLY
-// as the car.js before it (test/car_30nov.js): the same scripted drive on SS1 and SS2, every state compared bit for bit at every step
+// as the car.js before it (test/car_30nov.js): the same scripted drive on SS1 and SS2, every state compared bit for bit at every step.
+// (step 39) with the two step-39 changes switched off (brakeValve 0, rollDampBody 0); test/handling39.test.mjs checks them switched on
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../src/world.js';
@@ -9,6 +10,7 @@ import { createCar as createOld } from './car_30nov.js';
 for (const st of [0, 1]) test('fresh tyres, no spares = the old car.js bit for bit (SS' + (st + 1) + ')', () => {
   const W = createWorld(11, { stage: STAGES[st] }), R = W.road, M = R.rx.length, DS = W.DS, i0 = 20;
   const a = createCar(W), b = createOld(W);
+  a.P.brakeValve = 0; a.P.rollDampBody = 0; // (step 39 off)
   for (const c of [a, b]) c.reset(R.rx[i0], R.rz[i0], Math.atan2(-R.tx[i0], -R.tz[i0]));
   let idx = i0, steer = 0, bad = null;
   for (let k = 0; k < 240 * 40 && !bad; k++) {
