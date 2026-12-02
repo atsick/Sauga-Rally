@@ -11,7 +11,13 @@ function hitAt(kmh) {
   let sev = 0; for (let k = 0; k < 240 * 3; k++) { car.step(1 / 240, {}); for (const e of car.events.splice(0)) if (e.type === 'impact') sev = Math.max(sev, e.sev); }
   return sev;
 }
-test('75 km/h into a wall wrecks the car (severity 0.7+), 45 km/h does not (under 0.35: no suspension wreck either)', () => {
+test('the severity scale: 75 km/h into a wall is 0.7+, 45 km/h under 0.35 (the step-48 lines; step 55 raised them, below)', () => {
   const a = hitAt(75), b = hitAt(45);
   assert.ok(a >= 0.7, 'at 75: ' + a); assert.ok(b < 0.35, 'at 45: ' + b);
+});
+// (3 Dec, step 55: 'less retire-y') the lines are now 0.98 for one hit (the severity is capped at 1) and 0.6 with three broken wheels
+test('step 55: 75 km/h into a wall is NOT a wreck any more, 90 km/h is; 60 km/h is under the suspension line', () => {
+  const a = hitAt(75), b = hitAt(90), c = hitAt(60);
+  assert.ok(a < 0.98, 'at 75: ' + a); assert.ok(b >= 0.98, 'at 90: ' + b); assert.ok(c < 0.6, 'at 60: ' + c);
+  console.log('severity at 60 / 75 / 90 km/h:', c.toFixed(2), a.toFixed(2), b.toFixed(2));
 });

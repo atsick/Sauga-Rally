@@ -409,7 +409,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && !e.repeat) { if (!hudUI.mapOpen && rally && rally.mapKey()) return; hudUI.openMap(!hudUI.mapOpen); return; } // (rally menus: M shows the map of the stage on the page)
   if (hudUI.mapOpen) return;
   if (rally && !e.repeat && rally.key(e.code)) { e.preventDefault(); return; }
-  const stageBusy = rally && (rally.state === 'run' || rally.state === 'count'); // (no car changes in the middle of a run; F repairs at any time)
+  const stageBusy = rally && (rally.state === 'run' || rally.state === 'count' || rally.state === 'free'); // (no car changes in the middle of a run; F repairs at any time)
   if (KEYMAP[e.code]) { input[KEYMAP[e.code]] = true; e.preventDefault(); }
   if (e.code === 'KeyB') lookBack = true;
   if (e.code === 'KeyQ') orbitKey = 1; else if (e.code === 'KeyZ') orbitKey = -1;
@@ -624,13 +624,17 @@ function crowdNear() {
 // that wrecks the car outright (severity, after the stone / thin-tree softening of stagecare.js, 0.7 and up = straight into something
 // solid at about 70 km/h), or a hard hit (0.35 and up, about 50 km/h) that leaves two or more wheels' suspension broken (wheel damage
 // 0.98+, usually from earlier crashes not repaired with F). Everything less is still driven on, or fixed with F for +60 s.
-const WRECK = { hit: 0.7, sus: 0.35, wheel: 0.98 };
+// (3 Dec, step 55, Ats: 'it retires too much; I may crash hard into trees too, but make it less retire-y') the lines raised: one hit
+// that wrecks the car outright from 0.98 (car.js caps the severity at 1: square into a big trunk or a wall at about 84 km/h; was 0.7,
+// about 70), or a hit from 0.6 (about 65 km/h; was 0.35) with THREE or more wheels' suspension broken (was two). Under that: drive on, or
+// F (+60 s). A glancing hit, a thin tree, a small stone count less (stagecare.js), so most crashes are now driven on.
+const WRECK = { hit: 0.98, sus: 0.6, wheel: 0.98, wheels: 3 };
 function wreckCheck(e) {
   if (!rally || rally.state !== 'run' || rally.retired || !rally.retire) return;
   const eff = e.sev * (e.mech === undefined ? 1 : e.mech);
   if (faults) faults.impact(eff, e.lon, e.lat); // (step 49: the crashes that can lead to mechanical trouble later)
   const broken = car.wheels.filter((w) => w.dmg >= WRECK.wheel).length;
-  if (eff < WRECK.sus || (eff < WRECK.hit && broken < 2)) return;
+  if (eff < WRECK.sus || (eff < WRECK.hit && broken < WRECK.wheels)) return;
   const what = e.kind === 1 ? 'a tree' : e.kind === 3 ? 'a building' : e.rock ? 'a boulder' : 'a post or a rail', kmh = Math.round(e.speed * 3.6);
   rally.retire((eff >= WRECK.hit ? 'into ' + what + ' at ' + kmh + ' km/h' : 'the suspension broken: ' + what + ' at ' + kmh + ' km/h'));
 }
@@ -753,7 +757,7 @@ function setDamage(D) {
 // is only repaired at the service park otherwise
 function backOnRoad() { if (rally && rally.state === 'run') rally.penalty(10, 'back on the road'); recover(); }
 function roadsideRepair() {
-  if (rally) { if (rally.state === 'run') rally.penalty(60, 'roadside repair'); else if (rally.event) return; }
+  if (rally) { if (rally.state === 'run') rally.penalty(60, 'roadside repair'); else if (rally.event && rally.state !== 'free') return; } // (step 55: free in the free drive)
   car.repair(); carMesh.reset(); dirtAmt = 0;
 }
 function restartStage(keep) { if (!keep) { car.repair(); carMesh.reset(); dirtAmt = 0; if (tyres) tyres.newSet(); } if (tyres) tyres.cancelChange(); car.reset(world.spawn.x, world.spawn.z, world.spawn.yaw); fx.clearSkids(); cam.yaw = car.yaw; }
@@ -983,14 +987,14 @@ function frame(now) {
     audio.update({ rpm: rv ? rv.rpm : car.rpm, thr: rv ? rv.thr : car.thr, speed: car.speed, skid, skidSurf, rough, gear: car.gear, eh: car.engineHealth, dmg: (D.front + D.rear + D.left + D.right) / 4,
       air: car.airborne, vy: car.vy, loose, snow: sc.snowy, wet: sc.wet, rain: sc.weather === 'rain' ? sc.wet : 0, hour: sc.state.hour, windK: Math.hypot(WIND[0], WIND[1]) / 3, crowd: cw.k, crowdPan: cw.pan });
     if (rally) { // (29 Nov) the finish cheer, and the podium's
-      const rs = rally.state; if (rs === 'done' && soundState.rally !== 'done') audio.cheer(1, 3); soundState.rally = rs;
+      const rs = rally.state; if (rs === 'done' && soundState.rally !== 'done' && soundState.rally !== 'free' && !rally.retired) audio.cheer(1, 3); soundState.rally = rs;
       const pod = !!(gOn && rally.podium); if (pod && !soundState.pod) audio.cheer(0.9, 5); soundState.pod = pod;
     }
   }
   audio.quiet(paused || menuPaused || hudUI.mapOpen || !!(rally && rally.quiet));
   waterSplash(clamp(rawDt, 0, 0.1));
   if (faults) faults.update(clamp(rawDt, 0, 0.1), !!rally && rally.state === 'run', rally ? rally.progress : 0, world.stage ? world.stage.finishS : 1);
-  if (paceHud) paceHud.update(paceNotes, rally ? rally.progress : 0, car.speed, paceOn && !!rally && (rally.state === 'run' || rally.state === 'count') && !hudUI.mapOpen && !photo && !menu.isOpen);
+  if (paceHud) paceHud.update(paceNotes, rally ? rally.progress : 0, car.speed, paceOn && !!rally && (rally.state === 'run' || rally.state === 'count' || rally.state === 'free') && !hudUI.mapOpen && !photo && !menu.isOpen);
   if (music) { // (step 40) the radio, or the garage loop when 'Garage loop' is chosen or no station can be reached
     const menuOn = musicOn && !!(rally && rally.quiet) && !photo, stageOn = musicOn && !!rally && !rally.quiet && !photo && radioStage !== 'off';
     if (radio) { radio.setMuted(audio.muted); radio.setVolume(radioVol); radio.update(clamp(rawDt, 0, 0.1), menuOn || stageOn, menuOn ? 1 : radioStage === 'full' ? 0.9 : 0.4); }
@@ -1113,7 +1117,7 @@ const menu = createMenu({
   tune: () => panel.classList.add('open'),
   // rally game: the tuning panel is part of the Esc menu's 'Car setup' tab (docked on the right while that tab is open)
   dockTune: RALLY ? (v) => { panel.classList.toggle('dock', v); panel.classList.toggle('open', v); } : null,
-  carLocked: () => (rally ? (rally.state === 'run' || rally.state === 'count' || rally.state === 'done' ? 'The car cannot be changed during a stage.' : rally.event && rally.event.car ? 'The car is fixed for the whole rally.' : '') : ''),
+  carLocked: () => (rally ? (rally.state === 'run' || rally.state === 'count' || rally.state === 'done' || rally.state === 'free' ? 'The car cannot be changed during a stage.' : rally.event && rally.event.car ? 'The car is fixed for the whole rally.' : '') : ''),
   afterCar: () => { if (rally) rally.refresh(); },
   mute: () => audio.setMuted(!audio.muted),
   music: () => setMusic(!musicOn),

@@ -618,7 +618,7 @@ export function createRally(o) {
   panel.addEventListener('click', (e) => {
     if (e.target.closest('input')) return;
     const b = e.target.closest('button'); if (!b) return;
-    if (state === 'done') { if (b.dataset.rtab !== undefined) { resultTab(+b.dataset.rtab - resTab); return; } if (b.dataset.go !== undefined) onward(); else if (b.dataset.menu !== undefined) { event = null; saveEvent(true); again('main'); } else if (b.dataset.othercar !== undefined) again('car'); else if (b.dataset.replay !== undefined) { if (o.replay) o.replay.play(); } else if (b.dataset.save !== undefined) confirmName(); return; }
+    if (state === 'done') { if (b.dataset.rtab !== undefined) { resultTab(+b.dataset.rtab - resTab); return; } if (b.dataset.go !== undefined) onward(); else if (b.dataset.menu !== undefined) { event = null; saveEvent(true); again('main'); } else if (b.dataset.othercar !== undefined) again('car'); else if (b.dataset.replay !== undefined) { if (o.replay) o.replay.play(); } else if (b.dataset.free !== undefined) freeDrive(); else if (b.dataset.save !== undefined) confirmName(); return; }
     if (state !== 'ready') return;
     if (b.dataset.main) { sel = MAIN.findIndex((x) => x[0] === b.dataset.main); mainPick(b.dataset.main); }
     else if (b.dataset.car) { if (!(event && event.car)) { setCar(b.dataset.car); showMenu(); } }
@@ -808,7 +808,7 @@ export function createRally(o) {
   function reset() {
     if (o.startLights) o.startLights(0, false); big.dataset.n = '';
     ensureField(); buildBubbles(); pens = [];
-    retired = null; state = 'ready'; t = 0; cd = 0; jump = false; prog = st.startS; nextSplit = 0; splits = []; lastBeat = ''; resultsShown = true; finTok++;
+    retired = null; freeEl.style.display = 'none'; state = 'ready'; t = 0; cd = 0; jump = false; prog = st.startS; nextSplit = 0; splits = []; lastBeat = ''; resultsShown = true; finTok++;
     outcome = null; turned = false; if (o.wxSet) o.wxSet(plan.start, plan.rainK, true); // (back to the start weather)
     big.style.display = 'none'; hud.setMission(st.short + ' ' + st.name, 'In the menu'); showMenu(); resetSplitLabels(); drawBar(); drawWx(); drawClock(true);
   }
@@ -847,7 +847,7 @@ export function createRally(o) {
   const SR_PEN = 300;
   function retire(why) {
     if (state !== 'run') return false;
-    state = 'done'; retired = why; nameDone = true; resultsShown = false;
+    state = 'done'; retired = why; nameDone = true; resultsShown = false; freeDone = false;
     const fin = (field || []).filter((r) => !r.dnf), slow = fin.length ? Math.max(...fin.map((r) => r.t)) : t;
     retT = Math.max(slow, t) + SR_PEN;
     const inEv = event && event.next === stageIndex && event.legs.length === stageIndex;
@@ -857,6 +857,29 @@ export function createRally(o) {
     big.innerHTML = `OUT OF ${st.short}<div style="font-size:26px;margin-top:10px">${esc(why)}</div><div style="font-size:22px;margin-top:8px;color:#f2c14e">${inEv ? (event.next >= stages.length ? 'The car is wrecked: the rally ends here' : 'Super Rally: back for ' + stages[event.next].short + ' with the car rebuilt') : 'Retired from the stage'}</div>`;
     big.style.color = '#ff8a6a'; big.style.textAlign = 'center'; big.style.top = '34%'; big.style.display = 'block';
     finT = 0; ++finTok; return true;
+  }
+  // (3 Dec, step 55, Ats: 'after I crash hard, ask to retire, but ask if I want to keep on driving until the end of the stage, the time does not
+  // run, just for fun, F fixes the car; at the end of the stage it takes me on to the next stage without that part') THE FREE DRIVE: from the
+  // WRECKED card (G). The result is already the Super Rally one (kept in the event when the car went out); nothing of the free drive counts.
+  let freeDone = false, freeT = 0;
+  const freeEl = document.createElement('div'); // (in place of the timing bar: no clock)
+  freeEl.style.cssText = 'position:fixed;left:20px;top:16px;z-index:20;display:none;padding:10px 16px;border-radius:10px;background:rgba(12,17,24,.82);color:#fff;font:15px system-ui,Segoe UI,Arial,sans-serif;pointer-events:none';
+  document.body.appendChild(freeEl);
+  function drawFree() {
+    freeEl.innerHTML = `<div style="font-weight:bold;font-size:20px;letter-spacing:.06em;color:#7fe08a">FREE DRIVE</div><div style="opacity:.85;margin-top:2px">${st.short} ${esc(st.name)} · no clock · ${((L - prog) / 1000).toFixed(1)} km to the finish</div><div style="opacity:.7;font-size:13px;margin-top:3px">${KBD('F')} repairs the car (free) &nbsp; ${KBD('Backspace')} ends</div>`;
+  }
+  function freeDrive() {
+    if (state !== 'done' || !retired || !resultsShown) return false;
+    state = 'free'; freeDone = false; panel.style.display = 'none'; big.style.display = 'none'; setDock(null);
+    hud.announce('FREE DRIVE', 'no clock: just drive · F repairs the car', 'good');
+    drawFree(); freeEl.style.display = 'block';
+    return true;
+  }
+  function endFree(atFinish) {
+    if (state !== 'free') return;
+    state = 'done'; resultsShown = true; freeDone = !!atFinish; freeEl.style.display = 'none';
+    hud.setMission(st.short + ' ' + st.name, 'Out: ' + retired);
+    showRetired();
   }
   const REPLAY_BTN = () => (o.replay && o.replay.ready() ? second('data-replay', `Watch the replay ${KBD('L')}`) : ''); // (step 52)
   function showRetired() {
@@ -868,8 +891,10 @@ export function createRally(o) {
          <div style="margin-top:8px;font-size:15px;line-height:1.45"><b>Super Rally</b>: ${st.short} counts as the slowest finisher's time + 5:00 = <b>${fmt(retT)}</b>.${lastLeg ? '' : ` Your crew rebuilds the car at the service park (no repair time used for the wreck) and you start ${stages[event.next].short}.`}</div>
          <div style="margin-top:8px;opacity:.85">In the rally now: P${pos} of ${totalsAfter(event.legs.length).filter((r) => !r.dnf).length}</div>`
       : `<div style="margin-top:6px;font-size:15px;line-height:1.45">The car is too badly damaged to go on: <b>${esc(retired)}</b>. No time for this run.</div>`;
-    const B = `<div style="margin-top:14px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">${second('data-menu', `${inEv && !lastLeg ? 'Give up the rally' : 'Main menu'} ${KBD('Backspace')}`)}${REPLAY_BTN()}${primary('data-go', `${inEv ? (lastLeg ? 'Rally result' : 'On to the service park') : 'Drive again'} ${KBD('Enter', true)}`)}</div>`;
-    panel.innerHTML = `<div class="fitIn">${head((inEv ? RALLY_NAME.toUpperCase() + ' · ' : '') + st.short + ' ' + st.name.toUpperCase() + ' · OUT OF THE STAGE')}${stepsHtml()}<div style="font-size:34px;font-weight:bold;color:#ff8a6a;margin-top:6px">WRECKED</div>${body}${B}</div>`;
+    const free = freeDone ? `<div style="margin-top:8px;font-size:14px;opacity:.85">Free drive: you took it to the finish (not timed).</div>`
+      : `<div style="margin-top:8px;font-size:14px;opacity:.85">Or drive on to the finish for fun: no clock, F repairs the car, nothing of it counts.</div>`;
+    const B = `<div style="margin-top:14px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">${second('data-menu', `${inEv && !lastLeg ? 'Give up the rally' : 'Main menu'} ${KBD('Backspace')}`)}${REPLAY_BTN()}${freeDone ? '' : second('data-free', `Drive on for fun ${KBD('G')}`)}${primary('data-go', `${inEv ? (lastLeg ? 'Rally result' : 'On to the service park') : 'Drive again'} ${KBD('Enter', true)}`)}</div>`;
+    panel.innerHTML = `<div class="fitIn">${head((inEv ? RALLY_NAME.toUpperCase() + ' · ' : '') + st.short + ' ' + st.name.toUpperCase() + ' · OUT OF THE STAGE')}${stepsHtml()}<div style="font-size:34px;font-weight:bold;color:#ff8a6a;margin-top:6px">WRECKED</div>${body}${free}${B}</div>`;
     panel.style.display = 'block'; fitPanel(panel);
   }
   // the physics sees the player's keys only during the run and after the finish; at the start the car is parked on the handbrake
@@ -877,7 +902,7 @@ export function createRally(o) {
   const stopBrake = { up: true, down: true, left: false, right: false, hand: false }; // (throttle + brake together = brake only in car.js, never reverse)
   function input(keys) {
     stopBrake.left = keys.left; stopBrake.right = keys.right;
-    if (state === 'run') return keys;
+    if (state === 'run' || state === 'free') return keys;
     if (state === 'done') return retired ? hold : car.speed > 1.2 ? stopBrake : hold; // past the flying finish the car brakes to a stop by itself (step 36: main.js autoStop also steers it along the road, per physics step)
     keyUp = keys.up; keyHand = keys.hand;
     // (step 29, his wish: the false start back) on the HANDBRAKE (Space) the car is held and the throttle brings the revs up (the sound only);
@@ -898,6 +923,14 @@ export function createRally(o) {
     }
     if (state === 'done' && !resultsShown) { // (step 28) the time stays up big while the car rolls to the stop, then the card
       finT += dt; if (finT > 2 && (car.speed < 1.5 || finT > 8)) revealResults();
+      return;
+    }
+    if (state === 'free') { // (step 55) the free drive after a wreck: no clock, the progress only; at the finish back to the wrecked card
+      const r = world.nearestRoad(car.px, car.pz, 30);
+      if (r && r.s > prog && (r.s - prog < 90 || (r.d < 15 && r.s - prog < 900))) prog = r.s;
+      if (r && r.s >= L && r.d < 25) prog = L;
+      if (prog >= L) { endFree(true); return; }
+      freeT += dt; if (freeT > 0.25) { freeT = 0; drawFree(); }
       return;
     }
     if (state !== 'run') return;
@@ -949,8 +982,10 @@ export function createRally(o) {
       if (code === 'ArrowRight' || code === 'ArrowLeft' || code === 'Tab' || code === 'KeyD' || code === 'KeyA') { resultTab(code === 'ArrowLeft' || code === 'KeyA' ? -1 : 1); return true; } // (step 38: the card's tabs)
       if (code === 'Backspace') { event = null; saveEvent(true); again('main'); return true; }
       if (code === 'KeyL' && o.replay && o.replay.ready()) { o.replay.play(); return true; } // (step 52: the replay)
+      if (code === 'KeyG' && retired && !freeDone) { freeDrive(); return true; } // (step 55: the free drive)
       return false;
     }
+    if (state === 'free') { if (code === 'Backspace') { endFree(false); return true; } return false; } // (step 55: the free drive ends)
     if (state === 'run' || state === 'count') { if (enter) { if (!event) again(); return true; } return false; } // (a rally stage cannot be restarted)
     // the menus
     if (code === 'Tab') { if (dockN > 1) { dockTab = (dockTab + 1) % dockN; showMenu(); } return true; } // (step 38: the dock's next view)
@@ -1015,7 +1050,7 @@ export function createRally(o) {
     get cheer() { return state === 'done' && !retired && field && (1 + field.filter((r) => !r.dnf && r.t < t).length) <= 3; },
     mapKey, closePreview, setup, get resultsShown() { return resultsShown; },
     restart() { again(); }, toMain() { if (event && state !== 'ready') { event = null; saveEvent(true); } again('main'); },
-    setVisible(v) { bar.style.visibility = v ? 'visible' : 'hidden'; },
+    setVisible(v) { bar.style.visibility = v && state !== 'free' ? 'visible' : 'hidden'; freeEl.style.visibility = v ? 'visible' : 'hidden'; },
     showCard(v) { if (state === 'done' && resultsShown) panel.style.display = v ? 'block' : 'none'; }, // (step 52: away during the replay)
     get rev() { return state === 'count' && keyHand ? rev : null; },
     get field() { return field; }, get ideal() { return prof.total; }, startOrder, totalsAfter,

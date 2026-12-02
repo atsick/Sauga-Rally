@@ -173,7 +173,7 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent }) {
     armed = false;
     if (st === 'run') { if (!rec) { rec = true; acc = 1; fin = false; } }
     else if (st === 'done' && rec) { fin = true; tail += dt; if (tail > REPLAY.tail) { rec = false; done = n > REPLAY.hz * 2; } }
-    else { rec = false; if (st !== 'done') { done = false; fin = false; } return; }
+    else { rec = false; if (st !== 'done' && st !== 'free') { done = false; fin = false; } return; } // (step 55: the free drive keeps the replay of the timed part)
     if (!rec) return;
     for (const e of car.events) if (e.type === 'impact' || e.type === 'part') events.push({ i: n, e: Object.assign({}, e) }); // (every frame: none is missed)
     acc += dt * REPLAY.hz; if (acc < 1) return; acc = Math.min(acc - 1, 1);
