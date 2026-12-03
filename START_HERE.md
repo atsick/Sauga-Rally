@@ -1,0 +1,59 @@
+# START HERE: Sauga Rally (Gravel Road Rally), for a new chat
+
+Read this first, then the end of `NOTES.md` (the last few `## Rally step` sections and the `## NEXT` line). Nothing needs to be uploaded: the code is on GitHub.
+
+## Where everything is
+
+- **Code:** GitHub `atsick/Sauga-Rally`, branch `main` (the git remote is lowercase `atsick/sauga-rally`; both work).
+- **Play:** https://atsick.github.io/Sauga-Rally/ (GitHub Pages serves `play/gravel-road-rally.html`; it can lag a few minutes after a push and the browser may cache it). Ats plays it on his MacBook Pro 2015 in Chrome/Safari, mostly on the **Low** preset.
+- **Development log:** `NOTES.md` in the repo (also copied into this Project as `NOTES.md`): every step, why, the numbers, what was not checked, and a `## NEXT:` line.
+- **State now:** step 62 (3 Dec 2026). The menus show the version: Esc menu and the main menu read "Version: step 62 · 3 Dec" (`src/version.js`). Bump it each step.
+
+## Getting the code in a new chat (Claude Code on the web)
+
+1. `add_repo` with owner `atsick`, repo `Sauga-Rally`, access `push`; clone to `/home/claude/sauga-rally`; then `register_repo_root`.
+2. `cd /home/claude/sauga-rally && npm i`
+3. Build: `node build.mjs` writes `dist/gravel-road-rally.html` (the rally game) and `dist/gravel-road.html` (the older open-world game). Before committing, `cp dist/gravel-road-rally.html play/gravel-road-rally.html` (that is what Pages serves).
+4. Unit tests: `node --test test/*.test.mjs` (93 passing at step 62).
+5. Performance (the Low preset must not get slower): `bash tools/perf4.sh dist/gravel-road-rally.html`. Step-62 numbers (draw calls / triangles): SS1 105 / 215,686, SS2 143 / 181,057, SS3 138 / 232,471, SS4 118 / 210,207; textures ~129.6 MB. Takes ~8 min.
+6. Headless browser: puppeteer-core with `executablePath: '/usr/bin/google-chrome'`, args `--no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`. Runs ~10 fps. `tools/headless-example.mjs` is a worked example (load a stage, start, drive by stepping the physics in the page, retire, replay, screenshots). URL params: `?q=low&weather=sun&wchange=none&stage=0..3`. Set `localStorage.rally_radio = 'loop'` (no internet in the sandbox).
+7. Commit as `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit`, push with `git -c push.negotiate=true push origin HEAD:main`, and end commit messages with the attribution lines the session's system reminder gives.
+
+## How Ats wants the work done (his rules)
+
+- He gives a list; do one or two items per step, in his order; plan briefly, then do it. He writes in English, sometimes Estonian.
+- **Low preset must not get slower**: measure draw calls and triangles before and after (tools/perf4.sh). Keep the graphics level (no simplifying visuals to save effort). New areas are built lazily / out of view (see the quarry).
+- Look at your own screenshots before delivering (headless), but do not send him screenshots unless he asks.
+- At the end of each step: 3-5 lines on what changed, the performance numbers, what was NOT checked, the HTML file (send `play/gravel-road-rally.html`), push to GitHub, a `## Rally step N DONE` section in NOTES.md with a new `## NEXT:` line (the old one kept below as "(older) NEXT"), and update the Project's `NOTES.md` (Projects tool, `project_write` path `NOTES.md` with `local_path` = the repo file; read it first with `project_read` in a new chat).
+- The open-world game (`gravel-road.html`) must keep driving as before: rally-only changes are gated by `RALLY` in main.js.
+- **Handling:** do not change car.js / tire.js without his OK. The rally car is the step-38 car ('classic', `HANDLING_CLASSIC` in car.js + the old tyre shapes) with **his own setup as the standard** (`ATS_SETUP` / `ATS_MU` in main.js: grip 1.35, gravel grip 0.86, steering assist 0.7, yaw stability 1.4, high-speed grip 0.32 ...). The step 39-47 car is 'Planted' (Car setup > Handling). LESSON (steps 39-54): when he says the handling feels different, first ask for screenshots of Esc > Car setup (Simple + Advanced): the setup is saved per browser address (the GitHub link and downloaded files have different saved setups).
+
+## The code, by file (src/)
+
+- `main.js` (1220 lines): everything wired together: the frame loop (fixed 1/240 s physics), camera, input, damage events, stagecare, tyres, the HUD, car setup sliders and the saved setup (`rally_tune_v1`, `rev: 54`, reset once for older saves), `HANDLING`, the replay hookup, breakables (`knock`), the jump meter, the quarry (`carWorld` = the world the car drives on, `enterQuarry` / `leaveQuarry`, the tunnel `gate`), `window.__game` (debug API used by every test).
+- `rally.js` (1072): the rally flow and all its pages: main menu (Continue / Rally / Single stage / Free drive / ...), season, car, service, grid, countdown, run, done, results; states `ready count run done free`; `retire()` and the WRECKED card; the free drive (`freeDrive`, `endFree`, `freeRoam` from the main menu); difficulty, rivals' times, pace notes on/off, save / continue (`rally_event_save_v1`), Super Rally.
+- `car.js` (442): the physics (Pacejka-like tyres in `tire.js`, suspension, AWD diff, ABS, damage, dents, parts). `collideCircle(x, z, r, y)` gets the body's bottom (jumping over things, step 59).
+- `world.js` (852): terrain `heightAt` (incl. `bumps`: jumps and kickers), surfaces, the stage road, side tracks (`addTrack`), trees per cell, houses, colliders with tops, the **hidden jumps** (`hiddenJumps`, step 61) and the **quarry tunnel path** (`quarryGate`, step 62).
+- `stages.js` (640) + `stagegeo.js` + `src/geo/sauga1-4.js`: the four stages from open map data (SS1 Uru, SS2 Kõidama, SS3 Suure-Jaani, SS4 Vastemõisa).
+- `scene.js` (980), `foliage.js` (1024: trees, grass, verges, the snapped-tree fall and `treeReplay`), `houses.js`, `textures.js`, `post.js`, `mirror.js`, `fx.js` (dust, skids, sparks), `audio.js`, `music.js`, `radio.js` (5 stations).
+- `stagefx.js` (613): stage furniture, crowds, tape, banners, hero moments (hairpin crowd, fords, hidden crest); `people.js` / `figures.js` (spectators; they jump aside from the car in the shader, step 58).
+- `carmesh.js` (2015) / `carglb.js`: the cars' looks (dents, parts, dirt), `redent()` for the replay.
+- `replay.js`: recording at 30 Hz, playback with TV roadside cameras, damage / crashes / trees / knocked props as they happened.
+- `breakables.js`: posts and tape (and quarry barrels / fences) that the car knocks over: folds their triangles out of merged meshes, debris flies.
+- `quarry.js`: **Vana karjäär**, the secret limestone quarry (step 62), built on first entry 40 km off; `buildGate` = the stage-side tunnel and barrier.
+- `pacenotes.js`, `faults.js` (mechanical trouble), `rivals.js` (difficulty, crews, road sweeping), `weather.js`, `tyres.js`, `stagecare.js` (softer damage on stage edges, auto-stop at the finish), `hud.js`, `menu.js` (Esc menu: Car setup, Settings, Radio), `garage.js`, `version.js`.
+- Open-world only: `traffic.js`, `police.js`, `chase.js`, `places.js`, `adverts.js`.
+
+## Browser storage (why two copies of the game can feel different)
+
+localStorage: `rally_tune_v1` (car setup), `rally_tune_mode`, `rally_handling`, `rally_jumps_v1` (jump records per stage + 'QUARRY'), `rally_hidden_v1` (hidden jumps found), `rally_event_save_v1`, `rally_diff`, `rally_pace`, `rally_radio*`, `rally_body`, `rally_tyre`, `rally_spares`, `rally_season`, `rally_mirror`, `rally_music`, `rally_stars_v1`, `rally_records_epoch`. sessionStorage: `rally_event_v1`, `rally_page`, `rally_freeroam`.
+
+## What the game has now (short)
+
+Four stages from real map data; 12 crews with personalities and four difficulties; weather that changes, tyres, spares, service park, repairs; damage, dents, faults, retiring only after a huge crash (step 55 lines) with **Drive on for fun** afterwards (no clock, F repairs free); pace notes; save and continue; road sweeping; hero moments; **replay** with TV cameras; 5 radio stations; posts and tape that break; spectators who jump aside; jump over trees/houses; **jump meter** with records; **hidden jumps** (2-3 per stage); **Free drive** on the main menu; **the old quarry** through a tunnel on every stage (SUUR HÜPE, VEEHÜPE, the bowl, the ash hill, the drowned prison, VÄLJAPÄÄS signs out).
+
+## Next (as of step 62)
+
+His playtest of steps 59-62. Ideas offered and not yet chosen: things to find (hay bales, a gold elk), the stages' own jumps with a marshal's distance board, a ghost car, drift points, cones, photo mode. Open questions: should closing the browser mid-stage cost time; the spare-wheel cost. Later: championship points (25-18-15... + Power Stage 5-4-3-2-1), a second rally with a different character, a rally-day structure (tyre-only zones, 45-min overnight service).
+
+Older Project docs: `claude/HANDOFF_SS4.md` is from step 13 (25 Nov) and out of date; `claude/CAR_MODELS_SHORTLIST.md` is the car-model research of 28 Nov.
