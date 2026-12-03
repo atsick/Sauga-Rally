@@ -168,6 +168,8 @@ export function createFx(scene) {
     // small stones flicked up by the tyres: a hard little speck that falls back to the road
     stone(x, y, z, vx, vy, vz, c) { const s = 0.07 + R() * 0.07; smoke.emit(x, y, z, vx, vy, vz, c[0], c[1], c[2], 1, s, s, 0.45 + R() * 0.3, 9.8, 0.05); },
     clod(x, y, z, vx, vy, vz, c) { smoke.emit(x, y, z, vx, vy, vz, c[0], c[1], c[2], 0.95, 0.16, 0.12, 0.7, 9.8, 0.2); },
+    // (step 63) a bit of broken glass: a small cold glint that tumbles to the road (the additive pool: it catches the light)
+    glass(x, y, z, vx, vy, vz) { const s = 0.025 + R() * 0.035; sparks.emit(x, y, z, vx, vy, vz, 0.58, 0.72, 0.9, 0.7, s, s * 0.8, 0.5 + R() * 0.7, 9.8, 0.35); },
     spark(x, y, z, vx, vy, vz) { sparks.emit(x, y, z, vx, vy, vz, 1, 0.75 + R() * 0.2, 0.3, 1, 0.1, 0.03, 0.35 + R() * 0.4, 9.8, 0.3); },
   };
 }

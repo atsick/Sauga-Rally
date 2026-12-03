@@ -95,6 +95,70 @@ function decode(id) {
   }
   return (decoded[id] = out);
 }
+// (step 63) WHAT BREAKS OFF THE SHELL. The head and tail lamps and the printed mudflaps are part of the one 'body' mesh (their lenses of
+// 'body_glass'), so they stayed in the air when the panels round them fell off. Each of their triangles now gets a code (aBrk: 1-4 the
+// lamps FL FR RL RR, 5-8 the mudflaps FL FR RL RR); the vertex shader folds a group to a point once it is broken off (no new draw calls)
+// and a loose copy of it flies as debris. A vertex shared with the shell round it is copied, so folding a lamp never pulls at the paint.
+// A lamp = its lamp, lens and amber triangles near that end and side, plus the trim (kind 1) inside the same box: the bezel, the reflector.
+const BRK_NAMES = ['lightL', 'lightR', 'lightTL', 'lightTR', 'flapFL', 'flapFR', 'flapRL', 'flapRR'];
+const BRKS = {};
+export function breakGroups(id) { // (exported for test/breakage.test.mjs)
+  if (BRKS[id]) return BRKS[id];
+  const D = decode(id), H = MODELS[id].data.H, [l0, l1] = H.lon, LAMP = [3, 4, 5, 6, 13, 14];
+  const box = []; for (let c = 0; c < 4; c++) box.push([9, -9, 9, -9, 9, -9]);
+  const lampOf = (k, x, lon) => { // which lamp a lamp-kind vertex belongs to (-1: none), by end and side
+    if (!LAMP.includes(k)) return -1;
+    const front = lon > l1 - 0.45, rear = lon < l0 + 0.45; if (!front && !rear) return -1; // (side repeaters stay on the body)
+    if ((k === 3 || k === 14) && !front) return -1; if ((k === 4 || k === 6 || k === 13) && !rear) return -1;
+    return (front ? 0 : 2) + (x < 0 ? 0 : 1);
+  };
+  for (const nm of ['body', 'body_glass']) { const d = D[nm];
+    for (let i = 0; i < d.k.length; i++) { const x = d.pos[i * 3], y = d.pos[i * 3 + 1], lon = -d.pos[i * 3 + 2], c = lampOf(d.k[i], x, lon); if (c < 0) continue;
+      const b = box[c]; b[0] = Math.min(b[0], x); b[1] = Math.max(b[1], x); b[2] = Math.min(b[2], y); b[3] = Math.max(b[3], y); b[4] = Math.min(b[4], lon); b[5] = Math.max(b[5], lon); } }
+  const M = 0.012, inBox = (c, x, y, lon) => { const b = box[c]; return x > b[0] - M && x < b[1] + M && y > b[2] - M && y < b[3] + M && lon > b[4] - M && lon < b[5] + M; };
+  const FLAPZ = [-(1.1 - 0.4), -(-1.5 - 0.4)]; // (tools/glbcar.py: the printed mudflaps 0.4 m behind each axle, 0.62-0.9 m out, 0.06-0.40 m high)
+  const flapOf = (d, i) => { const x = d.pos[i * 3], y = d.pos[i * 3 + 1], z = d.pos[i * 3 + 2], ax = Math.abs(x);
+    if (d.k[i] !== 1 || ax < 0.6 || ax > 0.92 || y < 0.04 || y > 0.42) return -1;
+    for (let r = 0; r < 2; r++) if (Math.abs(z - FLAPZ[r]) < 0.004) return 4 + r * 2 + (x < 0 ? 0 : 1);
+    return -1; };
+  const out = { spots: {}, has: new Array(9).fill(false) };
+  for (const nm of ['body', 'body_glass']) {
+    const d = D[nm], nt = d.idx.length / 3, tc = new Uint8Array(nt);
+    for (let t = 0; t < nt; t++) {
+      const a = d.idx[t * 3], b = d.idx[t * 3 + 1], e = d.idx[t * 3 + 2];
+      const f = flapOf(d, a); if (f >= 0 && flapOf(d, b) === f && flapOf(d, e) === f) { tc[t] = f + 1; continue; }
+      for (let c = 0; c < 4; c++) { let ok = true, lamp = false;
+        for (const v of [a, b, e]) { const k = d.k[v]; if (!(LAMP.includes(k) || k === 1) || !inBox(c, d.pos[v * 3], d.pos[v * 3 + 1], -d.pos[v * 3 + 2])) { ok = false; break; } if (lampOf(k, d.pos[v * 3], -d.pos[v * 3 + 2]) === c) lamp = true; }
+        if (ok && (lamp || d.k[a] === 1)) { tc[t] = c + 1; break; } }
+    }
+    // copy the vertices a group shares with another group (or the shell), then pack the piece again
+    const nv = d.k.length, owner = new Int16Array(nv).fill(-1), dup = new Map(), src = [], code = [], idx = new Uint32Array(d.idx.length);
+    for (let v = 0; v < nv; v++) { src.push(v); code.push(0); }
+    for (let t = 0; t < nt; t++) for (let j = 0; j < 3; j++) {
+      const v = d.idx[t * 3 + j], c = tc[t];
+      if (owner[v] < 0) { owner[v] = c; code[v] = c; idx[t * 3 + j] = v; continue; }
+      if (owner[v] === c) { idx[t * 3 + j] = v; continue; }
+      const key = v * 16 + c; let n = dup.get(key); if (n === undefined) { n = src.length; src.push(v); code.push(c); dup.set(key, n); } idx[t * 3 + j] = n;
+    }
+    const N = src.length, pos = new Float32Array(N * 3), nrm = new Float32Array(N * 3), uv = new Float32Array(N * 2), k = new Uint8Array(N), rm = new Uint8Array(N * 2), brk = new Uint8Array(code);
+    const sum = {}; // centres of each group (where the glass flies from)
+    for (let i = 0; i < N; i++) { const s = src[i];
+      for (let j = 0; j < 3; j++) { pos[i * 3 + j] = d.pos[s * 3 + j]; nrm[i * 3 + j] = d.nrm[s * 3 + j]; }
+      uv[i * 2] = d.uv[s * 2]; uv[i * 2 + 1] = d.uv[s * 2 + 1]; k[i] = d.k[s]; rm[i * 2] = d.rm[s * 2]; rm[i * 2 + 1] = d.rm[s * 2 + 1];
+      if (brk[i]) { out.has[brk[i]] = true; const S = sum[brk[i]] || (sum[brk[i]] = [0, 0, 0, 0]); S[0] += pos[i * 3]; S[1] += pos[i * 3 + 1]; S[2] += pos[i * 3 + 2]; S[3]++; } }
+    for (const c in sum) { const S = sum[c], nm2 = BRK_NAMES[c - 1]; if (!out.spots[nm2]) out.spots[nm2] = [S[0] / S[3], S[1] / S[3], S[2] / S[3]]; }
+    out[nm] = { e: d.e, pos, nrm, uv, k, rm, brk, idx: N < 65536 ? new Uint16Array(idx) : idx };
+  }
+  // the windows' centres and the bottom edges the broken glass keeps a jagged rim along (side: the belt line)
+  const gl = { glassF: [0, 0, 0, 0], glassR: [0, 0, 0, 0], glassSL: [0, 0, 0, 0], glassSR: [0, 0, 0, 0] }; let wsY = 9, rwY = 9;
+  for (const nm of ['body_glass', 'doorL_glass', 'doorR_glass']) { const d = D[nm]; if (!d) continue;
+    for (let i = 0; i < d.k.length; i++) { const k = d.k[i], x = d.pos[i * 3], y = d.pos[i * 3 + 1];
+      const g = k === 11 ? 'glassF' : k === 12 ? 'glassR' : k === 10 ? (x < 0 ? 'glassSL' : 'glassSR') : null; if (!g) continue;
+      const S = gl[g]; S[0] += x; S[1] += y; S[2] += d.pos[i * 3 + 2]; S[3]++; if (k === 11) wsY = Math.min(wsY, y); if (k === 12) rwY = Math.min(rwY, y); } }
+  for (const g in gl) { const S = gl[g]; if (S[3]) out.spots[g] = [S[0] / S[3], S[1] / S[3], S[2] / S[3]]; }
+  out.glY = [H.belt, wsY, rwY];
+  return (BRKS[id] = out);
+}
 function geometry(d, restY) { // restY: a fixed rest height (wheels: the rim's mud), else the real rest position
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(d.pos.slice(), 3));
@@ -103,6 +167,7 @@ function geometry(d, restY) { // restY: a fixed rest height (wheels: the rim's m
   const rest = d.pos.slice(); if (restY != null) for (let i = 1; i < rest.length; i += 3) rest[i] = restY;
   g.setAttribute('aRest', new THREE.BufferAttribute(rest, 3)); g.setAttribute('aRestN', new THREE.BufferAttribute(d.nrm, 3));
   g.setAttribute('aK', new THREE.BufferAttribute(d.k, 1)); g.setAttribute('aRM', new THREE.BufferAttribute(d.rm, 2, true));
+  g.setAttribute('aBrk', new THREE.BufferAttribute(d.brk || new Uint8Array(d.k.length), 1)); // (step 63: 0 = never folds)
   g.setIndex(new THREE.BufferAttribute(d.idx, 1)); g.computeBoundingSphere();
   return g;
 }
@@ -268,8 +333,8 @@ function bodyMaterial(id, uni) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-attribute vec3 aRest; attribute vec3 aRestN; attribute float aK; attribute vec2 aRM; varying vec3 vRP; varying vec3 vRN; varying float vK; varying vec2 vRM;`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRP = aRest; vRN = aRestN; vK = aK; vRM = aRM;');
+attribute vec3 aRest; attribute vec3 aRestN; attribute float aK; attribute vec2 aRM; attribute float aBrk; uniform vec4 uBrkA, uBrkB; varying vec3 vRP; varying vec3 vRN; varying float vK; varying vec2 vRM;`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRP = aRest; vRN = aRestN; vK = aK; vRM = aRM;\n{ float bc = aBrk, bs = bc < 0.5 ? 0.0 : bc < 1.5 ? uBrkA.x : bc < 2.5 ? uBrkA.y : bc < 3.5 ? uBrkA.z : bc < 4.5 ? uBrkA.w : bc < 5.5 ? uBrkB.x : bc < 6.5 ? uBrkB.y : bc < 7.5 ? uBrkB.z : uBrkB.w; if (bs > 1.5) transformed = vec3(0.0); } // (step 63: broken off: folded to a point)');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vRP; varying vec3 vRN; varying float vK; varying vec2 vRM;
 uniform sampler2D liveryMap, trimMask; uniform vec4 uLv; uniform vec4 uLv2; uniform vec4 uTrimTile; uniform float uDirt, uHeadOn, uDRL, uTail, uBrake, uHL, uHR;`)
@@ -305,39 +370,50 @@ metalnessFactor = mix(mix(vRM.y, metalnessFactor, isPaint), 0.0, mudK);`)
 material.clearcoat *= isPaint * (1.0 - mudK);
 #endif`);
   };
-  m.customProgramCacheKey = () => 'glbBody1';
+  m.customProgramCacheKey = () => 'glbBody2';
   return m;
 }
 function glassMaterial(id, uni) {
   const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: atlasTex(id), roughness: .05, metalness: 0, transparent: true, opacity: .8, envMapIntensity: 1.3, side: THREE.DoubleSide, forceSinglePass: true });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aK; attribute vec3 aRest; varying float vK; varying vec3 vRP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvK = aK; vRP = aRest;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aK; attribute vec3 aRest; attribute float aBrk; uniform vec4 uBrkA, uBrkB; varying float vK; varying vec3 vRP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvK = aK; vRP = aRest;\n{ float bc = aBrk, bs = bc < 0.5 ? 0.0 : bc < 1.5 ? uBrkA.x : bc < 2.5 ? uBrkA.y : bc < 3.5 ? uBrkA.z : bc < 4.5 ? uBrkA.w : bc < 5.5 ? uBrkB.x : bc < 6.5 ? uBrkB.y : bc < 7.5 ? uBrkB.z : uBrkB.w; if (bs > 1.5) transformed = vec3(0.0); } // (step 63: broken off: folded to a point)');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying float vK; varying vec3 vRP; uniform sampler2D liveryMap; uniform vec4 uLv; uniform vec4 uLv2; uniform vec2 uSun; uniform vec3 uRW; uniform float uGlassF, uGlassR, uTail, uBrake, uHeadOn;
+varying float vK; varying vec3 vRP; uniform sampler2D liveryMap; uniform vec4 uLv; uniform vec4 uLv2; uniform vec2 uSun; uniform vec3 uRW; uniform float uGlassF, uGlassR, uTail, uBrake, uHeadOn, uHL, uHR; uniform vec2 uWin; uniform vec3 uGlY; uniform vec4 uBrkA;
 float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-float gS = (vK > 10.5 && vK < 11.5) ? uGlassF : (vK > 11.5 && vK < 12.5) ? uGlassR : 0.0;
-if (gS > 1.5) discard;
+// (step 63) the side windows break too (per side), and the lamp lenses crack with their lamp; a window broken out keeps a jagged
+// rim of glass along its bottom edge (the belt line for the side windows, the lowest glass for the screens)
+float gS = (vK > 10.5 && vK < 11.5) ? uGlassF : (vK > 11.5 && vK < 12.5) ? uGlassR : (vK > 9.5 && vK < 10.5) ? (vRP.x < 0.0 ? uWin.x : uWin.y)
+  : (vK > 12.5 && vK < 13.5) ? (vRP.x < 0.0 ? uBrkA.z : uBrkA.w) : (vK > 13.5) ? (vRP.x < 0.0 ? uHL : uHR) : 0.0;
+if (gS > 1.5) { float y0 = vK < 10.5 ? uGlY.x : vK < 11.5 ? uGlY.y + 0.02 : vK < 12.5 ? uGlY.z : -99.0;
+  float jt = (vRP.x + vRP.z) * 13.0, jh = mix(gHash(vec2(floor(jt), vK)), gHash(vec2(floor(jt) + 1.0, vK)), fract(jt));
+  if (vRP.y > y0 + 0.01 + 0.075 * jh) discard; }
 float lon = -vRP.z;
 if (vK > 10.5 && vK < 11.5 && lon > uSun.x && lon < uSun.y) { // the sun strip, from the livery's top picture
   diffuseColor = vec4(texture2D(liveryMap, vec2((lon - uLv.x) / (uLv.y - uLv.x), uLv2.y + clamp(vRP.x / uLv2.w * 0.5 + 0.5, 0.0, 1.0) * uLv2.z)).rgb, 1.0); }
 if (vK > 11.5 && vK < 12.5 && vRP.y > uRW.x && vRP.y < uRW.y && abs(vRP.x) < uRW.z) { // the sticker strip across the top of the rear window
   vec3 c = texture2D(liveryMap, vec2(clamp(vRP.x / uLv2.w * 0.25 + 0.25, 0.0, 0.5) + 0.5, uLv2.y + uLv2.z + (uLv.z - vRP.y) / (uLv.z - uLv.w) * (1.0 - uLv2.y - uLv2.z))).rgb;
   diffuseColor = vec4(c, 0.96); }
-if (gS > 0.5) { vec2 q = vRP.xy * 9.0 + vRP.zz * 5.0; float cr = step(0.86, gHash(floor(q))) + step(0.93, abs(sin(q.x * 3.1 + q.y * 2.3))); diffuseColor = mix(diffuseColor, vec4(0.85, 0.87, 0.9, 0.95), clamp(cr, 0.0, 1.0) * 0.8 + 0.15); }`)
+if (gS > 0.5) { // (step 63) cracked: crazed safety glass (the edges of small cells, finer on a lamp lens) under a light frosting
+  vec2 gp = (vK < 10.5 ? vec2(vRP.z, vRP.y) : vec2(vRP.x, vRP.y - vRP.z * 0.6)) * (vK > 12.5 ? 38.0 : 15.0);
+  vec2 gc = floor(gp), gf = fract(gp); float d1 = 8.0, d2 = 8.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), hp = vec2(gHash(gc + o), gHash(gc + o + 17.31));
+    float dd = length(o + hp - gf); if (dd < d1) { d2 = d1; d1 = dd; } else if (dd < d2) d2 = dd; }
+  float edge = 1.0 - smoothstep(0.015, 0.06, d2 - d1);
+  diffuseColor = mix(diffuseColor, vec4(0.82, 0.85, 0.88, 0.92), (edge * 0.75 + 0.08) * (vK > 12.5 ? 0.45 : 1.0)); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (vK > 13.5) totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * uHeadOn * 0.08; // head lamp lens
 else if (vK > 12.5) { float red = clamp((diffuseColor.r - max(diffuseColor.g, diffuseColor.b)) * 3.0, 0.0, 1.0); totalEmissiveRadiance += vec3(1.0, 0.05, 0.03) * red * (uTail * 0.9 + uBrake * 1.8); }`);
   };
-  m.customProgramCacheKey = () => 'glbGlass2';
+  m.customProgramCacheKey = () => 'glbGlass4';
   return m;
 }
 
 export const glbSuit = (id) => (MODELS[id] ? new THREE.Color(MODELS[id].suit || MODELS[id].band).getHex() : 0xc8102e); // (step 30: the crew's suit colour)
 export function createGlbCarMesh(opts) {
-  const id = opts.body, M = MODELS[id], H = M.data.H, D = decode(id);
+  const id = opts.body, M = MODELS[id], H = M.data.H, D = decode(id), BG = breakGroups(id);
   const root = new THREE.Group(), body = new THREE.Group(); body.position.y = -0.55 - (M.drop || 0); root.add(body);
   const uni = {
     liveryMap: { value: typeof document !== 'undefined' ? liveryTex(id) : null },
@@ -347,12 +423,13 @@ export function createGlbCarMesh(opts) {
     uRW: { value: new THREE.Vector3(...(rwBounds(id) || [9, 9, 0])) },
     trimMask: { value: trimMaskTex(id) }, uTrimTile: { value: new THREE.Vector4(...(H.trimTile || [0, 0, 1, 1])) },
     uDirt: { value: 0 }, uHeadOn: { value: 0 }, uDRL: { value: 1.4 }, uTail: { value: .25 }, uBrake: { value: 0 }, uHL: { value: 0 }, uHR: { value: 0 }, uGlassF: { value: 0 }, uGlassR: { value: 0 },
+    uBrkA: { value: new THREE.Vector4() }, uBrkB: { value: new THREE.Vector4() }, uWin: { value: new THREE.Vector2() }, uGlY: { value: new THREE.Vector3(...BG.glY) }, // (step 63)
   };
   const paint = bodyMaterial(id, uni), glass = glassMaterial(id, uni);
   const deform = [];
   const reg = (g) => (deform.push({ geo: g, rest: new Float32Array(g.attributes.position.array), restN: new Float32Array(g.attributes.normal.array) }), g);
-  const mesh = (name, mat, dent = true) => { const m = new THREE.Mesh(dent ? reg(geometry(D[name])) : geometry(D[name]), mat); m.castShadow = mat === paint; m.receiveShadow = true; return m; };
-  body.add(mesh('body', paint), mesh('body_glass', glass, false));
+  const mesh = (name, mat, dent = true) => { const d = name === 'body' || name === 'body_glass' ? BG[name] : D[name], m = new THREE.Mesh(dent ? reg(geometry(d)) : geometry(d), mat); m.castShadow = mat === paint; m.receiveShadow = true; return m; };
+  const shellM = mesh('body', paint), shellG = mesh('body_glass', glass, false); body.add(shellM, shellG);
   // (step 30) the crew: the driver on the left with his hands on the wheel, the co-driver on the right with the pace notes; helmets in white
   // with the car's colour band, race suits in the team colour. One small mesh (one draw call); they bounce in their seats when cheering.
   const crewU = humanUniforms(), cm = new Mesher({ anim: true }), suit = new THREE.Color(M.suit || M.band).getHex(), hipU = (H.door[0] + H.door[1]) / 2 - 0.2 + (M.crewDU || 0);
@@ -457,15 +534,40 @@ export function createGlbCarMesh(opts) {
       }
     }
     uni.uGlassF.value = A.parts.glassF || 0; uni.uGlassR.value = A.parts.glassR || 0;
-    for (const [nm, key] of [['lightL', 'uHL'], ['lightR', 'uHR']]) {
-      const s = A.parts[nm] || 0;
-      if (s === 2 && uni[key].value < 2) {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(.22, .08, .05), shardMat);
-        const p = new THREE.Vector3(nm === 'lightL' ? -.6 : .6, .68, -(H.lon[1] - .05)); body.localToWorld(p); m.position.copy(p); debris.push({ mesh: m, name: nm });
-      }
-      uni[key].value = s;
+    uni.uWin.value.set(A.parts.glassSL || 0, A.parts.glassSR || 0); // (step 63: the side windows)
+    for (const [nm, key] of [['lightL', 'uHL'], ['lightR', 'uHR']]) uni[key].value = A.parts[nm] || 0;
+    // (step 63) the lamps (head and tail) and the mudflaps: folded away in the shell's shader, a loose copy of each flies off
+    for (let c = 0; c < 8; c++) {
+      const s = A.parts[BRK_NAMES[c]] || 0, U = c < 4 ? uni.uBrkA.value : uni.uBrkB.value, ax = 'xyzw'[c % 4];
+      if (s === 2 && U[ax] < 2) { const m = BG.has[c + 1] ? looseGroup(c + 1) : c < 2 ? shard(c) : null; if (m) debris.push({ mesh: m, name: BRK_NAMES[c] }); }
+      U[ax] = s;
     }
   }
+  // a broken-off group as it is now (dents and all), in its own small meshes with the car's materials
+  const lp = new THREE.Vector3(), lq = new THREE.Quaternion();
+  function looseGroup(code) {
+    const g = new THREE.Group();
+    for (const sm of [shellM, shellG]) {
+      const G = sm.geometry, B = G.attributes.aBrk.array, I = G.index.array, keep = [];
+      for (let t = 0; t < I.length; t += 3) if (B[I[t]] === code) keep.push(I[t], I[t + 1], I[t + 2]);
+      if (!keep.length) continue;
+      const map = new Map(), out = new THREE.BufferGeometry(), at = {};
+      for (const nm in G.attributes) at[nm] = [];
+      const ix = keep.map((v) => { let n = map.get(v); if (n === undefined) { n = map.size; map.set(v, n); for (const nm in G.attributes) { const A = G.attributes[nm]; for (let j = 0; j < A.itemSize; j++) at[nm].push(nm === 'aBrk' ? 0 : A.array[v * A.itemSize + j]); } } return n; });
+      for (const nm in G.attributes) { const A = G.attributes[nm]; out.setAttribute(nm, new THREE.BufferAttribute(new A.array.constructor(at[nm]), A.itemSize, A.normalized)); }
+      out.setIndex(ix); out.computeBoundingSphere();
+      const m = new THREE.Mesh(out, sm.material); m.castShadow = sm.material === paint; g.add(m);
+    }
+    body.getWorldPosition(lp); body.getWorldQuaternion(lq); g.position.copy(lp); g.quaternion.copy(lq);
+    return g;
+  }
+  function shard(c) { // (a model without lamp triangles found: the old dark shard)
+    const m = new THREE.Mesh(new THREE.BoxGeometry(.22, .08, .05), shardMat);
+    const p = new THREE.Vector3(c === 0 ? -.6 : .6, .68, -(H.lon[1] - .05)); body.localToWorld(p); m.position.copy(p); return m;
+  }
+  // (step 63) where a part is, in the world (the glass flies from there): the windows' and the lamps' centres
+  const sp = new THREE.Vector3();
+  function spot(nm) { const S = BG.spots[nm]; if (!S) return null; sp.set(S[0], S[1], S[2]); return shellM.localToWorld(sp); }
   // (step 37) a wheel lying on the ground beside a wheel change (the same tyre and rim meshes, axle up)
   const loose = new THREE.Group(); for (const c of wheels[0].spin.children) { const m = new THREE.Mesh(c.geometry, c.material); m.rotation.z = Math.PI / 2; loose.add(m); } loose.visible = false; body.add(loose);
   let offWheel = -1;
@@ -508,9 +610,9 @@ export function createGlbCarMesh(opts) {
     beams[0].intensity = on * ((A.parts.lightL || 0) === 0 ? 220 : 0);
     beams[1].intensity = on * ((A.parts.lightR || 0) === 0 ? 220 : 0);
   }
-  function reset() { lastDents = -1; for (const k in parts) parts[k].state = -1; uni.uHL.value = 0; uni.uHR.value = 0; uni.uGlassF.value = 0; uni.uGlassR.value = 0; }
+  function reset() { lastDents = -1; for (const k in parts) parts[k].state = -1; uni.uHL.value = 0; uni.uHR.value = 0; uni.uGlassF.value = 0; uni.uGlassR.value = 0; uni.uBrkA.value.set(0, 0, 0, 0); uni.uBrkB.value.set(0, 0, 0, 0); uni.uWin.value.set(0, 0); }
   function setDirt(v) { uni.uDirt.value = v; }
   parts.glassF = { holder: new THREE.Object3D(), mesh: new THREE.Object3D(), state: 0 }; parts.glassR = { holder: new THREE.Object3D(), mesh: new THREE.Object3D(), state: 0 };
   function redent(A) { applyDents(A.dents); lastDents = A.dents.length; } // (3 Dec: the replay's dents, the same number but others)
-  return { root, body, wheels, parts, update, sync, debris, reset, redent, tails: [], setDirt, paintMat: paint, siren: null, crew, setWheelChange, setCheer(v, dt) { crewU.uCheer.value = v; crewU.uTime.value += dt || 0.016; } };
+  return { root, body, wheels, parts, update, sync, debris, reset, redent, tails: [], setDirt, paintMat: paint, siren: null, crew, spot, setWheelChange, setCheer(v, dt) { crewU.uCheer.value = v; crewU.uTime.value += dt || 0.016; } };
 }

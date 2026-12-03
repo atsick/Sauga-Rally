@@ -29,6 +29,7 @@ import { createBreakables } from './breakables.js';
 import { createQuarry, buildGate } from './quarry.js';
 import { makePaceNotes, createPaceHud, addNotes } from './pacenotes.js';
 import { createStageCare } from './stagecare.js';
+import { createBreakage } from './breakage.js';
 import { createTyres, TYRE, WHEEL_NAMES, WHEEL_SHORT } from './tyres.js';
 // The same source builds two games (build.mjs): the open-world one, and the rally one (__RALLY__ true): a timed stage on a real route,
 // no traffic, no police, no rear-view mirror.
@@ -475,11 +476,26 @@ function recover() {
 }
 
 // ---------- debris ----------
-const debris = [];
+// (step 63, rally game) a broken part turns about its own middle (it used to turn about its hinge, so a bonnet swung through the road),
+// lands on its lowest corner (not its hinge point 12 cm up: parts sank into the road or hung over it), and settles flat on its
+// broadest side when it has slowed down, instead of stopping at whatever angle it had. The open world keeps the old pieces.
+const debris = [], dBox = new THREE.Box3(), dV = new THREE.Vector3(), dQ = new THREE.Quaternion(), dQ2 = new THREE.Quaternion(), dUp = new THREE.Vector3(0, 1, 0), dDown = new THREE.Vector3(0, -1, 0);
 function spawnDebris(mesh, vx, vy, vz) {
   mesh.traverse((n) => { if (n.userData.mirrorOnly) n.visible = false; else n.layers.mask = 1; }); // (a part that came off a far traffic car may have been switched off for distance; its mirror stand-in stays behind)
-  scene.add(mesh);
-  debris.push({ mesh, v: new THREE.Vector3(vx, vy, vz), w: new THREE.Vector3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8), age: 0 });
+  let obj = mesh, corners = null, thin = null;
+  if (RALLY) {
+    const p0 = mesh.position.clone(), q0 = mesh.quaternion.clone(); mesh.position.set(0, 0, 0); mesh.quaternion.identity(); mesh.updateMatrixWorld(true);
+    dBox.setFromObject(mesh); mesh.position.copy(p0); mesh.quaternion.copy(q0);
+    if (!dBox.isEmpty()) {
+      const c = dBox.getCenter(new THREE.Vector3()), h = dBox.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+      obj = new THREE.Group(); obj.position.copy(c).applyQuaternion(q0).add(p0); obj.quaternion.copy(q0);
+      mesh.position.copy(c).negate(); mesh.quaternion.identity(); obj.add(mesh);
+      corners = []; for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) corners.push(new THREE.Vector3(sx * h.x, sy * h.y, sz * h.z));
+      thin = h.x <= h.y && h.x <= h.z ? new THREE.Vector3(1, 0, 0) : h.y <= h.z ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);
+    }
+  }
+  scene.add(obj);
+  debris.push({ mesh: obj, v: new THREE.Vector3(vx, vy, vz), w: new THREE.Vector3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8), age: 0, corners, thin });
   if (debris.length > 30) { const d = debris.shift(); scene.remove(d.mesh); }
 }
 function updateDebris(dt) {
@@ -488,11 +504,25 @@ function updateDebris(dt) {
     d.age += dt;
     d.v.y -= 9.8 * dt;
     d.mesh.position.addScaledVector(d.v, dt);
-    const gy = carWorld.heightAt(d.mesh.position.x, d.mesh.position.z) + 0.12;
-    if (d.mesh.position.y < gy) {
-      d.mesh.position.y = gy;
-      if (d.v.y < -1) d.v.y *= -0.3; else d.v.y = 0;
-      d.v.x *= 0.7; d.v.z *= 0.7; d.w.multiplyScalar(0.6);
+    if (d.corners) {
+      let lo = 1e9; for (const c of d.corners) { dV.copy(c).applyQuaternion(d.mesh.quaternion); if (dV.y < lo) lo = dV.y; }
+      const gy = carWorld.heightAt(d.mesh.position.x, d.mesh.position.z), pen = gy - (d.mesh.position.y + lo);
+      if (pen > 0) {
+        d.mesh.position.y += pen;
+        if (d.v.y < -1) d.v.y *= -0.3; else d.v.y = 0;
+        d.v.x *= 0.7; d.v.z *= 0.7; d.w.multiplyScalar(0.6);
+        if (Math.hypot(d.v.x, d.v.z) < 2.5 && Math.abs(d.v.y) < 1.5) { // slowed down on the ground: tip over onto its broad side
+          dV.copy(d.thin).applyQuaternion(d.mesh.quaternion); dQ.setFromUnitVectors(dV, dV.y >= 0 ? dUp : dDown);
+          dQ2.identity().slerp(dQ, Math.min(1, dt * 5)); d.mesh.quaternion.premultiply(dQ2); d.w.multiplyScalar(0.5);
+        }
+      }
+    } else {
+      const gy = carWorld.heightAt(d.mesh.position.x, d.mesh.position.z) + 0.12;
+      if (d.mesh.position.y < gy) {
+        d.mesh.position.y = gy;
+        if (d.v.y < -1) d.v.y *= -0.3; else d.v.y = 0;
+        d.v.x *= 0.7; d.v.z *= 0.7; d.w.multiplyScalar(0.6);
+      }
     }
     d.mesh.rotation.x += d.w.x * dt; d.mesh.rotation.y += d.w.y * dt; d.mesh.rotation.z += d.w.z * dt;
     if (d.age > 120) { scene.remove(d.mesh); debris.splice(i, 1); }
@@ -664,7 +694,13 @@ function handleEvents() {
       audio.impact(e.rock ? e.speed * (0.6 + 0.4 * e.mech) : e.snap ? e.speed * 0.45 : e.speed, e.rock ? 3 : e.kind); // (step 36: a stone thuds, a small one softer; step 38: a thin tree snaps, a crack)
       if (e.snap) for (let k = 0; k < 10; k++) fx.dust(x, car.y + 0.6 + Math.random() * 1.5, z, (Math.random() - 0.5) * 4 + car.vx * 0.4, 0.5 + Math.random() * 2, (Math.random() - 0.5) * 4 + car.vz * 0.4, [0.3, 0.38, 0.16], 1.1, 1.3, 0.5); // (leaves and bits)
       cam.shake = Math.min(0.5, cam.shake + e.speed * (e.snap ? 0.008 : 0.025));
-    } else if (e.type === 'part') audio.part(e.name, e.state);
+    } else if (e.type === 'part') {
+      audio.part(e.name, e.state);
+      // (step 63) a window or a lamp broken out: a spray of glass from where it was (and a little on a crack)
+      const gp = carMesh.spot && /^glass|^light/.test(e.name) ? carMesh.spot(e.name) : null;
+      if (gp) { const big = /^glass/.test(e.name), n = e.state === 2 ? (big ? 34 : 14) : big ? 6 : 3;
+        for (let k = 0; k < n; k++) fx.glass(gp.x + (Math.random() - 0.5) * (big ? 0.7 : 0.2), gp.y + (Math.random() - 0.5) * 0.3, gp.z + (Math.random() - 0.5) * (big ? 0.7 : 0.2), car.vx * 0.6 + (Math.random() - 0.5) * 4, 0.6 + Math.random() * 2.6, car.vz * 0.6 + (Math.random() - 0.5) * 4); }
+    }
     else if (e.type === 'repair') { carMesh.reset(); Object.assign(car.bodyCos, { front: 0, rear: 0, left: 0, right: 0 }); }
   }
   ev.length = 0;
@@ -822,6 +858,7 @@ let rally = null; // (made in start(), once everything it uses exists)
 const tyres = RALLY ? createTyres(car) : null;
 car.tyreInfo = tyres; // (hud.js shows them in the damage panel)
 const care = RALLY ? createStageCare(car, world, tyres) : null;
+const breakage = RALLY ? createBreakage(car) : null; // (step 63: tail lamps, side windows, mudflaps)
 car.bodyCos = car.bodyCos || { front: 0, rear: 0, left: 0, right: 0 };
 function getDamage() { return JSON.parse(JSON.stringify({ fl: faults ? faults.get() : [], dmg: car.dmg, eh: car.engineHealth, parts: car.parts, dents: car.dents, w: car.wheels.map((w) => w.dmg), bw: car.bodyCos, ty: tyres ? tyres.get().t : null })); }
 function setDamage(D) {
@@ -1023,6 +1060,7 @@ function frame(now) {
         const chg = tyres && tyres.change; // (step 37: during a wheel change the car stands on the handbrake and the clock runs 4x)
         car.step(STEP, chg ? holdKeys : done && care && !rally.retired ? care.autoStop(input) : keys);
         if (care) care.after(n0);
+        if (breakage) breakage.after(n0);
         if (tyres) { if (chg) { if (running) rally.addTime(STEP * (TYRE.changeSpeed - 1)); tyres.changeStep(STEP * TYRE.changeSpeed); } else tyres.step(STEP, running); }
         if (traffic) traffic.collidePlayer(); accT -= STEP; steps++;
       }
@@ -1216,5 +1254,5 @@ const menu = createMenu({
   running: () => !!(rally && (rally.state === 'run' || rally.state === 'count')), inEvent: () => !!(rally && rally.event),
   restart: () => { if (rally) rally.restart(); }, toMain: () => { if (rally) rally.toMain(); },
 });
-window.__game = { get rally() { return rally; }, replay, tyres, audio, radio, paceNotes, paceHud, faults, get heroes() { return stageFx && stageFx.heroes; }, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
+window.__game = { get rally() { return rally; }, replay, tyres, breakage, audio, radio, paceNotes, paceHud, faults, get heroes() { return stageFx && stageFx.heroes; }, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
 setTimeout(start, 30);

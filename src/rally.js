@@ -166,7 +166,7 @@ export function createRally(o) {
   }
   // ---------- (step 29) the service park's repairs: 30 minutes of service time; more = 10 s for each minute (or part) over ----------
   const RIVAL_SUIT = { ogier: 0x16181c, evans: 0x1b3d99, tanak: 0xc41d27, movanpera: 0xd8d4c8, meuville: 0x1d3f8f, zolberg: 0x9a2a2a, bajari: 0x2f6b3a, wourmaux: 0xf2c230, kirves: 0x2a4a7a, gatsuta: 0x6a3a5a, nerderidis: 0x8a5a2a };
-  const BUDGET = 30 * 60, PART_NAMES = { hood: 'bonnet', trunk: 'boot lid', doorL: 'left door', doorR: 'right door', bumperF: 'front bumper', bumperR: 'rear bumper', mirrorL: 'left mirror', mirrorR: 'right mirror', lightL: 'left head lamp', lightR: 'right head lamp', glassF: 'windscreen', glassR: 'rear window' };
+  const BUDGET = 30 * 60, PART_NAMES = { hood: 'bonnet', trunk: 'boot lid', doorL: 'left door', doorR: 'right door', bumperF: 'front bumper', bumperR: 'rear bumper', mirrorL: 'left mirror', mirrorR: 'right mirror', lightL: 'left head lamp', lightR: 'right head lamp', glassF: 'windscreen', glassR: 'rear window', lightTL: 'left tail lamp', lightTR: 'right tail lamp', glassSL: 'left side window', glassSR: 'right side window', flapFL: 'mudflap FL', flapFR: 'mudflap FR', flapRL: 'mudflap RL', flapRR: 'mudflap RR' }; // (step 63: the last eight)
   const r30 = (v) => Math.max(60, Math.round(v / 30) * 30);
   // (step 32: about 2.5x cheaper than step 29: an ordinary stage's damage fits in the 30 minutes, a heavy one is about 70 % fixable)
   function repairItems(D) {
@@ -184,7 +184,7 @@ export function createRally(o) {
       if (comp || wmax > 0.08 || bad.length) it.push({ key: 'tyres', label: comp ? 'New tyres: ' + tyreById(tyre()).short + ' (set of 4)' : 'New tyres (set of 4) · worn ' + Math.round(100 * D.ty.reduce((a, t) => a + t.wear, 0) / 4) + ' %', sec: 180, v: comp ? 0.3 : Math.min(1, wmax), forced: comp });
       if (!svcSel.has('tyres')) for (const k of bad) it.push({ key: 'tw' + k, label: 'Tyre ' + ['FL', 'FR', 'RL', 'RR'][k] + ' (' + (D.ty[k].state === 'rim' ? 'off the rim' : D.ty[k].state === 'flat' ? 'flat' : 'puncture') + ')', sec: 60, v: 0.9 });
     }
-    if (ps.length) it.push({ key: 'parts', label: ps.length === 1 ? (D.parts[ps[0]] > 1 ? 'New ' : 'Refit ') + (PART_NAMES[ps[0]] || ps[0]) : ps.length + ' parts: ' + ps.map((p) => PART_NAMES[p] || p).join(', '), sec: ps.reduce((a, p) => a + (D.parts[p] > 1 ? 60 : 30), 0), v: Math.max(...ps.map((p) => (D.parts[p] > 1 ? 0.8 : 0.4))) });
+    if (ps.length) it.push({ key: 'parts', label: ps.length === 1 ? (D.parts[ps[0]] > 1 ? 'New ' : 'Refit ') + (PART_NAMES[ps[0]] || ps[0]) : ps.length + ' parts: ' + ps.map((p) => PART_NAMES[p] || p).join(', '), sec: ps.reduce((a, p) => a + (/^flap/.test(p) ? 15 : D.parts[p] > 1 ? 60 : 30), 0), v: Math.max(...ps.map((p) => (D.parts[p] > 1 ? 0.8 : 0.4))) });
     return it;
   }
   let svcSel = new Set(), svcFor = -1, svcAsk = null, svcSkip = {}, svcTyre0 = null;

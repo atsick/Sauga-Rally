@@ -399,6 +399,8 @@ export function createAudio() {
       const big = /^glass/.test(name), n = big ? 26 : 12;
       burst({ type: 'highpass', f: 4000, dur: 0.12, gain: big ? 0.3 : 0.18 });
       for (let i = 0; i < n; i++) tone({ at: t + 0.02 + Math.random() * (big ? 0.7 : 0.4) * Math.random(), f: rnd(3500, 9500), dur: rnd(0.03, 0.12), gain: rnd(0.01, 0.05) });
+    } else if (/^flap/.test(name)) { // (step 63) a mudflap torn off: a rubbery slap and a flap along the road
+      burst({ f: rnd(250, 400), q: 1.2, dur: 0.07, gain: 0.16 }); burst({ at: t + 0.12, f: rnd(300, 500), q: 2, dur: 0.05, gain: 0.07 });
     } else if (/^bumper|^mirror/.test(name)) {
       const n = state === 2 ? 6 : 2, small = /^mirror/.test(name);
       let at = t; for (let i = 0; i < n; i++) { burst({ at, f: small ? rnd(2000, 3000) : rnd(800, 1400), q: 2.5, dur: 0.05, gain: (small ? 0.1 : 0.2) * (1 - i / n) }); at += 0.14 * Math.pow(0.7, i); } // bouncing along the road
