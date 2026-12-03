@@ -7,7 +7,7 @@ Read this first, then the end of `NOTES.md` (the last few `## Rally step` sectio
 - **Code:** GitHub `atsick/Sauga-Rally`, branch `main` (the git remote is lowercase `atsick/sauga-rally`; both work).
 - **Play:** https://atsick.github.io/Sauga-Rally/ (GitHub Pages serves `play/gravel-road-rally.html`; it can lag a few minutes after a push and the browser may cache it). Ats plays it on his MacBook Pro 2015 in Chrome/Safari, mostly on the **Low** preset.
 - **Development log:** `NOTES.md` in the repo (also copied into this Project as `NOTES.md`): every step, why, the numbers, what was not checked, and a `## NEXT:` line.
-- **State now:** step 63 (3 Dec 2026). The menus show the version: Esc menu and the main menu read "Version: step 63 · 3 Dec" (`src/version.js`). Bump it each step.
+- **State now:** step 64 (3 Dec 2026). The game is step 63's (the menus read "Version: step 63 · 3 Dec", `src/version.js`; bump it each step that changes the game). Step 64 was pre-work for SS5 only: the stage data tools are now in the repo (`tools/stagegeo/`, README there) and SS5's GPX + notes in `stages/ss5/`.
 
 ## Getting the code in a new chat (Claude Code on the web)
 
@@ -53,7 +53,11 @@ localStorage: `rally_tune_v1` (car setup), `rally_tune_mode`, `rally_handling`, 
 
 Four stages from real map data; 12 crews with personalities and four difficulties; weather that changes, tyres, spares, service park, repairs; damage, dents, faults, retiring only after a huge crash (step 55 lines) with **Drive on for fun** afterwards (no clock, F repairs free); pace notes; save and continue; road sweeping; hero moments; **replay** with TV cameras; 5 radio stations; posts and tape that break; spectators who jump aside; jump over trees/houses; **jump meter** with records; **hidden jumps** (2-3 per stage); **Free drive** on the main menu; **the old quarry** through a tunnel on every stage (SUUR HÜPE, VEEHÜPE, the bowl, the ash hill, the drowned prison, VÄLJAPÄÄS signs out).
 
-## Next (as of step 62)
+## Next (as of step 64)
+
+SS5 Metsküla - Kildu from the Maa-amet data once Ats's Chrome is connected (Claude in Chrome; the sandbox cannot reach those servers): follow `tools/stagegeo/README.md`. SS5 starts where SS4 ends and finishes at SS1's start house. Then SS6 (needs his GPX + video), then two rallies with championship points, then the yellow Solar replaced by a model he downloads. Also his playtest of step 63 (breakage).
+
+## (older) Next as of step 62
 
 His playtest of steps 59-62. Ideas offered and not yet chosen: things to find (hay bales, a gold elk), the stages' own jumps with a marshal's distance board, a ghost car, drift points, cones, photo mode. Open questions: should closing the browser mid-stage cost time; the spare-wheel cost. Later: championship points (25-18-15... + Power Stage 5-4-3-2-1), a second rally with a different character, a rally-day structure (tyre-only zones, 45-min overnight service).
 
