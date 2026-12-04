@@ -14,7 +14,7 @@ import { human, animateHumans, humanUniforms } from './people.js';
 import { drawLogo, logoIcon } from './adverts.js';
 import * as TRIO_ASTI from './models/trioasti.js';
 import * as RIDGE_THUNDER from './models/ridgethunder.js';
-import * as SOLAR_CHEETAH from './models/solarcheetah.js';
+import * as SOLAR_QUATTRO from './models/solarquattro.js';
 import * as SAVANNA_SANREMO from './models/savannasanremo.js';
 import * as SAPPHIRE_TOYAMA from './models/sapphiretoyama.js';
 import * as CUB_MINI from './models/cubmini.js';
@@ -39,10 +39,10 @@ const MODELS = {
       skirt: ['TOHVRI VEETORN', null, '#141414'], mirror: ['Väike Kool', null, '#b3161a'], rw: ['Tiheda Kruusa Müük', '#ffffff'], flap: ['Raudna\nOil', '#b3161a', '#ffffff'] },
     sun: 'RAADIO URU', drop: 0, art: 'ridge',
   },
-  // (step 21) the Solar from Cheetah '84: the Solar's livery (rally step 6 / 14): yellow lower body, nose and rear-flare band, a grey
-  // diagonal with a red line across the doors; the two-level black wing with yellow end plates (built by tools/glbcar.py); silver wheels
+  // (step 21) the Solar's livery (rally step 6 / 14): yellow lower body, nose and rear-flare band, a grey diagonal with a red line across
+  // the doors; silver wheels. (step 79) the car itself is now TonyWony's Quattro S1 (its own wing and six-lamp bumper pod, painted ours)
   solarN: {
-    data: SOLAR_CHEETAH, paint: '#f2f1ec', number: '1', band: '#141414', red: '#ce1a2a', grey: '#a6aab0', yellow: '#f6d000',
+    data: SOLAR_QUATTRO, paint: '#f2f1ec', number: '1', band: '#141414', red: '#ce1a2a', grey: '#a6aab0', yellow: '#f6d000',
     sponsors: { door: ['LÕHAVERE\nKRAAVIABI', '#e39a1c', '#141414'], bonnet: ['LÕHAVERE KRAAVIABI', null, '#141414'], rear: ['Vana Kõidama Saekaater', null, '#141414', true], wing: ['Mulgi Pank', null, '#0f5a3a'],
       skirt: ['RAADIO URU', null, '#141414'], mirror: ['Raudna Oil', null, '#c81e1e'], rw: ['SAUGA SAUN', '#f6d000'], flap: ['LÕHAVERE\nKRAAVIABI', '#e39a1c', '#141414'] },
     sun: 'Tiheda Kruusa Müük', sunBg: '#f2c230', sunFg: '#141414', drop: 0, art: 'solar', boardDU: .12, // (the board moved forward off the diagonal)
@@ -290,7 +290,7 @@ function liveryTex(id, sc = 1) {
     sp(M.sponsors.wing, 1.1 - .25, H.belt - .1, .46, .1);  // front wing, between the door and the front arch (axle at lon 1.1)
     // (the skirt sponsor is in the contingency row since step 77)
     const mb = mirrorBox(id, right ? 'R' : 'L');
-    if (mb && M.sponsors.mirror) sp(M.sponsors.mirror, mb[0], mb[1], mb[2] * .8, mb[3] * .35); // small, on the mirror's outer face
+    if (mb && M.sponsors.mirror && mb[2] > .06) sp(M.sponsors.mirror, mb[0], mb[1], mb[2] * .8, mb[3] * .35); // small, on the mirror's outer face
     // (step 77, Ats: 'real cars have many more details on the body') the small print a real rally car carries
     const mx = (lon, yy, w, h, fn) => { const sx = sideX(right, lon), sy = sideY(right, yy), ww = w * px, hh = h * (LV.sideH / (LV.yTop - LV.yBot)); fn(sx - ww / 2, sy - hh / 2, ww, hh); };
     // the crew's names behind the front door (driver above, co-driver under), each with the flag and the blood group

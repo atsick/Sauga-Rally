@@ -71,8 +71,26 @@ CFG = {
     spots=dict(n=4, r=.075, xs=(-.39, -.13, .13, .39)),
     credit="Mini Cooper Mk1 by Ivan_WSK (Sketchfab), CC BY 4.0, modified", title="Mini Cooper Mk1",
     author_line="Ivan_WSK (https://sketchfab.com/ivan-wsk)"),
+  'quattro': dict(  # Audi Quattro S1 (TonyWony) -> solarN (step 79): one mesh, the original livery baked in its texture: every panel is
+    # paint, sorted by tools/glbq.py, which also builds the cabin the model lacks; its own wing and six-lamp bumper pod are kept
+    layout='q', door='parts', door_x=(-0.48, 0.79), bpil=-0.47, rim_r=0.24, rim_tex=True, roof_cap=1.43, belt_max=0.93, card_x=(9, 9), paint_mat='PAINT',
+    tiles={'Audi': (0, 0, 1024, 512, 0, 0, 1, 1)},
+    swatches={'glass': (30, 33, 38), 'hlens': (176, 182, 190), 'lensred': (176, 14, 12), 'floor': (38, 38, 40), 'dash': (20, 20, 22), 'card': (54, 52, 50), 'liner': (98, 96, 92),
+              'seat': (32, 34, 42), 'belt': (176, 26, 30), 'tyre': (22, 22, 22), 'spr': (150, 152, 156)},
+    mat_sw={'QGLASS': 'glass', 'QLENS': 'lens', 'QHEAD': 'hlens', 'QRED': 'lensred', 'QFLOOR': 'floor', 'QDASH': 'dash', 'QCARD': 'card', 'QLINER': 'liner', 'QSEAT': 'seat',
+            'QBELT': 'belt', 'QTYRE': 'tyre', 'QRIM': 'spr'},
+    mat_rm={'QGLASS': (.05, 0), 'QLENS': (.1, 0), 'QHEAD': (.06, .3), 'QRED': (.15, 0), 'QFLOOR': (.85, 0), 'QDASH': (.6, 0), 'QCARD': (.75, 0), 'QLINER': (.9, 0), 'QSEAT': (.85, 0),
+            'QBELT': (.7, 0), 'QTYRE': (.9, 0), 'QRIM': (.4, .6)},
+    cage=[.95, .7, .05], pod=False, rim=(196, 199, 204), rim_rm=(.22, .85), flap=('NORD',), flap_bg=(242, 194, 48), spoiler='body',
+    credit="Audi Quattro S1 by TonyWony (Sketchfab), CC BY 4.0, modified", title="Audi Quattro S1",
+    author_line="TonyWony (https://sketchfab.com/TonyWony)"),
 }[MODEL]
 parts, J = load(SRC)
+if CFG.get('layout') == 'q':  # (Quattro) one mesh, livery in the texture: sorted (and a cabin built) by tools/glbq.py
+    from glbq import adapt as adapt_q
+    _rb = open(SRC, 'rb').read(); _l0 = struct.unpack('<I', _rb[12:16])[0]; _bb = _rb[20 + _l0 + 8:]
+    _bv = J['bufferViews'][J['images'][J['textures'][J['materials'][0]['pbrMetallicRoughness']['baseColorTexture']['index']]['source']]['bufferView']]
+    parts = adapt_q(parts, CFG, np.asarray(Image.open(io.BytesIO(_bb[_bv.get('byteOffset', 0):_bv.get('byteOffset', 0) + _bv['byteLength']])).convert('RGB')).astype(float))
 if CFG.get('layout') == 'mk2':  # (Toyama) another author's layout: sorted into this script's part names first
     from glbmk2 import adapt
     parts = adapt(parts, CFG['mk2'])
@@ -226,7 +244,7 @@ for p in parts:
         continue
     lid = next((v for k, v in CFG.get('lids', {'Hood': 'hood', 'Trunk_door': 'trunk'}).items() if k in nm), None)
     if lid: emit(lid, p, I, K); continue                            # bonnet, and a real boot lid (Thunderbolt) / engine cover (Cheetah)
-    if 'bumper_front' in nm.lower(): emit('bumperF', p, I, K); continue
+    if 'bumper_front' in nm.lower(): emit('bumperF', p, I, 7 if nm.endswith('_pod') else K); continue  # (Quattro: its own lamp pod's lenses)
     if 'bumper_rear' in nm.lower(): emit('bumperR', p, I, K); continue
     if 'Spoiler' in nm: emit('trunk' if CFG['spoiler'] == 'trunk' else 'body', p, I, K); continue
     if '_Body_' in nm and paint and CFG['door'] == 'parts': emit('body', p, I, 0); continue  # (Toyama: doors already apart)
@@ -276,6 +294,9 @@ r = np.hypot(Lp[:, 1], Lp[:, 2]); rt = r[I].max(1)
 RIM_R = CFG['rim_r']  # (Asti: rim triangles reach r <= .245, the tyre's sidewall and tread r >= .28)
 if DEBUG: print('wheel r histogram', np.histogram(rt, bins=16, range=(0, .32)))
 tyre = rt > RIM_R
+if CFG.get('rim_tex'):  # (Quattro) the rim's lip sits inside the tyre's radius: split by the texture (white rim, dark rubber) instead
+    _A = np.asarray(img(TEXOF[pw['mat']][0]), float); _uv = pw['uv'][I].mean(1)
+    tyre = _A[np.clip((_uv[:, 1] % 1 * _A.shape[0]).astype(int), 0, _A.shape[0] - 1), np.clip((_uv[:, 0] % 1 * _A.shape[1]).astype(int), 0, _A.shape[1] - 1)].max(1) < 150
 for name, sel, K in (('tyre', tyre, 1), ('rim', ~tyre, 1)):
     v = I[sel].reshape(-1)
     if name == 'rim': add(name, Lp[v], tognrm(pw['nrm'][v]), np.tile(SWUV['rimwhite'], (len(v), 1)), K, np.tile(CFG.get('rim_rm', [.32, .25]), (len(v), 1)))  # painted rims
@@ -305,7 +326,7 @@ Y_MAX = float(allP[:, 1].max()); X_MAX = float(np.abs(allP[:, 0]).max())
 G = cat('body_glass'); GK = np.concatenate(PIECES['body_glass']['K'])
 WS = G[GK == 11]; RW = G[GK == 12]
 ws_lo, ws_hi = -WS[:, 2].max(), -WS[:, 2].min()   # windscreen: lon of its top (rear) and bottom (front) edges
-roof_y = float(BP[(np.abs(BP[:, 0]) < .3) & (-BP[:, 2] < ws_lo - .3) & (-BP[:, 2] > ws_lo - 1.2)][:, 1].max())
+roof_y = float(BP[(np.abs(BP[:, 0]) < .3) & (-BP[:, 2] < ws_lo - .3) & (-BP[:, 2] > ws_lo - 1.2) & (BP[:, 1] < CFG.get('roof_cap', 9))][:, 1].max())  # (Quattro: not the aerial)
 print('lon', round(LON_MIN, 3), round(LON_MAX, 3), 'height', round(Y_MAX, 3), 'half width', round(X_MAX, 3), 'windscreen lon', round(ws_lo, 3), round(ws_hi, 3), 'roof', round(roof_y, 3))
 
 def holder_of(piece):
@@ -424,7 +445,7 @@ if CFG.get('wing'):
         kit('trunk', *box([sx * sp * .55, (yTop + yW) / 2, -(uW + .03)], [.03, yW - yTop + .02, .09]), 'black', rm=(.4, .1))
 
 # ---------------- weld, quantise, pack ----------------
-QLO, QHI = -2.6, 2.6
+QLO, QHI = (-2.6, 2.6) if MODEL != 'quattro' else (-2.8, 2.8)  # (Quattro: the long tail and wing reach 2.69 m behind; outside the range they wrapped round)
 def octenc(n):
     n = n / (np.abs(n).sum(1, keepdims=True) + 1e-12); x, y = n[:, 0].copy(), n[:, 1].copy(); neg = n[:, 2] < 0
     x2 = (1 - np.abs(y)) * np.sign(x + 1e-12); y2 = (1 - np.abs(x)) * np.sign(y + 1e-12); x[neg], y[neg] = x2[neg], y2[neg]

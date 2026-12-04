@@ -14,6 +14,7 @@ const wq = wx === 'rain' ? 'weather=rain&rain=0.8' : 'weather=' + wx;
 await page.goto('file://' + html + '?q=low&' + wq + '&wchange=none&stage=' + st);
 await page.waitForFunction(() => window.__game && window.__game.rally && document.getElementById('loading').classList.contains('hide'), { timeout: 900000, polling: 1000 });
 await wait(800);
+if (process.env.CAR) { await page.evaluate((n) => window.__game.setBody(n), process.env.CAR); await wait(500); } // (step 79: CAR=solarN)
 await page.evaluate(() => { const g = window.__game; g.setTyre('gravel'); g.rally.start(); }); await wait(500); await page.evaluate(() => window.__game.rally.update(6)); await wait(300);
 if (posArg) await page.evaluate((p) => { const g = window.__game; Object.defineProperty(g.rally, 'roadPos', { get: () => p, configurable: true }); }, posArg);
 // skip ahead by stepping the physics (no frames), to the spot to look at (or 't1234': put the car there at KMH)

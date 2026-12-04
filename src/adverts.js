@@ -177,6 +177,7 @@ export function logoIcon(g, kind, cx, cy, s, col, ac) {
 }
 // a company decal: the emblem then the name, centred in (x, y, w, h), in colour col; tag = a small line under the name (or none)
 export function drawLogo(g, name, x, y, w, h, col, opt) {
+  if (!(w > 4 && h > 4)) return; // (step 79: a decal with no room, e.g. on a thin mirror, is left out; negative sizes hung the canvas)
   const o = opt || {}, ic = o.icon === undefined ? iconOf(name) : o.icon, L = String(name).split('\n'), two = L.length > 1;
   g.save(); g.textBaseline = 'middle'; g.fillStyle = col;
   const is = ic ? Math.min(h * 0.92, w * 0.3) : 0, gap = ic ? is * 0.22 : 0, tw = w - is - gap, tag = o.tag;
