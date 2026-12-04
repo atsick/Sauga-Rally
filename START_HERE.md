@@ -2,20 +2,24 @@
 
 Read this first, then the end of `NOTES.md` (the last few `## Rally step` sections and the `## NEXT` line). Nothing needs to be uploaded: the code is on GitHub.
 
+## Map data (since step 71)
+
+The sandbox can reach the Maa-amet services itself (Ats allowed gsavalik.envir.ee, geoportaal.maaruum.ee, geoportaal.maaamet.ee, kaart.maaamet.ee): no browser needed. `tools/stagegeo/README.md` + NOTES 'Rally step 71' have the exact calls (ETAK WFS, the LiDAR sheet search, the orthophoto WMS).
+
 ## Where everything is
 
 - **Code:** GitHub `atsick/Sauga-Rally`, branch `main` (the git remote is lowercase `atsick/sauga-rally`; both work).
 - **Play:** https://atsick.github.io/Sauga-Rally/ (GitHub Pages serves `play/gravel-road-rally.html`; it can lag a few minutes after a push and the browser may cache it). Ats plays it on his MacBook Pro 2015 in Chrome/Safari, mostly on the **Low** preset.
 - **Development log:** `NOTES.md` in the repo (also copied into this Project as `NOTES.md`): every step, why, the numbers, what was not checked, and a `## NEXT:` line.
-- **State now:** step 70 (4 Dec 2026). The menus read "Version: step 70 · 4 Dec" (`src/version.js`; bump it each step that changes the game). Steps 65-68: tyres on the drawn ground, the replay's camera director, the hidden entrances hidden, a detailed crew for the onboard shot, a rally dashboard cluster (step 69), landings without the trampoline (step 70, car.js, with his OK: only past normal suspension travel; tyrehook.test still bit for bit). Step 64 was pre-work for SS5 only: the stage data tools are in the repo (`tools/stagegeo/`, README there) and SS5's GPX + notes in `stages/ss5/`.
+- **State now:** step 71 (4 Dec 2026): five stages (SS5 Metsküla-Kildu, a night stage, added from open map data the sandbox fetched itself). The menus read "Version: step 71 · 4 Dec" (`src/version.js`); bump it each step that changes the game.
 
 ## Getting the code in a new chat (Claude Code on the web)
 
 1. `add_repo` with owner `atsick`, repo `Sauga-Rally`, access `push`; clone to `/home/claude/sauga-rally`; then `register_repo_root`.
 2. `cd /home/claude/sauga-rally && npm i`
 3. Build: `node build.mjs` writes `dist/gravel-road-rally.html` (the rally game) and `dist/gravel-road.html` (the older open-world game). Before committing, `cp dist/gravel-road-rally.html play/gravel-road-rally.html` (that is what Pages serves).
-4. Unit tests: `node --test test/*.test.mjs` (103 passing at step 70).
-5. Performance (the Low preset must not get slower): `bash tools/perf4.sh dist/gravel-road-rally.html`. Step-62 numbers (draw calls / triangles): SS1 105 / 215,686, SS2 143 / 181,057, SS3 138 / 232,471, SS4 118 / 210,207; textures ~129.6 MB. Takes ~8 min.
+4. Unit tests: `node --test test/*.test.mjs` (104 passing at step 71).
+5. Performance (the Low preset must not get slower): `bash tools/perf4.sh dist/gravel-road-rally.html`. Step-71 numbers (draw calls / triangles): SS1 105 / 215,646, SS2 143 / 181,017, SS3 138 / 232,441, SS4 118 / 210,121, SS5 95 / 197,066; textures ~130 MB. `STAGES_PERF="4"` measures one stage. Takes ~8 min.
 6. Headless browser: puppeteer-core with `executablePath: '/usr/bin/google-chrome'`, args `--no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`. Runs ~10 fps. `tools/headless-example.mjs` is a worked example (load a stage, start, drive by stepping the physics in the page, retire, replay, screenshots). URL params: `?q=low&weather=sun&wchange=none&stage=0..3`. Set `localStorage.rally_radio = 'loop'` (no internet in the sandbox).
 7. Commit as `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit`, push with `git -c push.negotiate=true push origin HEAD:main`, and end commit messages with the attribution lines the session's system reminder gives.
 
@@ -34,7 +38,7 @@ Read this first, then the end of `NOTES.md` (the last few `## Rally step` sectio
 - `rally.js` (1072): the rally flow and all its pages: main menu (Continue / Rally / Single stage / Free drive / ...), season, car, service, grid, countdown, run, done, results; states `ready count run done free`; `retire()` and the WRECKED card; the free drive (`freeDrive`, `endFree`, `freeRoam` from the main menu); difficulty, rivals' times, pace notes on/off, save / continue (`rally_event_save_v1`), Super Rally.
 - `car.js` (442): the physics (Pacejka-like tyres in `tire.js`, suspension, AWD diff, ABS, damage, dents, parts). `collideCircle(x, z, r, y)` gets the body's bottom (jumping over things, step 59).
 - `world.js` (852): terrain `heightAt` (incl. `bumps`: jumps and kickers), surfaces, the stage road, side tracks (`addTrack`), trees per cell, houses, colliders with tops, the **hidden jumps** (`hiddenJumps`, step 61) and the **quarry tunnel path** (`quarryGate`, step 62).
-- `stages.js` (640) + `stagegeo.js` + `src/geo/sauga1-4.js`: the four stages from open map data (SS1 Uru, SS2 Kõidama, SS3 Suure-Jaani, SS4 Vastemõisa).
+- `stages.js` + `stagegeo.js` + `src/geo/sauga1-5.js`: the five stages from open map data (SS1 Uru, SS2 Kõidama, SS3 Suure-Jaani, SS4 Vastemõisa, SS5 Metsküla-Kildu at night).
 - `scene.js` (980), `foliage.js` (1024: trees, grass, verges, the snapped-tree fall and `treeReplay`), `houses.js`, `textures.js`, `post.js`, `mirror.js`, `fx.js` (dust, skids, sparks), `audio.js`, `music.js`, `radio.js` (5 stations).
 - `stagefx.js` (613): stage furniture, crowds, tape, banners, hero moments (hairpin crowd, fords, hidden crest); `people.js` / `figures.js` (spectators; they jump aside from the car in the shader, step 58).
 - `carmesh.js` (2015) / `carglb.js`: the cars' looks (dents, parts, dirt), `redent()` for the replay.

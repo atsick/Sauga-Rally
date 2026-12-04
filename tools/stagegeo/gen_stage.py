@@ -201,11 +201,15 @@ def step_build(d, root):
     plines = [LineString(L) for f in feats(E, LAYERS['power']) for L in lines_of(f['geometry'])]
     ptree = STRtree(plines) if plines else None
     canopy = {(J, I): cov for J, I, cov, h in ca['cells']}
+    # far out (> R_TREES_NEAR) only the trees standing in the open: forest is drawn from the canopy cells (can), as on SS1-SS4
+    fpolys = [shape(f['geometry']).buffer(0) for f in feats(E, 'etak:e_305_puittaimestik_a') if 'mets' in str(prop(f, F['cover_type'])).lower()]
+    fpolys = [g for g in fpolys if not g.is_empty and road.distance(g) < R_HOUSES]
+    forest = prep(unary_union(fpolys)) if fpolys else None
     tr = []
     for e, n, h in ND['tops']:
         p = Point(e, n); dr = road.distance(p)
         if dr > R_HOUSES: continue
-        if dr > R_TREES_NEAR and canopy.get((math.floor(n / 16), math.floor(e / 16)), 0) > 0.6: continue
+        if dr > R_TREES_NEAR and (canopy.get((math.floor(n / 16), math.floor(e / 16)), 0) > 0.35 or (forest is not None and forest.contains(p))): continue
         if any(bpoly.geometries[k].contains(p) for k in bpoly.query(p)): continue
         if ptree is not None and any(ptree.geometries[k].distance(p) < 4 for k in ptree.query(p.buffer(4))): continue
         x, z = toxz(e, n); tr.append((x, z, h))

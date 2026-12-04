@@ -223,3 +223,40 @@ test('stage 4 (SS4 Vastemõisa; 27 Nov: from open map data): the ETAK route, LiD
   // the side roads (streets, farm roads) are there as tracks
   assert.ok(W4.tracks.length > 100, 'side roads ' + W4.tracks.length);
 });
+
+test('stage 5 (SS5 Metsküla-Kildu; 4 Dec: from open map data, a night stage): the ETAK route from SS4\'s finish to SS1\'s start house, LiDAR heights, tarmac then gravel, the finish before the gate, every building off the road, the measured trees', () => {
+  const S5 = STAGES[4], W5 = createWorld(11, { stage: S5 }), R5 = W5.road;
+  assert.equal(S5.id, 'sauga5'); assert.equal(W5.closed, false); assert.ok(S5.geo && S5.pts.length === 216, 'the ETAK centre line (216 points) and the map data');
+  assert.ok(S5.lamps && S5.hour > 22, 'night, headlights on');
+  // it starts where SS4 finishes and ends at SS1's start house (the same spot within 1.5 m)
+  const S4 = STAGES[3], S1 = STAGES[0], m = (a, b) => Math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 58400);
+  assert.ok(m(S5.pts[0], S4.pts[S4.pts.length - 1]) < 400 && m(S5.pts[S5.pts.length - 1], S1.pts[0]) < 3, 'joins SS4 and SS1');
+  // the finish 18 m before SS1's gate, the gate 66 m from the house (as in SS1), the car stops in the drive
+  assert.ok(W5.stage.gate - W5.stage.finishS > 12 && W5.stage.gate - W5.stage.finishS < 25 && Math.abs(W5.L - S5.runout - W5.stage.gate - 66) < 6, 'finish ' + W5.stage.finishS + ', gate ' + W5.stage.gate + ', road ' + W5.L.toFixed(0));
+  assert.ok(Math.abs(S5.km - W5.stage.finishS / 1000) < 0.01, 'km on the cards = the finish');
+  assert.ok(S5.splits.length === 2 && S5.splits.every((s, k) => s > (k ? S5.splits[k - 1] : 0) && s < S5.finishS));
+  let k = 0; for (let i = 5; i < W5.M - 5; i++) k = Math.max(k, Math.abs(R5.curv[i]));
+  assert.ok(1 / k > 6.0, 'tightest corner ' + (1 / k).toFixed(1) + ' m');
+  // heights: 85.4 m at the Vastemõisa junction (SS4's finish height), down to 35-40 m at the Raudna valley and the house
+  assert.ok(Math.abs(R5.ry[0] - 85.4) < 0.5 && Math.abs(R5.ry[W5.M - 1] - S1.pts[0][2]) < 0.6, 'start ' + R5.ry[0].toFixed(2) + ', end ' + R5.ry[W5.M - 1].toFixed(2));
+  let g = 0; for (let i = 10; i < W5.M - 10; i++) g = Math.max(g, Math.abs(R5.ry[i + 10] - R5.ry[i - 10]) / 60);
+  assert.ok(g < 0.08, 'steepest grade over 60 m ' + (g * 100).toFixed(1) + ' %');
+  for (const [s, nm] of [[100, 'TARMAC'], [3000, 'TARMAC'], [3400, 'GRAVEL'], [9000, 'GRAVEL'], [11300, 'GRAVEL']]) assert.equal(W5.roadSurfAt(s), SURF[nm], 'surface at ' + s);
+  // every building near the road clear of it, none in the water
+  assert.ok(W5.houses.length > 150, 'buildings ' + W5.houses.length);
+  for (const h of W5.houses) {
+    const c = Math.cos(h.rot), sn = Math.sin(h.rot);
+    for (let i = 0; i < W5.M; i += 2) { const dx = R5.rx[i] - h.x, dz = R5.rz[i] - h.z; if (dx * dx + dz * dz > 6400) continue; const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      assert.ok(Math.hypot(Math.max(0, Math.abs(lx) - h.w / 2), Math.max(0, Math.abs(lz) - h.d / 2)) > W5.halfW, h.kind + ' on the road at s ' + i * W5.DS); }
+    for (const LK of W5.lakes) assert.ok(LK.sd(h.x, h.z) > -2, 'no house in ' + LK.name);
+  }
+  for (const LK of W5.lakes) for (let i = 0; i < W5.M; i += 3) assert.ok(LK.sd(R5.rx[i], R5.rz[i]) > W5.halfW, 'road out of ' + LK.name + ' at ' + i * W5.DS);
+  assert.deepEqual(W5.villages.map((v) => v.name), ['Vastemõisa', 'Lemmakõnnu', 'Ivaski', 'Metsküla']);
+  // the LiDAR trees near the road; the forest at the end (Tohvri silla tee) both sides, the open fields at Ivaski
+  const seen = new Set(); let nt = 0;
+  for (let i = 0; i < W5.M; i++) for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) { const cx = Math.floor(R5.rx[i] / W5.TC) + a, cz = Math.floor(R5.rz[i] / W5.TC) + b, key = cx + ',' + cz; if (seen.has(key)) continue; seen.add(key); nt += W5.treesInCell(cx, cz).length; }
+  assert.ok(nt > 1500, 'trees within ~35 m: ' + nt);
+  const side = (s, sd, off) => { const i = Math.round(s / W5.DS); return W5.forestAt(R5.rx[i] + R5.tz[i] * sd * off, R5.rz[i] - R5.tx[i] * sd * off); };
+  assert.ok(side(10200, 1, 40) > 0.4 && side(10200, -1, 40) > 0.4, 'forest both sides at 10.2 km');
+  assert.ok(side(5300, 1, 60) < 0.3 && side(5300, -1, 60) < 0.3, 'open fields at 5.3 km');
+});

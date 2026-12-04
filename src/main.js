@@ -1092,7 +1092,7 @@ function frame(now) {
     }
     if (gOn) { gPose[0] = car.yaw; gPose[1] = car.pitch; gPose[2] = car.roll; car.yaw = garage.yaw; car.pitch = 0; car.roll = 0; } // (the turntable)
     carMesh.sync(car);
-    carMesh.update(car, dt, RALLY && world.stage && world.stage.lamps && sc.state.hour === world.stage.hour ? Math.max(0.5, sc.state.night) : sc.state.night); // (29 Nov) a sunset stage runs with the lamps on
+    carMesh.update(car, dt, RALLY && world.stage && world.stage.lamps && sc.state.hour === world.stage.hour ? (sc.state.night > 0.9 ? 2 : Math.max(0.5, sc.state.night)) : sc.state.night); // (29 Nov) a sunset stage runs with the lamps on; (step 65) a night stage (SS5) passes 2: the long rally beams
     if (carMesh.setCheer) carMesh.setCheer(rally && rally.cheer && !(replay && replay.playing) ? 1 : 0, dt); // (step 30: the crew bounce in their seats after a top-3 stage time; step 68: not in the replay - the stage is 'done' while it plays, so they bounced all through it, his 'the driver and co-driver bounce up and down')
     if (gOn) { car.yaw = gPose[0]; car.pitch = gPose[1]; car.roll = gPose[2]; }
     updateDebris(dt);

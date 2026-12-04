@@ -24,11 +24,11 @@ pond = Point(mid.x + nx * 80, mid.y + ny * 80).buffer(8); lake = Point(mid.x - n
 fence = LineString([(mid.x + nx * 12, mid.y + ny * 12), (mid.x + nx * 12 + tx * 60, mid.y + ny * 12 + ty * 60)])
 power = LineString([(mid.x - nx * 100 - tx * 400, mid.y - ny * 100 - ty * 400), (mid.x - nx * 100 + tx * 400, mid.y - ny * 100 + ty * 400)])
 field = L.buffer(250).difference(L.buffer(5))
-E = {'etak:e_501_tee_j': FC(F(L, tyyp='Kohalik tee', teekate='Kruuskate', nimetus='Test tee'), F(side, tyyp='Muu tee', teekate='Pinnas', nimetus='Kõrvaltee')),
-     'etak:e_401_hoone_ka': FC(F(house, tyyp='Elamu', korgus_m=7.5), F(lshape, tyyp='Abihoone', korgus_m=4)),
+E = {'etak:e_501_tee_j': FC(F(L, tyyp_tekst='Kohalik tee', teekate_tekst='Kruuskate', nimetus='Test tee'), F(side, tyyp_tekst='Muu tee', teekate_tekst='Pinnas', nimetus='Kõrvaltee')),
+     'etak:e_401_hoone_ka': FC(F(house, tyyp_tekst='Elu- või ühiskondlik hoone', korgus_m=7.5), F(lshape, tyyp_tekst='Abihoone', korgus_m=4)),
      'etak:e_202_seisuveekogu_a': FC(F(pond, nimetus='Tiik'), F(lake, nimetus='Testjärv')),
-     'etak:e_405_piire_j': FC(F(fence, tyyp='Kiviaed')), 'etak:e_601_elektriliin_j': FC(F(power, tyyp='Madalpinge')),
-     'etak:e_303_haritav_maa_a': FC(F(field, tyyp='Põld'))}
+     'etak:e_405_piire_j': FC(F(fence, tyyp_tekst='Kiviaed')), 'etak:e_601_elektriliin_j': FC(F(power, tyyp_tekst='Madalpinge')),
+     'etak:e_303_haritav_maa_a': FC(F(field, tyyp_tekst='Põld'))}
 json.dump(E, open(os.path.join(d, 'etak.json'), 'w'))
 env = dict(os.environ, GEO_OUT=os.path.join(d, 'synth5.js'))
 subprocess.check_call([sys.executable, os.path.join(here, 'gen_stage.py'), 'route', d], env=env)
