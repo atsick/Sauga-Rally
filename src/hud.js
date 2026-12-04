@@ -226,6 +226,7 @@ export function createHud({ world, car, P, SURF_NAMES }) {
     // side tracks
     mctx.lineCap = 'round';
     for (const T of world.tracks) {
+      if (T.hidden) continue; // (step 67: the hidden paths are not on the map)
       for (const pass of [0, 1]) {
         mctx.beginPath(); let on = false;
         for (let i = 0; i < T.n; i += 2) { const dx = T.x[i] - car.px, dz = T.z[i] - car.pz; if (dx * dx + dz * dz > R2) { on = false; continue; } if (!on) { mctx.moveTo(T.x[i], T.z[i]); on = true; } else mctx.lineTo(T.x[i], T.z[i]); }
@@ -460,6 +461,7 @@ export function createHud({ world, car, P, SURF_NAMES }) {
     bx.lineCap = 'round'; bx.lineJoin = 'round';
     const px = 1 / k;
     for (const T of world.tracks) {
+      if (T.hidden) continue; // (step 67)
       for (const pass of [0, 1]) { bx.beginPath(); bx.moveTo(T.x[0], T.z[0]); for (let i = 2; i < T.n; i += 2) bx.lineTo(T.x[i], T.z[i]); bx.strokeStyle = pass ? (T.surf === 1 ? '#d8c79c' : '#b8915a') : '#26241f'; bx.lineWidth = (pass ? 3 : 6) * px * dpr; bx.setLineDash(pass ? [] : []); bx.stroke(); }
     }
     const SC = ['#8a8e94', '#d8c79c', '#b8915a', '#8a8e94', '#7a5636'];

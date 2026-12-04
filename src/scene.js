@@ -395,8 +395,14 @@ export function createScene(world, renderer) {
           const r = world.nearestRoad(x, z, world.halfW + 9.5);
           if (r && !vergeGap(r.idx)) {
             const dd = world.ditchAt(r.idx, r.t, r.side);
-            if (r.d < world.halfW + 4.2) y = Math.min(y, world.roadYAt(r.idx, r.t) - 0.3 - (0.2 + world.DITCH) * dd);
-            else y -= 0.12; // (under the outer part of the strip)
+            // (step 65) and below the strip's OWN ground: the lowest of this point and its 8 neighbours, 30 cm down (fading to the old 12 cm
+            // from 4 m to 8 m past the edge). Before, the near part only went under the ROAD's height: where the ground falls away below
+            // the road (an embankment) the 4 m triangles stayed at the ground and cut up through the strip on a curved bank, 20-45 cm
+            // in places (his 'tyres going through the ground'). The strip's outer 1.5 m keeps the old 12 cm, so its edge meets the terrain.
+            let lo = y; for (let dj = 0; dj <= 2; dj++) for (let di = 0; di <= 2; di++) lo = Math.min(lo, H[(j + dj) * m + i + di]);
+            const ee = r.d - world.halfW;
+            if (ee < 4.2) y = Math.min(y, lo - 0.3, world.roadYAt(r.idx, r.t) - 0.3 - (0.2 + world.DITCH) * dd);
+            else y = Math.min(y - 0.12, lo - 0.12 - 0.18 * (1 - smooth((ee - 4.2) / 4))); // (under the outer part of the strip)
           }
         }
         if (lod >= 1) { // keep coarse terrain under the road ribbon: big triangles would otherwise cut through it
@@ -736,6 +742,15 @@ export function createScene(world, renderer) {
     let i0 = -1, i1 = -1;
     return {
       mesh,
+      // (step 65) the strip's height AS DRAWN at x, z (its vertices, between two road samples and two columns), or null off it
+      heightAt(x, z) {
+        const r = world.nearestRoad(x, z, edge + 9.5); if (!r) return null;
+        const e = r.d - edge, sd = r.side > 0 ? 0 : 1, i = r.idx, t = r.t; if (e < E[0] || e > E[NE - 1] || i + 1 >= M) return null;
+        const a = row[i * 2 + sd], b = row[(i + 1) * 2 + sd]; if (a < 0 || b < 0) return null;
+        let k = 0; while (k < NE - 2 && e > E[k + 1]) k++;
+        const u = (e - E[k]) / (E[k + 1] - E[k]), Y = (n) => pos[n * 3 + 1];
+        return (Y(a + k) * (1 - u) + Y(a + k + 1) * u) * (1 - t) + (Y(b + k) * (1 - u) + Y(b + k + 1) * u) * t;
+      },
       update(x, z) { // camera position: draw the stretch near it
         const r = world.nearestRoad(x, z, 120);
         let a = 0, b = 0;
@@ -747,12 +762,31 @@ export function createScene(world, renderer) {
   })();
 
 
+  // (step 65) THE GROUND AS DRAWN at x, z (main.js stands the model cars' tyres on it): the road ribbon and the side tracks 1.2 cm over
+  // world.heightAt; beside the road the roadside strip or the terrain chunk, whichever is on top (their own vertices, so a tyre never
+  // goes into what is drawn even where the straight lines between them miss the real ground); heightAt where neither is built.
+  function terrainAt(x, z) {
+    const cx = Math.floor(x / CS), cz = Math.floor(z / CS), c = chunks.get(cx + ',' + cz); if (!c || !c.terrain || !c.terrain.geometry) return null;
+    const segs = SEGS[c.lod], step = CS / segs, n = segs + 1, P = c.terrain.geometry.attributes.position.array;
+    const fx = (x - cx * CS) / step, fz = (z - cz * CS) / step, i = Math.min(segs - 1, Math.floor(fx)), j = Math.min(segs - 1, Math.floor(fz)), u = fx - i, v = fz - j;
+    const Y = (ii, jj) => P[(jj * n + ii) * 3 + 1], ya = Y(i, j), yb = Y(i + 1, j), yc = Y(i, j + 1), yd = Y(i + 1, j + 1);
+    return u + v <= 1 ? ya + (yb - ya) * u + (yc - ya) * v : yd + (yc - yd) * (1 - u) + (yb - yd) * (1 - v); // (the grid's triangles: a c b, b c d)
+  }
+  function groundAt(x, z) {
+    const h = world.heightAt(x, z);
+    if (world.nearestRoad(x, z, world.halfW * ROAD_WIDTH_FACTOR) || (world.openTrack || world.nearestTrack)(x, z, world.TW)) return h + 0.012;
+    const sv = verge ? verge.heightAt(x, z) : null, tv = terrainAt(x, z);
+    if (sv === null && tv === null) return h;
+    return Math.max(sv === null ? -1e9 : sv, tv === null ? -1e9 : tv);
+  }
+
   // ---------- side tracks, the lake and the quarry ----------
   (function buildTracks() {
     const merged = { tarmac: [], gravel: [], dirt: [] };
     for (const T of world.tracks) {
       const kind = T.surf === SURF.TARMAC ? 'tarmac' : T.surf === SURF.GRAVEL ? 'gravel' : 'dirt', hw = world.TW * ROAD_WIDTH_FACTOR * 1.05;
       const n = T.n, pos = new Float32Array(n * 6), nrm = new Float32Array(n * 6), uv = new Float32Array(n * 4), idx = [];
+      const k0 = T.hidden ? Math.ceil(world.HIDE_IN / world.DS) : 0; // (step 67: a hidden path is not drawn from the road: it starts in the grass)
       for (let k = 0; k < n; k++) {
         const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1);
         let dx = T.x[b] - T.x[a], dz = T.z[b] - T.z[a]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
@@ -762,7 +796,7 @@ export function createScene(world, renderer) {
         nrm.set([0, 1, 0, 0, 1, 0], k * 6);
         const v = k * world.DS / ROAD_TILE;
         uv.set([0.08, v, 0.92, v], k * 4);
-        if (k < n - 1) { const p = k * 2; idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2); }
+        if (k < n - 1 && k >= k0) { const p = k * 2; idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2); }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
@@ -976,5 +1010,5 @@ export function createScene(world, renderer) {
   }
   setTimeOfDay(14);
   setQuality('medium');
-  return { scene, camera, foliage, state, update, prime, setWeather, get weather() { return weatherKind; }, get snowy() { return snowOn; }, get overcast() { return ovNow; }, setWet(v, now) { wetTarget = Math.max(0, Math.min(1, v)); if (now) wet = wetTarget; }, setOver(v, now) { overTarget = v; if (now) over = v; }, /* (15 Nov: cloud cover that drifts in or out during a rally stage) */ get wet() { return wet; }, get wetTarget() { return wetTarget; }, refreshEnvironment, setQuality, setTimeOfDay, setMist(v) { mist = Math.max(0, Math.min(1, v || 0)); }, get mist() { return mist; }, get quality() { return qualityName; }, get chunkCount() { return chunks.size; }, get treeCellCount() { return FLAGS.trees ? foliage.treeCells : treeCells.size; }, places, treeLodU: foliage.lodU, setTreeLod(o) { Object.assign(TQ, o); }, get treeLod() { return TQ; }, sun };
+  return { scene, camera, foliage, state, update, prime, groundAt, setWeather, get weather() { return weatherKind; }, get snowy() { return snowOn; }, get overcast() { return ovNow; }, setWet(v, now) { wetTarget = Math.max(0, Math.min(1, v)); if (now) wet = wetTarget; }, setOver(v, now) { overTarget = v; if (now) over = v; }, /* (15 Nov: cloud cover that drifts in or out during a rally stage) */ get wet() { return wet; }, get wetTarget() { return wetTarget; }, refreshEnvironment, setQuality, setTimeOfDay, setMist(v) { mist = Math.max(0, Math.min(1, v || 0)); }, get mist() { return mist; }, get quality() { return qualityName; }, get chunkCount() { return chunks.size; }, get treeCellCount() { return FLAGS.trees ? foliage.treeCells : treeCells.size; }, places, treeLodU: foliage.lodU, setTreeLod(o) { Object.assign(TQ, o); }, get treeLod() { return TQ; }, sun };
 }

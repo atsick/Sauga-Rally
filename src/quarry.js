@@ -332,7 +332,9 @@ export function buildGate(scene, world) {
     rock(m, x, world.heightAt(x, z) - 0.3, z, s * 1.3, s * (1.2 + (k % 3) * 0.25), s, k % 3 === 0 ? 0x6f7a4a : k % 2 ? 0xb9b4a8 : 0xa39e92, k);
   }
   rock(m, G.x + G.ux * 8, y - 0.5, G.z + G.uz * 8, 7, 7.5, 7, 0x8b8a72, 40); // (the top)
-  sign(m, G.rx + G.uz * 3, G.rz - G.ux * 3, world.heightAt(G.rx + G.uz * 3, G.rz - G.ux * 3), [G.ux, G.uz], 5, 'exit');
+  // (step 67) the small rusty sign: no longer at the stage road (it stood in it), but 30 m up the path beside it, where only someone
+  // already on the path sees it
+  { const sx = G.rx + G.ux * 30 + G.uz * 3, sz = G.rz + G.uz * 30 - G.ux * 3; sign(m, sx, sz, world.heightAt(sx, sz), [G.ux, G.uz], 5, 'exit'); }
   sign(m, G.x - G.ux * 4 + G.uz * 4.8, G.z - G.uz * 4 - G.ux * 4.8, world.heightAt(G.x - G.ux * 4 + G.uz * 4.8, G.z - G.uz * 4 - G.ux * 4.8), [-G.ux, -G.uz], 6, 'board');
   const bx = G.x - G.ux * 1 - G.uz * 3.2, bz = G.z - G.uz * 1 + G.ux * 3.2; m.box(bx, world.heightAt(bx, bz) + 0.6, bz, 0.25, 1.2, 0.25, 0, 0x555555); // (the barrier's post)
   const mesh = new THREE.Mesh(m.build(), new THREE.MeshStandardMaterial({ vertexColors: true, map: signAtlas(), roughness: 0.85 }));

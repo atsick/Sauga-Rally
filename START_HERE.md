@@ -7,14 +7,14 @@ Read this first, then the end of `NOTES.md` (the last few `## Rally step` sectio
 - **Code:** GitHub `atsick/Sauga-Rally`, branch `main` (the git remote is lowercase `atsick/sauga-rally`; both work).
 - **Play:** https://atsick.github.io/Sauga-Rally/ (GitHub Pages serves `play/gravel-road-rally.html`; it can lag a few minutes after a push and the browser may cache it). Ats plays it on his MacBook Pro 2015 in Chrome/Safari, mostly on the **Low** preset.
 - **Development log:** `NOTES.md` in the repo (also copied into this Project as `NOTES.md`): every step, why, the numbers, what was not checked, and a `## NEXT:` line.
-- **State now:** step 64 (3 Dec 2026). The game is step 63's (the menus read "Version: step 63 · 3 Dec", `src/version.js`; bump it each step that changes the game). Step 64 was pre-work for SS5 only: the stage data tools are now in the repo (`tools/stagegeo/`, README there) and SS5's GPX + notes in `stages/ss5/`.
+- **State now:** step 67 (4 Dec 2026). The menus read "Version: step 67 · 4 Dec" (`src/version.js`; bump it each step that changes the game). Steps 65-67: tyres on the drawn ground, the replay's camera director, the hidden entrances hidden. Step 64 was pre-work for SS5 only: the stage data tools are in the repo (`tools/stagegeo/`, README there) and SS5's GPX + notes in `stages/ss5/`.
 
 ## Getting the code in a new chat (Claude Code on the web)
 
 1. `add_repo` with owner `atsick`, repo `Sauga-Rally`, access `push`; clone to `/home/claude/sauga-rally`; then `register_repo_root`.
 2. `cd /home/claude/sauga-rally && npm i`
 3. Build: `node build.mjs` writes `dist/gravel-road-rally.html` (the rally game) and `dist/gravel-road.html` (the older open-world game). Before committing, `cp dist/gravel-road-rally.html play/gravel-road-rally.html` (that is what Pages serves).
-4. Unit tests: `node --test test/*.test.mjs` (98 passing at step 63).
+4. Unit tests: `node --test test/*.test.mjs` (101 passing at step 67).
 5. Performance (the Low preset must not get slower): `bash tools/perf4.sh dist/gravel-road-rally.html`. Step-62 numbers (draw calls / triangles): SS1 105 / 215,686, SS2 143 / 181,057, SS3 138 / 232,471, SS4 118 / 210,207; textures ~129.6 MB. Takes ~8 min.
 6. Headless browser: puppeteer-core with `executablePath: '/usr/bin/google-chrome'`, args `--no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`. Runs ~10 fps. `tools/headless-example.mjs` is a worked example (load a stage, start, drive by stepping the physics in the page, retire, replay, screenshots). URL params: `?q=low&weather=sun&wchange=none&stage=0..3`. Set `localStorage.rally_radio = 'loop'` (no internet in the sandbox).
 7. Commit as `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit`, push with `git -c push.negotiate=true push origin HEAD:main`, and end commit messages with the attribution lines the session's system reminder gives.
@@ -38,7 +38,7 @@ Read this first, then the end of `NOTES.md` (the last few `## Rally step` sectio
 - `scene.js` (980), `foliage.js` (1024: trees, grass, verges, the snapped-tree fall and `treeReplay`), `houses.js`, `textures.js`, `post.js`, `mirror.js`, `fx.js` (dust, skids, sparks), `audio.js`, `music.js`, `radio.js` (5 stations).
 - `stagefx.js` (613): stage furniture, crowds, tape, banners, hero moments (hairpin crowd, fords, hidden crest); `people.js` / `figures.js` (spectators; they jump aside from the car in the shader, step 58).
 - `carmesh.js` (2015) / `carglb.js`: the cars' looks (dents, parts, dirt), `redent()` for the replay.
-- `replay.js`: recording at 30 Hz, playback with TV roadside cameras, damage / crashes / trees / knocked props as they happened.
+- `replay.js`: recording at 30 Hz, playback with a director (step 66: roadside, tracking, helicopter, FPV drone, onboard; C cycles), damage / crashes / trees / knocked props as they happened.
 - `breakage.js` (step 63): tail lamps, side windows, mudflaps breaking (extra car.parts, outside car.js); carglb.js folds broken lamps / flaps away in the shader and throws a loose copy.
 - `breakables.js`: posts and tape (and quarry barrels / fences) that the car knocks over: folds their triangles out of merged meshes, debris flies.
 - `quarry.js`: **Vana karjäär**, the secret limestone quarry (step 62), built on first entry 40 km off; `buildGate` = the stage-side tunnel and barrier.

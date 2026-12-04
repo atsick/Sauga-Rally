@@ -544,7 +544,17 @@ export function createGlbCarMesh(opts) {
     }
   }
   // a broken-off group as it is now (dents and all), in its own small meshes with the car's materials
+  // (step 66) THE REPLAY'S ONBOARD CAMERA: between the driver's and the co-driver's helmets, just behind them, looking out through the
+  // windscreen: the crew frame the picture and the road is in the middle. That is in front of the cage's main hoop in every car (behind it,
+  // the hoop's diagonal runs across the whole picture; tried and dropped), and under the roof. Body coordinates.
+  function cabinSpot() {
+    crew.geometry.computeBoundingBox(); const back = crew.geometry.boundingBox.max.z, P = BG.body.pos, nv = P.length / 3;
+    let hoop = 9; // (the hoop: the first thing behind the crew between the seats, under the roof lining: only its diagonal is there)
+    for (let v = 0; v < nv; v++) { const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2]; if (Math.abs(x) < 0.15 && y > hipY + 0.45 && y < roofY - 0.12 && z > back - 0.25 && z < hoop) hoop = z; }
+    return [0, Math.min(roofY - 0.13, hipY + 0.68), Math.min(back + 0.04, hoop - 0.06, 0.84 - H.ws[0])]; // (tools/glbcar.py puts the hoop 0.9 m or more behind the windscreen's foot)
+  }
   const lp = new THREE.Vector3(), lq = new THREE.Quaternion();
+  let groundFn = null; // (step 65: main.js gives the drawn ground under a tyre)
   function looseGroup(code) {
     const g = new THREE.Group();
     for (const sm of [shellM, shellG]) {
@@ -593,6 +603,11 @@ export function createGlbCarMesh(opts) {
         wp.set(w.lat, -hang, -w.lon).applyQuaternion(root.quaternion).add(root.position);
         const sag = w.sag || 0; // (step 37: a soft or flat tyre lets the corner down; car.js already has the wheel lower by it)
         if (wp.y < w.h + tr - sag) wp.y = w.h + tr - sag;
+        // (step 65) the tyre stands on the ground AS DRAWN: car.js feels the gravel through a +-3.5 cm noise in the ground (w.h) that the
+        // smooth road does not show, so a loaded tyre sank up to 4-5 cm into the road in the dips (his 'tyres going through the ground').
+        // Now a wheel on the ground sits on the drawn surface (main.js drawnGround), moved at most 10 cm from where the physics has it
+        // (the body is not moved: the wheel takes the bump like the suspension would); in the air it only never goes below it.
+        if (groundFn) { const ax = Math.cos(A.yaw) * 0.1, az = -Math.sin(A.yaw) * 0.1, gy = Math.max(groundFn(w.x, w.z), groundFn(w.x + ax, w.z + az), groundFn(w.x - ax, w.z - az)) + tr - sag; /* (the highest ground under the tyre's width: on a bank its uphill edge no longer goes in) */ if (w.comp > 0) wp.y = clamp(gy, wp.y - 0.1, wp.y + 0.1); else if (wp.y < gy) wp.y = Math.min(gy, wp.y + 0.1); }
         g.group.position.copy(wp);
       } else g.group.position.set(w.x, w.y, w.z);
       { const ti = A.tyreInfo, rim = !!ti && ti.T[n].state === 'rim', sq = rim ? 1 : 1 - (w.sag || 0) / tr; // (flat: the wheel squashed, its foot on the road; on the rim: no tyre)
@@ -614,5 +629,5 @@ export function createGlbCarMesh(opts) {
   function setDirt(v) { uni.uDirt.value = v; }
   parts.glassF = { holder: new THREE.Object3D(), mesh: new THREE.Object3D(), state: 0 }; parts.glassR = { holder: new THREE.Object3D(), mesh: new THREE.Object3D(), state: 0 };
   function redent(A) { applyDents(A.dents); lastDents = A.dents.length; } // (3 Dec: the replay's dents, the same number but others)
-  return { root, body, wheels, parts, update, sync, debris, reset, redent, tails: [], setDirt, paintMat: paint, siren: null, crew, spot, setWheelChange, setCheer(v, dt) { crewU.uCheer.value = v; crewU.uTime.value += dt || 0.016; } };
+  return { root, body, wheels, parts, update, sync, debris, reset, redent, tails: [], setDirt, paintMat: paint, siren: null, crew, spot, setGround(fn) { groundFn = fn; }, cabin: cabinSpot(), /* (step 66: the replay's onboard camera) */ setWheelChange, setCheer(v, dt) { crewU.uCheer.value = v; crewU.uTime.value += dt || 0.016; } };
 }

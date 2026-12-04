@@ -48,3 +48,17 @@ test('the hero spot (a hairpin) gets a camera that sees it', () => {
   const i = Math.round(hero / 2), dist = Math.hypot(P.x[i] - c.x, P.z[i] - c.z);
   assert.ok(dist < 45, 'close to the hero spot: ' + dist.toFixed(1));
 });
+
+// (step 66) the director: five kinds of shot, 4-8 s, never the same kind twice running, the whole replay covered, the same cut each time
+import { planShots, SHOTS } from '../src/replay.js';
+test('the director mixes the shots and covers the replay', () => {
+  const n = 30 * 180, times = new Float32Array(n), dist = new Float32Array(n);
+  for (let i = 0; i < n; i++) { times[i] = i / 30; dist[i] = i / 30 * 25; } // (3 minutes at 90 km/h)
+  const cams = []; for (let d = 0; d < dist[n - 1]; d += 150) cams.push({ d0: d, d1: d + 150, kind: (d / 150) % 4 === 3 ? 'heli' : 'tv' });
+  const S = planShots(times, dist, cams, [1200, 3000], 7);
+  assert.equal(S[0].t0, 0); assert.ok(Math.abs(S[S.length - 1].t1 - times[n - 1]) < 1e-6);
+  for (let k = 1; k < S.length; k++) { assert.ok(Math.abs(S[k].t0 - S[k - 1].t1) < 1e-9); assert.notEqual(S[k].kind, S[k - 1].kind); }
+  for (const sh of S.slice(0, -1)) assert.ok(sh.t1 - sh.t0 >= 3 - 1e-9 && sh.t1 - sh.t0 <= 12, 'shot length ' + (sh.t1 - sh.t0));
+  const kinds = new Set(S.map((x) => x.kind)); for (const k of SHOTS.kinds) assert.ok(kinds.has(k), 'uses ' + k);
+  assert.deepEqual(planShots(times, dist, cams, [1200, 3000], 7), S); // (rewinding: the same cut)
+});

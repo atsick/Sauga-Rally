@@ -802,7 +802,7 @@ export function createFoliage(world, colorAt, renderer) {
         const rq = world.nearestRoad(x, z, hw + 12);
         if (!rq || rq.d < hw + 1.3) continue;
         if (world.ditchAt && world.ditchAt(rq.idx, rq.t, rq.side) > 0.3 && rq.d - hw - 0.4 < 2.7) { x += nx * 1.6; z += nz * 1.6; } // (not in the ditch: on its bank)
-        if (world.forestAt(x, z) > 0.3 || world.surfaceAt(x, z) !== SURF.GRASS || world.nearestTrack(x, z, world.TW + 2) || world.waterAt(x, z) > -1e8) continue;
+        if (world.forestAt(x, z) > 0.3 || world.surfaceAt(x, z) !== SURF.GRASS || (world.openTrack || world.nearestTrack)(x, z, world.TW + 2) || world.waterAt(x, z) > -1e8) continue;
         let near = false;
         for (const v of world.villages) if (Math.hypot(v.x - x, v.z - z) < 45) near = true;
         if (near) continue;

@@ -135,11 +135,17 @@ function buildBody(name) {
   return bodyMeshes[name];
 }
 var audioReady = false; // (the first car is set before the sound exists)
+// (step 65) THE GROUND AS DRAWN under a tyre (the model cars stand their wheels on it, carglb.js): scene.js groundAt, i.e. without the
+// +-3.5 cm noise car.js adds to the gravel for its feel, and on the drawn road / strip / terrain. In the quarry: its own ground.
+function drawnGround(x, z) {
+  return inQuarry ? quarry.heightAt(x, z) : sc.groundAt(x, z);
+}
 function setBody(name, noSave) {
   if (!BODY_NAMES.includes(name)) name = RALLY ? BODY_NAMES[0] : 'rally';
   if (carMesh) showMesh(carMesh, false);
   bodyName = name;
   carMesh = buildBody(name);
+  if (RALLY && carMesh.setGround) carMesh.setGround(drawnGround);
   if (audioReady) audio.setCar(name, car.P.redline); // (29 Nov) each car sounds like itself
   showMesh(carMesh, true);
   if (!noSave) try { localStorage.setItem('rally_body', name); } catch (e) { /* private mode */ }
@@ -748,7 +754,7 @@ const stageFx = RALLY ? createStageFx(world, scene) : null;
 gate = RALLY ? buildGate(scene, world) : null; // (step 62: the tunnel to the old quarry)
 // (step 52) the replay after a stage (replay.js): recorded during the run, played on the result card with L
 let replayDirt = 0, replayDebris = null;
-const replay = RALLY ? createReplay({ car, world,
+const replay = RALLY ? createReplay({ car, world, cabin: () => (carMesh.cabin ? { body: carMesh.body, p: carMesh.cabin } : null), // (step 66: the onboard shot)
   knock: { fall: (b) => knock(b, true), stand: (b) => world.breakables.unfold(b), settle: (b) => world.breakables.fold(scene, b) },
   dirt: { get: () => dirtAmt, set: (v) => { dirtAmt = v; } }, redent: () => { if (carMesh.redent) carMesh.redent(car); },
   heroes: () => (stageFx ? [stageFx.heroes.hairpin && stageFx.heroes.hairpin.s, ...stageFx.heroes.fords.map((f) => f.s), stageFx.heroes.crest && stageFx.heroes.crest.s, ...(world.jumps || []).map((J) => J.s)].filter((v) => v > 0) : []),

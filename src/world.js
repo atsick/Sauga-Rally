@@ -494,10 +494,16 @@ export function createWorld(seed = 11, opt = {}) {
     }
     return SURF.TARMAC;
   }
+  // (4 Dec, step 67, Ats: 'the hidden entrances are very very obvious ... make them more hidden, so when just racing I might ignore and pass
+  // them') THE HIDDEN PATHS (the hidden jumps' and the quarry's) start as plain roadside: their first HIDE_IN metres from the stage road are
+  // not drawn, grow grass and drive as grass (the ground under them is still cleared and level, so the way in is there if you know it).
+  // openTrack = nearestTrack without that part (the surface, the grass, the drawn ground); trees and the height use the whole path.
+  const HIDE_IN = 15;
+  function openTrack(x, z, maxD) { const tr = nearestTrack(x, z, maxD); return tr && tracks[tr.ti].hidden && (tr.k + tr.t) * DS < HIDE_IN ? null : tr; }
   function surfaceAt(x, z) {
     const r = nearestRoad(x, z, halfW);
     if (r) return roadSurfAt(r.s);
-    const tr = nearestTrack(x, z, TW);
+    const tr = openTrack(x, z, TW);
     if (tr) return tr.surf;
     for (const f of features) {
       const d = Math.hypot(x - f.x, z - f.z);
@@ -844,7 +850,7 @@ export function createWorld(seed = 11, opt = {}) {
     road: { rx, rz, ry, tx, tz, curv }, jumps,
     spawn, villages, houses, poles,
     baseH, heightAt, surfaceAt, roadSurfAt, nearestRoad, roadYAt,
-    tracks, TW, nearestTrack, features, featureMask, waterAt, pois, crates, bumps, hiddenJumps, quarryGate,
+    tracks, TW, nearestTrack, openTrack, HIDE_IN, features, featureMask, waterAt, pois, crates, bumps, hiddenJumps, quarryGate,
     treesInCell, TC, inHouse, collideCircle, addCollider, addWall, get extraColliders() { return extraCount; }, forestAt,
     N,
   };

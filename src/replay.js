@@ -104,6 +104,39 @@ export function planCameras(path, env, heroes = [], R = REPLAY) {
   return cams;
 }
 
+// (4 Dec, step 66, Ats: 'only one type of camera ... recording the passing car exactly the same way every time, which makes my head hurt
+// after a minute ... from the side of the road, from up in the air, an FPV drone like in WRC footage, from inside the car behind the crew')
+// THE DIRECTOR: the replay cuts between five kinds of shot, 4-8 s each, never the same kind twice running: ROADSIDE (the planned TV
+// cameras above), TRACKING (a camera moving along the verge beside the car), HELI (high, slowly circling), DRONE (an FPV drone low behind the
+// car, banking through the turns) and ONBOARD (behind the driver and co-driver, out through the windscreen). A hairpin, ford, crest or jump
+// coming up gets the roadside camera placed for it. Seeded by the recording, so rewinding shows the same cut. Pure (test/replay.test.mjs).
+//   times: the sample times (s); dist: the car's distance along its path at each sample; cams: planCameras; heroD: hero distances
+export const SHOTS = { kinds: ['tv', 'track', 'drone', 'heli', 'onboard'], w: [0.3, 0.2, 0.2, 0.12, 0.18], len: [4, 8], name: { tv: 'ROADSIDE', track: 'TRACKING', drone: 'DRONE', heli: 'HELICOPTER', onboard: 'ONBOARD' } };
+export function planShots(times, dist, cams, heroD = [], seed = 1) {
+  const n = times.length, T = n ? times[n - 1] : 0, out = [];
+  let r = (seed >>> 0) || 1; const rnd = () => { r ^= r << 13; r ^= r >>> 17; r ^= r << 5; return (r >>> 0) / 4294967296; };
+  const at = (t) => { let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (times[m] <= t) lo = m; else hi = m; } return lo; };
+  const camAt = (d) => { if (!cams || !cams.length) return null; let k = 0; while (k + 1 < cams.length && cams[k + 1].d0 <= d) k++; return cams[k]; };
+  let t = 0, last = '';
+  while (t < T - 0.01) {
+    let L = SHOTS.len[0] + rnd() * (SHOTS.len[1] - SHOTS.len[0]);
+    const d0 = dist[at(t)], d1 = dist[at(Math.min(T, t + L))];
+    const hero = heroD.some((h) => h > d0 - 5 && h < d1 + 30); // (something to see: the camera placed for it)
+    const tvOk = (() => { const c = camAt(d0); return !!c && c.kind === 'tv'; })();
+    let kind;
+    if (hero && tvOk && last !== 'tv') kind = 'tv';
+    else {
+      let sum = 0; const w = SHOTS.kinds.map((k, i) => { const v = k === last || (k === 'tv' && !tvOk) ? 0 : SHOTS.w[i]; sum += v; return v; });
+      let x = rnd() * sum; kind = SHOTS.kinds[SHOTS.kinds.length - 1];
+      for (let i = 0; i < w.length; i++) { if (x < w[i]) { kind = SHOTS.kinds[i]; break; } x -= w[i]; }
+    }
+    if (kind === 'tv') { const c = camAt(d0); if (c) { const k = times[at(t)], tEnd = times[Math.min(n - 1, dist.findIndex((v) => v >= c.d1) < 0 ? n - 1 : dist.findIndex((v) => v >= c.d1))]; L = Math.max(3, Math.min(L + 3, tEnd - k)); } }
+    if (T - (t + L) < 2.5) L = T - t; // (no short shot left at the end)
+    out.push({ t0: t, t1: t + L, kind }); last = kind; t += L;
+  }
+  return out;
+}
+
 // the tree crowns near the path, on a 2 m grid: the top height in each cell
 export function crownGrid(world, path, reach = 60) {
   const G = new Map(), TC = world.TC || 7, seen = new Set(), key = (i, j) => i * 100003 + j;
@@ -128,7 +161,7 @@ export function crownGrid(world, path, reach = 60) {
 
 const fmtT = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
 
-export function createReplay({ car, world, heroes, onEnd, dirt, redent, knock }) {
+export function createReplay({ car, world, heroes, onEnd, dirt, redent, knock, cabin }) {
   const cap = Math.ceil(REPLAY.hz * 60 * REPLAY.maxMin);
   let buf = new Float32Array(STRIDE * 2048), n = 0, acc = 0, tail = 0, rec = false, armed = false, done = false, fin = false;
   // (3 Dec, Ats: 'it shows the damage from the start as it was when I finished') THE DAMAGE AS IT CAME: a snapshot each time it changes
@@ -136,8 +169,10 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent, knock })
   // sparks, the bang, the shake, a part flying off), played again when the replay passes them
   let snaps = [], sig = '', events = [], trees = [], knocks = []; // (step 57: the posts and tape knocked over) // [{ i, dents, parts, w }], [{ i, e }], [{ i, t }] (step 56: the snapped trees)
   let playing = false, paused = false, t = 0, cams = null, camI = 0, tv = true, saved = null, savedDmg = null, snapAt = -1, lastI = -1, dist = null;
+  let shots = null, path = null, mode = 'auto', shotI = -1; // (step 66: the director's cut; C picks one kind, or the game's own camera)
+  const MODES = ['auto', 'tv', 'track', 'drone', 'heli', 'onboard', 'chase'];
   const cur = new Float32Array(STRIDE), keep = new Float32Array(STRIDE);
-  const look = { x: 0, y: 0, z: 0, fov: 30, heli: null, init: false };
+  const look = { x: 0, y: 0, z: 0, fov: 30, heli: null, init: false, p: null, side: 1, orb: 0, near: 0, kind: '' };
   // the screen: REPLAY in the corner, the TV caption, the keys
   const el = document.createElement('div');
   el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:30;display:none;font-family:system-ui,Segoe UI,Arial,sans-serif;color:#fff';
@@ -146,11 +181,12 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent, knock })
       <div style="background:#c8102e;padding:8px 12px;font-weight:bold;font-size:17px;display:flex;align-items:center" data-st></div>
       <div style="background:#111d;padding:6px 14px;min-width:210px"><div style="font-size:13px;opacity:.75" data-name></div><div style="display:flex;gap:16px;align-items:baseline"><b style="font-size:24px;font-variant-numeric:tabular-nums" data-t></b><span style="font-size:15px;opacity:.9;font-variant-numeric:tabular-nums" data-v></span></div></div>
     </div>
-    <div style="position:absolute;left:50%;bottom:12px;transform:translateX(-50%);font-size:13px;opacity:.8;text-shadow:0 1px 4px #000;white-space:nowrap" data-keys>Space pause · &larr; &rarr; 10 s · C camera · Enter / Esc / L end</div>`;
+    <div style="position:absolute;left:50%;bottom:12px;transform:translateX(-50%);font-size:13px;opacity:.8;text-shadow:0 1px 4px #000;white-space:nowrap" data-keys>Space pause · &larr; &rarr; 10 s · C camera · Enter / Esc / L end</div>
+    <div style="position:absolute;right:28px;top:24px;font-size:13px;letter-spacing:2px;font-weight:bold;opacity:.85;text-shadow:0 1px 4px #000;text-align:right" data-cam></div>`;
   document.body.appendChild(el);
   const q = (s) => el.querySelector(s);
 
-  function clear() { n = 0; acc = 0; tail = 0; done = false; fin = false; snaps = []; sig = ''; events = []; trees = []; knocks = []; cams = null; dist = null; }
+  function clear() { n = 0; acc = 0; tail = 0; done = false; fin = false; snaps = []; sig = ''; events = []; trees = []; knocks = []; cams = null; dist = null; shots = null; path = null; }
   const dmgNow = () => ({ dents: car.dents.slice(), parts: Object.assign({}, car.parts), w: car.wheels.map((w) => w.dmg || 0) });
   function setDmg(D) {
     car.dents.length = 0; for (const x of D.dents) car.dents.push(x);
@@ -183,11 +219,13 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent, knock })
     const d = new Float32Array(n), x = new Float32Array(n), z = new Float32Array(n), y = new Float32Array(n), s = new Float32Array(n);
     for (let i = 0; i < n; i++) { const o = i * STRIDE; x[i] = buf[o + HEAD]; y[i] = buf[o + HEAD + 1]; z[i] = buf[o + HEAD + 2]; s[i] = buf[o + 1]; d[i] = i ? d[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]) : 0; }
     dist = d;
-    const path = { x, z, y, d };
+    path = { x, z, y, d };
     const H = heroes ? heroes() : [];
     const heroD = H.map((hs) => { for (let i = 0; i < n; i++) if (s[i] >= hs) return d[i]; return -1; }).filter((v) => v > 0).sort((a, b) => a - b);
     const blocked = world.treesInCell ? crownGrid(world, path) : () => false;
     cams = planCameras(path, { heightAt: world.heightAt, blocked, halfW: world.halfW }, heroD);
+    const times = new Float32Array(n); for (let i = 0; i < n; i++) times[i] = i / REPLAY.hz;
+    shots = planShots(times, d, cams, heroD, (n * 2654435761) ^ Math.round((d[n - 1] || 0) * 10));
   }
   function apply() { // the recording at time t into the car
     const T = t * REPLAY.hz, i = Math.min(n - 2, Math.floor(T)), f = clamp(T - i, 0, 1);
@@ -215,7 +253,7 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent, knock })
     if (world.treeReplay) for (const v of trees) world.treeReplay.stand(v.t); // (step 56: up again until the car comes)
     if (knock) for (const v of knocks) knock.stand(v.b);
     saved = new Float32Array(STRIDE); readCar(car, saved, HEAD); if (car.smoke) { saved[2] = car.smoke.amount; saved[3] = car.smoke.dark; } savedDmg = dmgNow(); saved[4] = dirt ? dirt.get() : 0;
-    playing = true; paused = false; t = 0; camI = 0; tv = true; snapAt = -1; lastI = -1; look.init = false; look.heli = null;
+    playing = true; paused = false; t = 0; camI = 0; tv = mode !== 'chase'; shotI = -1; snapAt = -1; lastI = -1; look.init = false; look.heli = null; look.p = null;
     q('[data-st]').textContent = (info && info.short) || ''; q('[data-name]').textContent = (info && info.name) || '';
     el.style.display = 'block';
     apply();
@@ -223,7 +261,7 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent, knock })
   }
   function stop() {
     if (!playing) return;
-    playing = false; el.style.display = 'none';
+    playing = false; el.style.display = 'none'; if (camRef) plain(camRef);
     if (world.treeReplay) for (const v of trees) world.treeReplay.settle(v.t);
     if (knock) for (const v of knocks) knock.settle(v.b);
     writeCar(car, saved, HEAD); if (car.smoke) { car.smoke.amount = saved[2]; car.smoke.dark = saved[3]; } setDmg(savedDmg); if (dirt) dirt.set(saved[4]); car.events.length = 0;
@@ -240,28 +278,76 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent, knock })
     q('[data-dot]').style.opacity = paused ? 0.25 : (t * 1.2) % 1 < 0.6 ? 1 : 0.35;
   }
   // the view: after the game's own camera, so it can be left to it (C)
+  // (step 66) the onboard shot tilts the camera with the car and brings the near plane in (the crew are 0.6 m away); put back for the rest
+  let camRef = null;
+  function plain(cam) { if (look.near) { cam.near = look.near; look.near = 0; cam.updateProjectionMatrix(); } cam.up.set(0, 1, 0); }
+  const V = (x, y, z) => ({ x, y, z });
+  function pathAt(T) { // the recorded path at sample time T (fractional), or the car's own place
+    if (!path) return V(car.px, car.y, car.pz);
+    const i = clamp(Math.floor(T), 0, n - 1), j = Math.min(n - 1, i + 1), f = clamp(T - i, 0, 1);
+    return V(path.x[i] + (path.x[j] - path.x[i]) * f, path.y[i] + (path.y[j] - path.y[i]) * f, path.z[i] + (path.z[j] - path.z[i]) * f);
+  }
   function camera(cam, dt) {
-    if (!playing || !tv || !cams || !cams.length) return false;
+    camRef = cam;
+    if (!playing || !tv || !cams || !cams.length) { if (playing) { plain(cam); q('[data-cam]').textContent = 'CHASE CAM · C'; } return false; }
     const T = t * REPLAY.hz, i = Math.min(n - 1, Math.floor(T)), dd = dist[i];
+    // the kind of shot now: the director's (auto) or the one picked with C
+    let kind = mode;
+    if (mode === 'auto') { let k = Math.max(0, shotI); if (!shots || !shots.length) kind = 'tv'; else { while (k + 1 < shots.length && shots[k + 1].t0 <= t) k++; while (k > 0 && shots[k].t0 > t) k--; if (k !== shotI) { shotI = k; look.init = false; look.p = null; look.heli = null; } kind = shots[k].kind; } }
     let k = camI; while (k + 1 < cams.length && cams[k + 1].d0 <= dd) k++; while (k > 0 && cams[k].d0 > dd) k--;
-    const cut = k !== camI || !look.init; camI = k; const C = cams[k];
+    if (kind === 'tv' && cams[k].kind !== 'tv') kind = 'heli'; // (no roadside spot sees this stretch)
+    if (kind !== look.kind) { look.kind = kind; look.init = false; look.p = null; look.heli = null; }
+    const cut = (kind === 'tv' && k !== camI) || !look.init; camI = k; const C = cams[k];
+    q('[data-cam]').textContent = SHOTS.name[kind] + (mode === 'auto' ? ' · AUTO' : '') + ' · C';
+    const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw), rxv = -fz, rzv = fx; // (forward, right)
     const tx = car.px, ty = car.y + 0.7, tz = car.pz;
-    let px, py, pz;
-    if (C.kind === 'heli') { // (a slow helicopter behind and to the side, high up)
-      const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw);
-      const wx = tx - fx * 26 + fz * 12, wz = tz - fz * 26 - fx * 12, wy = Math.max(ty + 18, world.heightAt(wx, wz) + 14);
+    const ease = (a, b, rate) => { const kk = cut ? 1 : 1 - Math.exp(-dt * rate); a[0] += (b[0] - a[0]) * kk; a[1] += (b[1] - a[1]) * kk; a[2] += (b[2] - a[2]) * kk; return a; };
+    if (kind === 'onboard') { // behind the driver and co-driver, looking out ahead; the horizon tilts with the car
+      const cb = cabin && cabin(); if (!cb) { look.kind = ''; return false; }
+      cb.body.updateWorldMatrix(true, false); const E = cb.body.matrixWorld.elements, P = cb.p;
+      const W = (x, y, z) => [E[0] * x + E[4] * y + E[8] * z + E[12], E[1] * x + E[5] * y + E[9] * z + E[13], E[2] * x + E[6] * y + E[10] * z + E[14]];
+      const buzz = Math.min(1, Math.abs(car.speed) / 30) * 0.004, sh = Math.sin(t * 53) * buzz, sv = Math.cos(t * 41) * buzz;
+      const p = W(P[0] + sh, P[1] + sv, P[2]), a = W(P[0], P[1] - 0.35, P[2] - 25);
+      if (!look.near) { look.near = cam.near; cam.near = 0.06; cam.updateProjectionMatrix(); }
+      cam.up.set(E[4], E[5], E[6]);
+      cam.position.set(p[0], p[1], p[2]); cam.lookAt(a[0], a[1], a[2]);
+      if (Math.abs(cam.fov - 68) > 0.01) { cam.fov = 68; cam.updateProjectionMatrix(); }
+      look.init = true; return true;
+    }
+    plain(cam);
+    let px, py, pz, fov = null, upTilt = 0;
+    if (kind === 'heli') { // high, a long lens, slowly circling round the car
+      look.orb += dt * 0.09;
+      const R = 34, ang = Math.atan2(fx, fz) + 2.3 + look.orb, wx = tx + Math.sin(ang) * R, wz = tz + Math.cos(ang) * R;
+      const wy = Math.max(ty + 26, world.heightAt(wx, wz) + 20);
       if (cut || !look.heli) look.heli = [wx, wy, wz];
-      const h = look.heli, kk = 1 - Math.exp(-dt * 1.2); h[0] += (wx - h[0]) * kk; h[1] += (wy - h[1]) * kk; h[2] += (wz - h[2]) * kk;
-      [px, py, pz] = h;
+      [px, py, pz] = ease(look.heli, [wx, wy, wz], 1.2);
+    } else if (kind === 'drone') { // an FPV drone: low over the road behind the car, along its own line, banking into the turns
+      const lag = 0.42 * REPLAY.hz, b = pathAt(T - lag), b2 = pathAt(T - lag - 0.3 * REPLAY.hz);
+      const bob = 1.6 + Math.sin(t * 0.9) * 0.6 + Math.min(1.2, Math.abs(car.speed) / 40);
+      const want = [b.x, Math.max(b.y + bob, world.heightAt(b.x, b.z) + 1.1), b.z];
+      if (!look.p) look.p = want.slice();
+      [px, py, pz] = ease(look.p, want, 5);
+      // bank: how fast its line turns
+      const h1 = Math.atan2(tx - b.x, tz - b.z), h0 = Math.atan2(b.x - b2.x, b.z - b2.z); let dh = h1 - h0; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      upTilt = clamp(dh * 0.9, -0.35, 0.35); fov = 82;
+    } else if (kind === 'track') { // a camera car / rail along the verge, a little behind and beside, low, a long lens
+      if (!look.p) { look.side = (Math.floor(t / 5) % 2) ? 1 : -1; }
+      const b = pathAt(T - 0.12 * REPLAY.hz), off = (world.halfW || 3) + 2.2;
+      const wx = b.x + rxv * look.side * off, wz = b.z + rzv * look.side * off, want = [wx, Math.max(world.heightAt(wx, wz) + 1.0, b.y + 0.6), wz];
+      if (!look.p) look.p = want.slice();
+      [px, py, pz] = ease(look.p, want, 3.5); fov = 34;
     } else { px = C.x; py = C.y; pz = C.z; }
     // the operator: the pan a little behind the car, the zoom to keep it the same size
-    const lk = cut ? 1 : 1 - Math.exp(-dt * 7);
-    look.x += (tx - look.x) * lk; look.y += (ty - look.y) * lk; look.z += (tz - look.z) * lk;
-    const dis = Math.hypot(tx - px, ty - py, tz - pz), fv = clamp((2 * Math.atan(REPLAY.zoom / dis) * 180) / Math.PI, REPLAY.fov[0], REPLAY.fov[1]);
+    const lk = cut ? 1 : 1 - Math.exp(-dt * (kind === 'drone' ? 9 : 7));
+    const ax = kind === 'drone' ? tx + fx * 6 : tx, az = kind === 'drone' ? tz + fz * 6 : tz, ay = kind === 'drone' ? ty - 0.3 : ty;
+    look.x += (ax - look.x) * lk; look.y += (ay - look.y) * lk; look.z += (az - look.z) * lk;
+    const dis = Math.hypot(tx - px, ty - py, tz - pz), fv = fov || clamp((2 * Math.atan(REPLAY.zoom / dis) * 180) / Math.PI, REPLAY.fov[0], REPLAY.fov[1]);
     look.fov = cut ? fv : look.fov + (fv - look.fov) * (1 - Math.exp(-dt * 3));
     look.init = true;
-    const sway = C.kind === 'tv' ? 0.04 : 0.15, w = t * 0.7;
+    const sway = kind === 'tv' ? 0.04 : kind === 'track' ? 0.06 : kind === 'drone' ? 0.02 : 0.15, w = t * 0.7;
     cam.position.set(px, py, pz);
+    if (upTilt) { const vx = look.x - px, vz = look.z - pz, l = Math.hypot(vx, vz) || 1; cam.up.set((-vz / l) * Math.sin(upTilt), Math.cos(upTilt), (vx / l) * Math.sin(upTilt)); } // (world up turned about the view line)
     cam.lookAt(look.x + Math.sin(w * 1.3) * sway, look.y + Math.sin(w * 1.7 + 1) * sway, look.z + Math.cos(w) * sway);
     if (Math.abs(cam.fov - look.fov) > 0.01) { cam.fov = look.fov; cam.updateProjectionMatrix(); }
     return true;
@@ -271,7 +357,7 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent, knock })
     if (code === 'Space') paused = !paused;
     else if (code === 'ArrowRight') { t = Math.min(len() - 0.05, t + 10); look.init = false; lastI = -1; }
     else if (code === 'ArrowLeft') { t = Math.max(0, t - 10); look.init = false; lastI = -1; }
-    else if (code === 'KeyC') { tv = !tv; look.init = false; }
+    else if (code === 'KeyC') { mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length]; tv = mode !== 'chase'; look.init = false; look.p = null; look.heli = null; shotI = -1; }
     else if (code === 'Enter' || code === 'NumpadEnter' || code === 'Escape' || code === 'KeyL' || code === 'Backspace') stop();
     return true; // (no other key works during the replay)
   }
@@ -281,6 +367,6 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent, knock })
   return {
     record, play, treeBroke, knocked, stop, step, camera, key,
     get ready() { return (done || rec) && !playing && n > REPLAY.hz * 2; }, get playing() { return playing; }, get tv() { return tv; },
-    get s() { return playing ? cur[1] : 0; }, get length() { return len(); }, get cams() { return cams; }, get samples() { return n; },
+    get s() { return playing ? cur[1] : 0; }, get length() { return len(); }, get cams() { return cams; }, get shots() { return shots; }, get mode() { return mode; }, get samples() { return n; },
   };
 }
