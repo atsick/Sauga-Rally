@@ -11,15 +11,15 @@ The sandbox can reach the Maa-amet services itself (Ats allowed gsavalik.envir.e
 - **Code:** GitHub `atsick/Sauga-Rally`, branch `main` (the git remote is lowercase `atsick/sauga-rally`; both work).
 - **Play:** https://atsick.github.io/Sauga-Rally/ (GitHub Pages serves `play/gravel-road-rally.html`; it can lag a few minutes after a push and the browser may cache it). Ats plays it on his MacBook Pro 2015 in Chrome/Safari, mostly on the **Low** preset.
 - **Development log:** `NOTES.md` in the repo (also copied into this Project as `NOTES.md`): every step, why, the numbers, what was not checked, and a `## NEXT:` line.
-- **State now:** step 71 (4 Dec 2026): five stages (SS5 Metsküla-Kildu, a night stage, added from open map data the sandbox fetched itself). The menus read "Version: step 71 · 4 Dec" (`src/version.js`); bump it each step that changes the game.
+- **State now:** step 72 (4 Dec 2026): six stages; SS6 (the final, 28 km Kildu - Suure-Jaani) and SS5 (Metsküla-Kildu, at night) from open map data the sandbox fetched itself. The menus read "Version: step 72 · 4 Dec" (`src/version.js`); bump it each step that changes the game.
 
 ## Getting the code in a new chat (Claude Code on the web)
 
 1. `add_repo` with owner `atsick`, repo `Sauga-Rally`, access `push`; clone to `/home/claude/sauga-rally`; then `register_repo_root`.
 2. `cd /home/claude/sauga-rally && npm i`
 3. Build: `node build.mjs` writes `dist/gravel-road-rally.html` (the rally game) and `dist/gravel-road.html` (the older open-world game). Before committing, `cp dist/gravel-road-rally.html play/gravel-road-rally.html` (that is what Pages serves).
-4. Unit tests: `node --test test/*.test.mjs` (104 passing at step 71).
-5. Performance (the Low preset must not get slower): `bash tools/perf4.sh dist/gravel-road-rally.html`. Step-71 numbers (draw calls / triangles): SS1 105 / 215,646, SS2 143 / 181,017, SS3 138 / 232,441, SS4 118 / 210,121, SS5 95 / 197,066; textures ~130 MB. `STAGES_PERF="4"` measures one stage. Takes ~8 min.
+4. Unit tests: `node --test test/*.test.mjs` (105 passing at step 72).
+5. Performance (the Low preset must not get slower): `bash tools/perf4.sh dist/gravel-road-rally.html`. Step-72 numbers (draw calls / triangles): SS1 105 / 215,022, SS2 144 / 174,775, SS3 138 / 231,665, SS4 119 / 204,685, SS5 96 / 191,557, SS6 113 / 259,239; textures ~130 MB. `STAGES_PERF="4"` measures one stage. Takes ~8 min.
 6. Headless browser: puppeteer-core with `executablePath: '/usr/bin/google-chrome'`, args `--no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`. Runs ~10 fps. `tools/headless-example.mjs` is a worked example (load a stage, start, drive by stepping the physics in the page, retire, replay, screenshots). URL params: `?q=low&weather=sun&wchange=none&stage=0..3`. Set `localStorage.rally_radio = 'loop'` (no internet in the sandbox).
 7. Commit as `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit`, push with `git -c push.negotiate=true push origin HEAD:main`, and end commit messages with the attribution lines the session's system reminder gives.
 
@@ -38,7 +38,7 @@ The sandbox can reach the Maa-amet services itself (Ats allowed gsavalik.envir.e
 - `rally.js` (1072): the rally flow and all its pages: main menu (Continue / Rally / Single stage / Free drive / ...), season, car, service, grid, countdown, run, done, results; states `ready count run done free`; `retire()` and the WRECKED card; the free drive (`freeDrive`, `endFree`, `freeRoam` from the main menu); difficulty, rivals' times, pace notes on/off, save / continue (`rally_event_save_v1`), Super Rally.
 - `car.js` (442): the physics (Pacejka-like tyres in `tire.js`, suspension, AWD diff, ABS, damage, dents, parts). `collideCircle(x, z, r, y)` gets the body's bottom (jumping over things, step 59).
 - `world.js` (852): terrain `heightAt` (incl. `bumps`: jumps and kickers), surfaces, the stage road, side tracks (`addTrack`), trees per cell, houses, colliders with tops, the **hidden jumps** (`hiddenJumps`, step 61) and the **quarry tunnel path** (`quarryGate`, step 62).
-- `stages.js` + `stagegeo.js` + `src/geo/sauga1-5.js`: the five stages from open map data (SS1 Uru, SS2 Kõidama, SS3 Suure-Jaani, SS4 Vastemõisa, SS5 Metsküla-Kildu at night).
+- `stages.js` + `stagegeo.js` + `src/geo/sauga1-6.js`: the six stages from open map data (SS1 Uru, SS2 Kõidama, SS3 Suure-Jaani, SS4 Vastemõisa, SS5 Metsküla-Kildu at night, SS6 the 28 km final to Suure-Jaani).
 - `scene.js` (980), `foliage.js` (1024: trees, grass, verges, the snapped-tree fall and `treeReplay`), `houses.js`, `textures.js`, `post.js`, `mirror.js`, `fx.js` (dust, skids, sparks), `audio.js`, `music.js`, `radio.js` (5 stations).
 - `stagefx.js` (613): stage furniture, crowds, tape, banners, hero moments (hairpin crowd, fords, hidden crest); `people.js` / `figures.js` (spectators; they jump aside from the car in the shader, step 58).
 - `carmesh.js` (2015) / `carglb.js`: the cars' looks (dents, parts, dirt), `redent()` for the replay.
@@ -55,11 +55,11 @@ localStorage: `rally_tune_v1` (car setup), `rally_tune_mode`, `rally_handling`, 
 
 ## What the game has now (short)
 
-Five stages from real map data (SS5 at night); 12 crews with personalities and four difficulties; weather that changes, tyres, spares, service park, repairs; damage, dents, faults, retiring only after a huge crash (step 55 lines) with **Drive on for fun** afterwards (no clock, F repairs free); pace notes; save and continue; road sweeping; hero moments; **replay** with TV cameras; 5 radio stations; posts and tape that break; spectators who jump aside; jump over trees/houses; **jump meter** with records; **hidden jumps** (2-3 per stage); **Free drive** on the main menu; **the old quarry** through a tunnel on every stage (SUUR HÜPE, VEEHÜPE, the bowl, the ash hill, the drowned prison, VÄLJAPÄÄS signs out).
+Six stages from real map data (SS5 at night, SS6 the 28 km final); 12 crews with personalities and four difficulties; weather that changes, tyres, spares, service park, repairs; damage, dents, faults, retiring only after a huge crash (step 55 lines) with **Drive on for fun** afterwards (no clock, F repairs free); pace notes; save and continue; road sweeping; hero moments; **replay** with TV cameras; 5 radio stations; posts and tape that break; spectators who jump aside; jump over trees/houses; **jump meter** with records; **hidden jumps** (2-3 per stage); **Free drive** on the main menu; **the old quarry** through a tunnel on every stage (SUUR HÜPE, VEEHÜPE, the bowl, the ash hill, the drowned prison, VÄLJAPÄÄS signs out).
 
-## Next (as of step 71)
+## Next (as of step 72)
 
-His playtest of SS5 (the night beams, the finish at the gate) and of step 70. Then SS6 (his GPX + video; the sandbox fetches the map data itself: `tools/stagegeo/README.md` + NOTES 'Rally step 71'), then two rallies with championship points (25-17-15-12-10-8-6-4-2-1, Super Sunday 5-4-3-2-1, Power Stage 5-4-3-2-1), then the yellow Solar replaced by a model he downloads.
+His playtest of SS5-SS6. Then his list (4 Dec) in order: (1) dust / rain spray / realistic puddles + snow particles when driving through snow, (2) road evolution (dirt dragged onto asphalt, a drying line after rain, the line and ruts visible; the start order and gravel sweeping exist since step 50), then two rallies with championship points (25-17-15-12-10-8-6-4-2-1, Super Sunday 5-4-3-2-1, Power Stage 5-4-3-2-1), a second rally around Tartu (5 stages: in town, Raadi, Kõrveküla, Vahi, Lähte), the yellow Solar replaced.
 
 ## (older) Next as of step 62
 

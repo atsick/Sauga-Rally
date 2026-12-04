@@ -679,7 +679,9 @@ export function createScene(world, renderer) {
     };
     const END = world.closed === false ? M - 1 : M; // (an open stage road ends at its last sample; the loop joins back to sample 0)
     for (let i = 1; i <= END; i++) {
-      if (i === END || world.roadSurfAt(i * DS + DS * 0.5) !== world.roadSurfAt(start * DS + DS * 0.5)) {
+      // (step 72) a long stretch of one surface is cut every ~1.2 km, so only the pieces in view are drawn (a 28 km stage drew
+      // 17 km of asphalt ribbon wherever it was: 40k triangles for the road alone)
+      if (i === END || i - start >= 400 || world.roadSurfAt(i * DS + DS * 0.5) !== world.roadSurfAt(start * DS + DS * 0.5)) {
         flush(start, i);
         start = i;
       }

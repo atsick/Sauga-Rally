@@ -260,3 +260,32 @@ test('stage 5 (SS5 Metsküla-Kildu; 4 Dec: from open map data, a night stage): t
   assert.ok(side(10200, 1, 40) > 0.4 && side(10200, -1, 40) > 0.4, 'forest both sides at 10.2 km');
   assert.ok(side(5300, 1, 60) < 0.3 && side(5300, -1, 60) < 0.3, 'open fields at 5.3 km');
 });
+
+test('stage 6 (SS6 the final, Kildu-Suure-Jaani; 4 Dec: from open map data, 28 km): from SS1\'s start house through its gate to Suure-Jaani, LiDAR heights, gravel then asphalt with lines, three splits, every building off the road, the measured trees', () => {
+  const S6 = STAGES[5], W6 = createWorld(11, { stage: S6 }), R6 = W6.road, S1 = STAGES[0], S4 = STAGES[3];
+  assert.equal(S6.id, 'sauga6'); assert.equal(W6.closed, false); assert.ok(S6.geo && S6.pts.length === 569, 'the ETAK centre line (569 points) and the map data');
+  const m = (a, b) => Math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 58400);
+  assert.ok(m(S6.pts[0], S1.pts[0]) < 3 && m(S6.pts[S6.pts.length - 1], S4.pts[0]) < 300, 'starts at SS1\'s house, ends by SS4\'s start in Suure-Jaani');
+  assert.ok(Math.abs(W6.stage.gate - 66) < 3 && W6.stage.startS < W6.stage.gate, 'the gate as in SS1');
+  assert.ok(W6.stage.finishS > 27900 && W6.L - W6.stage.finishS > 150, 'finish ' + W6.stage.finishS + ', road ' + W6.L.toFixed(0));
+  assert.ok(Math.abs(S6.km - W6.stage.finishS / 1000) < 0.01, 'km on the cards = the finish');
+  assert.ok(S6.splits.length === 3 && S6.splits.every((s, k) => s > (k ? S6.splits[k - 1] : 0) && s < S6.finishS));
+  let k = 0; for (let i = 5; i < W6.M - 5; i++) k = Math.max(k, Math.abs(R6.curv[i]));
+  assert.ok(1 / k > 6.0, 'tightest corner ' + (1 / k).toFixed(1) + ' m');
+  assert.ok(Math.abs(R6.ry[0] - S1.pts[0][2]) < 0.6, 'start height ' + R6.ry[0].toFixed(2));
+  let g = 0; for (let i = 10; i < W6.M - 10; i++) g = Math.max(g, Math.abs(R6.ry[i + 10] - R6.ry[i - 10]) / 60);
+  assert.ok(g < 0.09, 'steepest grade over 60 m ' + (g * 100).toFixed(1) + ' % (Savimäe, 9.55 km)');
+  for (const [s, nm] of [[100, 'GRAVEL'], [5000, 'GRAVEL'], [10300, 'GRAVEL'], [10500, 'TARMAC'], [20000, 'TARMAC'], [28000, 'TARMAC']]) assert.equal(W6.roadSurfAt(s), SURF[nm], 'surface at ' + s);
+  assert.ok(W6.houses.length > 400, 'buildings ' + W6.houses.length);
+  for (const h of W6.houses) {
+    const c = Math.cos(h.rot), sn = Math.sin(h.rot);
+    for (let i = 0; i < W6.M; i += 2) { const dx = R6.rx[i] - h.x, dz = R6.rz[i] - h.z; if (dx * dx + dz * dz > 6400) continue; const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      assert.ok(Math.hypot(Math.max(0, Math.abs(lx) - h.w / 2), Math.max(0, Math.abs(lz) - h.d / 2)) > W6.halfW, h.kind + ' on the road at s ' + i * W6.DS); }
+    for (const LK of W6.lakes) assert.ok(LK.sd(h.x, h.z) > -2, 'no house in ' + LK.name);
+  }
+  for (const LK of W6.lakes) for (let i = 0; i < W6.M; i += 3) assert.ok(LK.sd(R6.rx[i], R6.rz[i]) > W6.halfW, 'road out of ' + LK.name + ' at ' + i * W6.DS);
+  assert.deepEqual(W6.villages.map((v) => v.name), ['Metsküla', 'Ivaski', 'Lemmakõnnu', 'Ilbaku', 'Kildu', 'Võlli', 'Arjadi', 'Ängi', 'Suure-Jaani']);
+  const seen = new Set(); let nt = 0;
+  for (let i = 0; i < W6.M; i++) for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) { const cx = Math.floor(R6.rx[i] / W6.TC) + a, cz = Math.floor(R6.rz[i] / W6.TC) + b, key = cx + ',' + cz; if (seen.has(key)) continue; seen.add(key); nt += W6.treesInCell(cx, cz).length; }
+  assert.ok(nt > 3000, 'trees within ~35 m: ' + nt);
+});
