@@ -103,6 +103,7 @@ export function createCar(world, params) {
     car.px = x; car.pz = z; car.yaw = yaw;
     car.vx = car.vz = car.vy = 0; car.yawRate = car.pitchRate = car.rollRate = 0;
     car.pitch = car.roll = 0; car.thr = car.brk = car.str = 0; car.gear = 1; car.shiftTimer = 0;
+    car.airT = 0; car.landT = 0; car.wallCD = 0; // (step 70: time in the air; the settling time after a big landing; a bank hit's cool-down)
     car.y = world.heightAt(x, z) + P.cgHeight + 0.02;
     for (const w of wheels) { w.omega = 0; w.hPrev = null; w.N = 0; }
     car.rpm = P.idle;
@@ -198,7 +199,7 @@ export function createCar(world, params) {
     car.delta = delta;
 
     // ----- wheel contact and suspension -----
-    let ng = 0, sumN = 0, sumNLon = 0, sumNLat = 0;
+    let ng = 0, sumN = 0, sumNLon = 0, sumNLat = 0, wallHit = 0; // (step 70: how much faster than 45 deg the ground rose under a front wheel)
     for (let i = 0; i < 4; i++) {
       const W = wheels[i];
       const wx = car.px + W.lon * fx_ + W.lat * rx_;
@@ -209,7 +210,12 @@ export function createCar(world, params) {
       const zc = car.y + W.lon * car.pitch + W.lat * car.roll;
       const comp = P.lfree + (W.front ? P.rideF || 0 : P.rideR || 0) - (zc - (h + P.wheelR - W.sag));
       if (W.hPrev === null) W.hPrev = h;
-      const dh = (h - W.hPrev) / dt;
+      let dh = (h - W.hPrev) / dt;
+      // (step 70) THE GROUND RISES AT MOST AS STEEPLY AS 45 DEGREES UNDER A WHEEL: a bank face (a riverbed's far side, a canyon's lip) hit at
+      // speed rose 50-80 m/s under the wheels, the dampers turned that into a kick and the car flew 45-90 m up. A ramp or a kicker (up to
+      // 45 deg) launches as before; the rest of a steeper face is a hit on the front (wallHit, after the wheels). Gentle ground: untouched.
+      const dhMax = Math.max(8, Math.hypot(car.vx, car.vz)); // (8 m/s: creeping over a kerb or a ditch edge is never a launch: untouched)
+      if (dh > dhMax) { if (W.front) wallHit = Math.max(wallHit, dh - dhMax); dh = dhMax; }
       W.hPrev = h; W.h = h; W.surf = surf;
       const vcomp = -(car.vy + W.lon * car.pitchRate + W.lat * car.rollRate - dh);
       W.comp = comp; W.vcomp = vcomp; W.zc = zc;
@@ -217,8 +223,11 @@ export function createCar(world, params) {
       let F = 0;
       if (comp > 0) {
         const soft = 1 - 0.5 * W.dmg;
-        F = (W.front ? P.kF : P.kR) * soft * comp + (vcomp > 0 ? P.cBump : P.cReb) * soft * vcomp;
-        if (comp > P.bumpStart) F += P.kBump * (comp - P.bumpStart);
+        // (step 70) for a moment after a big landing (car.landT) the dampers hold the rebound back and the bump stop gives back a quarter of
+        // what it took (rubber, not a spring): before, a car that fell 20 m bounced 4 m up again. Otherwise exactly as before (x 1).
+        const land = car.landT > 0;
+        F = (W.front ? P.kF : P.kR) * soft * comp + (vcomp > 0 ? P.cBump * (land ? 1.6 : 1) : P.cReb * (land ? 3.5 : 1)) * soft * vcomp;
+        if (comp > P.bumpStart) F += P.kBump * (comp - P.bumpStart) * (land && vcomp < 0 ? 0.25 : 1);
       }
       W.F = F;
     }
@@ -247,6 +256,14 @@ export function createCar(world, params) {
     slopeR = ((hAt[1] + hAt[3]) / 2 - (hAt[0] + hAt[2]) / 2) / P.track;
     car.groundedCount = ng;
     car.airborne = ng === 0;
+    // (step 70) a bank face too steep to drive up: a hit on the front (once per face): the car loses speed into it and takes the damage
+    if (car.wallCD > 0) car.wallCD -= dt;
+    if (wallHit > 4 && !(car.wallCD > 0)) {
+      const sp = Math.hypot(car.vx, car.vz), vi = Math.min(sp, wallHit * 0.6), sev = clamp((0.5 * m * vi * vi) / P.impactEnergyFull, 0, 1);
+      if (sp > 1) { const k = Math.max(0.15, 1 - (vi / sp) * 0.75); car.vx *= k; car.vz *= k; }
+      car.wallCD = 0.4;
+      if (sev > 0.02) { applyDamage(sev, 2, 0, 0, -1, vi); car.lastImpact = vi; car.events.push({ type: 'impact', speed: vi, lon: 2, lat: 0, kind: 6, bank: true, sev }); }
+    }
 
     // ----- drivetrain -----
     const R = P.wheelR;
@@ -373,6 +390,32 @@ export function createCar(world, params) {
     // vertical, pitch, roll
     car.vy += ((sumN - m * G) / m) * dt;
     car.y += car.vy * dt;
+    // (4 Dec, step 70, Ats: 'after flying high it falls to the ground and bounces back up like on a trampoline, and keeps bouncing, with
+    // not much damage') LANDINGS. (1) THE FLOOR: past the suspension's travel (+ 8 cm of tyre) the body is on the ground: it stops there
+    // (a 6 % bounce), it is lifted out instead of sinking up to 1.7 m in, and the suspension settles (landT). Before, the springs and the
+    // bump stops took the whole fall and gave it back. (2) THE DAMAGE of a landing from the speed it came down at: the suspension takes
+    // the first 5 m/s; then like a crash (a 3 m drop a scratch, 20 m about half a wreck, 50 m+ a wreck), at the end that hit first, and the
+    // suspension of every wheel. Normal driving and small jumps (under ~1.5 m) are not touched.
+    if (ng === 0) car.airT += dt;
+    else {
+      if (car.airT > 0.3) {
+        const uF = car.vx * fx_ + car.vz * fz_, vL = Math.max(0, slopeF * uF - car.vy), sev = // (how fast it comes down onto the ground's slope: a downhill landing is soft, like a ski jump)
+          clamp((0.5 * m * Math.max(0, vL - 5) ** 2 * 1.25) / P.impactEnergyFull, 0, 1);
+        if (vL > 6.5) car.landT = 0.8; // (from a ~2 m drop up: the small jumps land exactly as before)
+        if (sev > 0.02) {
+          const lon = car.pitch < -0.12 ? 2 : car.pitch > 0.12 ? -2 : 0;
+          if (lon) applyDamage(sev, lon, 0, 0, 0, vL); else { applyDamage(sev * 0.8, 1.9, 0, 0, 0, vL); applyDamage(sev * 0.8, -1.9, 0, 0, 0, vL); }
+          for (const w of wheels) w.dmg = Math.min(1, w.dmg + sev * 0.45);
+          car.lastImpact = vL;
+          car.events.push({ type: 'impact', speed: vL, lon, lat: 0, kind: 5, land: true, sev });
+        }
+      }
+      car.airT = 0;
+    }
+    if (car.landT > 0) car.landT -= dt;
+    { let deep = 0; // (the body is on the ground when BOTH wheels of an axle are past their travel; one wheel on a rock is the bump stop's job)
+      for (const [i, j] of [[0, 1], [2, 3]]) { const lim = P.lfree + (i === 0 ? P.rideF || 0 : P.rideR || 0) + 0.08, o = Math.min(wheels[i].comp, wheels[j].comp) - lim; if (o > deep) deep = o; }
+      if (deep > 0) { car.y += deep; if (car.vy < 0) car.vy *= -0.06; car.pitchRate *= 0.5; car.rollRate *= 0.5; car.landT = Math.max(car.landT, 0.5); } }
     const pitchAcc = (sumNLon + sumFu * P.cgHeight) / P.inertiaPitch;
     // (15 Nov, asked for by Ats) in a fast bend on a grippy road the car lifted both inner wheels and rode along on the outer two,
     // balanced there. Now the part of the cornering force that tips the body is capped at rollCap (0.8) of what it takes to lift the

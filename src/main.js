@@ -683,7 +683,7 @@ function wreckCheck(e) {
   if (faults) faults.impact(eff, e.lon, e.lat); // (step 49: the crashes that can lead to mechanical trouble later)
   const broken = car.wheels.filter((w) => w.dmg >= WRECK.wheel).length;
   if (eff < WRECK.sus || (eff < WRECK.hit && broken < WRECK.wheels)) return;
-  const what = e.kind === 1 ? 'a tree' : e.kind === 3 ? 'a building' : e.rock ? 'a boulder' : 'a post or a rail', kmh = Math.round(e.speed * 3.6);
+  const what = e.land ? 'the ground from high up' : e.bank ? 'a steep bank' : e.kind === 1 ? 'a tree' : e.kind === 3 ? 'a building' : e.rock ? 'a boulder' : 'a post or a rail', kmh = Math.round(e.speed * 3.6); // (step 70: landings and banks)
   rally.retire((eff >= WRECK.hit ? 'into ' + what + ' at ' + kmh + ' km/h' : 'the suspension broken: ' + what + ' at ' + kmh + ' km/h'));
 }
 function handleEvents() {
