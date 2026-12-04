@@ -27,6 +27,7 @@ import { createFaults } from './faults.js';
 import { createReplay } from './replay.js';
 import { createBreakables } from './breakables.js';
 import { createQuarry, buildGate } from './quarry.js';
+import { createQuarryGames } from './quarrygames.js';
 import { makePaceNotes, createPaceHud, addNotes } from './pacenotes.js';
 import { createStageCare } from './stagecare.js';
 import { createBreakage } from './breakage.js';
@@ -91,7 +92,7 @@ setTyre(tyreId);
 const { scene, camera } = sc;
 // (step 62) the car drives on the world it is in: the stage, or the old quarry (quarry.js) while inside it; the stage's tunnel gate is
 // solid while it is closed
-let inQuarry = false, quarry = null, gate = null;
+let inQuarry = false, quarry = null, gate = null, qGames = null; // (step 82: qGames = the quarry's bowl laps, drift score, hill climb)
 const carWorld = Object.create(world);
 carWorld.heightAt = (x, z) => (inQuarry ? quarry.heightAt(x, z) : world.heightAt(x, z));
 carWorld.surfaceAt = (x, z) => (inQuarry ? quarry.surfaceAt(x, z) : world.surfaceAt(x, z));
@@ -901,11 +902,12 @@ function fadeDo(fn) { if (qBusy) return; qBusy = true; fadeEl.style.opacity = '1
 function enterQuarry() {
   fadeDo(() => {
     if (!quarry) quarry = createQuarry({ scene, world, breakables: world.breakables });
+    if (!qGames) qGames = createQuarryGames({ announce: hudUI.announce });
     quarry.build(); qFrozen = { x: camera.position.x, z: camera.position.z }; qMist = sc.mist; sc.setMist(0); // (no morning mist down in the pit)
     const v = Math.min(car.speed, 14), sp = quarry.spawn; inQuarry = true;
     car.reset(sp.x, sp.z, sp.yaw); car.vx = -Math.sin(sp.yaw) * v; car.vz = -Math.cos(sp.yaw) * v; for (const w of car.wheels) w.omega = v / 0.31;
     fx.clearSkids(); cam.init = false; document.getElementById('mapw').style.visibility = 'hidden';
-    hudUI.announce('VANA KARJÄÄR', 'the old quarry · two record jumps · the way out: the tunnel (follow VÄLJAPÄÄS)', 'good');
+    hudUI.announce('VANA KARJÄÄR', 'the old quarry · record jumps · RINGRADA laps and drift in the bowl · MÄKITÕUS hill climb · the way out: VÄLJAPÄÄS', 'good');
   });
 }
 function leaveQuarry(quiet) {
@@ -1165,6 +1167,7 @@ function frame(now) {
       jumpMeter(steps * STEP);
       if (gate) { const free = !!rally && rally.state === 'free'; gate.setOpen(free); if (free && !inQuarry && !qBusy && gate.at(car.px, car.pz)) enterQuarry(); }
       if (inQuarry && !qBusy && quarry.atExit(car.px, car.pz)) leaveQuarry();
+      if (qGames) qGames.update(steps * STEP, car, inQuarry && !qBusy && !!rally && rally.state === 'free'); // (step 82)
     }
     if (traffic) traffic.update(dt, { camera, night: sc.state.night });
     if (police) police.update(dt, { camera });
@@ -1354,5 +1357,5 @@ const menu = createMenu({
   running: () => !!(rally && (rally.state === 'run' || rally.state === 'count')), inEvent: () => !!(rally && rally.event),
   restart: () => { if (rally) rally.restart(); }, toMain: () => { if (rally) rally.toMain(); },
 });
-window.__game = { get rally() { return rally; }, replay, tyres, breakage, audio, radio, paceNotes, paceHud, faults, get heroes() { return stageFx && stageFx.heroes; }, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
+window.__game = { get rally() { return rally; }, get qGames() { return qGames; }, get quarry() { return quarry; }, enterQuarry, get inQuarry() { return inQuarry; }, replay, tyres, breakage, audio, radio, paceNotes, paceHud, faults, get heroes() { return stageFx && stageFx.heroes; }, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
 setTimeout(start, 30);

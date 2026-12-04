@@ -41,6 +41,17 @@ const HILL = { x: 0, z: 312, r: 92, h: 19 };
 const J1 = { z: -105, lip: 0, run: -130 }; // SUUR HÜPE: along +x
 const J2 = { x: 110, lip: -36 }; // VEEHÜPE: along +z
 const at = (a, d) => { const q = 1 + d / 200; return [AX * q * Math.cos(a), AZ * q * Math.sin(a)]; };
+const radial = (a) => { const x = AX * Math.cos(a), z = AZ * Math.sin(a), l = Math.hypot(x, z); return [x / l, z / l]; }; // (d grows this way)
+// (4 Dec, step 82, Ats picked from the list: bowl laps + a drift score, and a hill climb) THE GAMES, timed by quarrygames.js (local frame):
+//   bowl: the lap line across the ring on the bowl's south side (r0-r1 from its centre);
+//   climb: up the three haul roads to the rim: start across the first at d = start, gates in order (the foot and the top of each road),
+//   the finish across the last at d = finish; the yellow arrows on the benches point to the next road's foot
+export const GAMES = {
+  bowl: { x: BOWL.x, z: BOWL.z, r0: 24, r1: 46, rIn: 20, rOut: 56 },
+  climb: { start: -36, finish: 108, gates: [{ ar: RAMPS[0].ar, d: 16 }, { ar: RAMPS[1].ar, d: 16 }, { ar: RAMPS[1].ar, d: 68 }, { ar: RAMPS[2].ar, d: 56 }, { ar: RAMPS[2].ar, d: 108 }],
+    arrows: [[RAMPS[0].ar - 0.12, 24, -1], [-3.25, 24, -1], [RAMPS[1].ar - 0.1, 62, -1], [1.3, 62, -1]] }, // [angle, d, the way along the bench (-1: angle down)]
+  at, radial, AX, AZ,
+};
 
 export function createQuarry({ scene, world, breakables, noise }) {
   const N = noise || world.N, X0 = Q.X0, Z0 = Q.Z0;
@@ -122,7 +133,7 @@ export function createQuarry({ scene, world, breakables, noise }) {
   function build() {
     if (group) { show(true); return; }
     group = new THREE.Group(); api.group = group;
-    const atlas = signAtlas(), WHITE = [0.75, 0.125];
+    const atlas = signAtlas(8), WHITE = whiteUV(8);
     // ---- the ground: one grid, 4 m, coloured by what it is (limestone layers on the walls, gravel, grass, ash, the lake bed) ----
     const G = 3.5, x0 = -441, x1 = 441, z0 = -399, z1 = 399, nx = Math.round((x1 - x0) / G) + 1, nz = Math.round((z1 - z0) / G) + 1;
     const pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2), idx = new Uint32Array((nx - 1) * (nz - 1) * 6);
@@ -174,10 +185,10 @@ export function createQuarry({ scene, world, breakables, noise }) {
     { const tx = PR.x + 30, tz = PR.z + 16; box(tx, tz, -0.6, 3.4, 9, 3.4, 0.2, 0xb9b2a4); box(tx, tz, 8.4, 4.4, 0.3, 4.4, 0.2, 0x5a5048); box(tx, tz, 8.7, 4, 1.4, 0.2, 0.2, 0x6a5f55); m.gable(tx, 10.1, tz, 4.6, 4.6, 1.6, 0.2, 0x3f3a36); solid(tx, tz, 2.4, 10.5); }
     // SUUR HÜPE: the kicker's planks and posts, the landing hill's edge boards, its board
     kicker(m, (u) => [J1.lip + u, J1.z], [0, 1], 18, 3.4, 4.9, gy);
-    sign(m, J1.run + 6, J1.z + 9, gy(J1.run + 6, J1.z + 9), [-1, 0], 3, 'big');
+    sign(m, J1.run + 6, J1.z + 9, gy(J1.run + 6, J1.z + 9), [-1, 0], 3, 'big', 8);
     // VEEHÜPE
     kicker(m, (u) => [J2.x, J2.lip + u], [1, 0], 14, 2.6, 3.9, gy);
-    sign(m, J2.x + 8, J2.lip - 40, gy(J2.x + 8, J2.lip - 40), [0, -1], 4, 'big');
+    sign(m, J2.x + 8, J2.lip - 40, gy(J2.x + 8, J2.lip - 40), [0, -1], 4, 'big', 8);
     // machines: an excavator (by the floor's south-west), a dumper truck, a conveyor up the north-west wall, a container, a crusher
     excavator(m, -150, -40, gy(-150, -40), 0.7); solid(-150, -40, 3.6, 7);
     dumper(m, -110, 78, gy(-110, 78), 2.2); solid(-110, 78, 3.2, 4);
@@ -202,12 +213,27 @@ export function createQuarry({ scene, world, breakables, noise }) {
     // the way out: VÄLJAPÄÄS signs (the arrow towards the next step of the way: the floor's west end, the haul roads down)
     const R = RAMPS.map((r) => ({ lo: at(r.ar, r.d0 + 6), hi: at(r.ar, r.d1 - 4) }));
     const W0 = [-205, 0];
-    const exitSign = (p, to) => { const dx = to[0] - p[0], dz = to[1] - p[1], l = Math.hypot(dx, dz); sign(m, p[0], p[1], gy(p[0], p[1]), [dx / l, dz / l], 0, 'exit'); };
+    const exitSign = (p, to) => { const dx = to[0] - p[0], dz = to[1] - p[1], l = Math.hypot(dx, dz); sign(m, p[0], p[1], gy(p[0], p[1]), [dx / l, dz / l], 0, 'exit', 8); };
     exitSign([150, -60], W0); exitSign([120, 60], W0); exitSign([-60, -40], W0); exitSign([-60, 70], W0); exitSign([60, -130], W0);
     exitSign(at(-2.5 + 0.075, 24), R[0].lo); exitSign(at(-2.0, 22), R[0].hi); exitSign(at(-3.0, 22), R[0].hi); exitSign(at(2.3 + 0.07, 74), R[1].lo); exitSign(at(1.6, 22), R[0].hi); exitSign(at(2.8, 22), R[0].hi);
     exitSign(at(2.9, 62), R[1].hi); exitSign(at(0.35 + 0.06, 116), R[2].lo); exitSign(at(0.9, 62), R[1].hi); exitSign(at(-0.3, 62), R[1].hi);
     exitSign(at(1.4, 120), R[2].hi); exitSign(at(-0.7, 120), R[2].hi); exitSign([HILL.x + 10, HILL.z - 10], R[2].hi);
-    sign(m, -198, 10, gy(-198, 10), [-1, -0.45], 2, 'board'); // (the welcome board by the tunnel)
+    sign(m, -198, 10, gy(-198, 10), [-1, -0.45], 2, 'board', 8); // (the welcome board by the tunnel)
+    // (step 82) THE GAMES (quarrygames.js times them): the bowl's chequered line across the ring on its south side and the RINGRADA board;
+    // the hill climb's start line at the foot of the first haul road with the MÄKITÕUS board, yellow arrows along the benches to the next
+    // haul road, the FINIŠ line at the top of the last one, on the rim
+    const CHK = tileUV(11, 8);
+    const line = (P, A, B, wd) => { // a chequered strip on the ground from A to B (local), wd wide
+      const L = Math.hypot(B[0] - A[0], B[1] - A[1]), n = Math.max(1, Math.round(L)), ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L, px = uz * wd / 2, pz = -ux * wd / 2; // (wound to face up)
+      for (let k = 0; k < n; k++) { const a0 = [A[0] + ux * L * k / n, A[1] + uz * L * k / n], a1 = [A[0] + ux * L * (k + 1) / n, A[1] + uz * L * (k + 1) / n], y = (x, z) => gy(x, z) + 0.14; // (over the ground grid's straight pieces)
+        m.texQuad([a0[0] - px, y(a0[0] - px, a0[1] - pz), a0[1] - pz], [a1[0] - px, y(a1[0] - px, a1[1] - pz), a1[1] - pz], [a1[0] + px, y(a1[0] + px, a1[1] + pz), a1[1] + pz], [a0[0] + px, y(a0[0] + px, a0[1] + pz), a0[1] + pz], CHK); } };
+    { const G2 = GAMES.bowl; line(null, [BOWL.x, BOWL.z - G2.r0], [BOWL.x, BOWL.z - G2.r1], 1.6); sign(m, BOWL.x + 9, BOWL.z - 54, gy(BOWL.x + 9, BOWL.z - 54), [0, 1], 8, 'big', 8); }
+    { const C = GAMES.climb, rd = (r) => radial(r.ar), tg = (r) => { const v = radial(r.ar); return [-v[1], v[0]]; };
+      for (const [g, d, hw] of [[C.gates[0], C.start, 6.5], [C.gates[C.gates.length - 1], C.finish, 6.5]]) { const p = at(g.ar, d), t = tg(g); line(null, [p[0] - t[0] * hw, p[1] - t[1] * hw], [p[0] + t[0] * hw, p[1] + t[1] * hw], 1.4); }
+      { const r = C.gates[0], p = at(r.ar, C.start - 4), t = tg(r), v = rd(r); sign(m, p[0] + t[0] * 9.5, p[1] + t[1] * 9.5, gy(p[0] + t[0] * 9.5, p[1] + t[1] * 9.5), [-v[0], -v[1]], 9, 'big', 8); }
+      { const r = C.gates[C.gates.length - 1], p = at(r.ar, C.finish + 3), t = tg(r), v = rd(r); sign(m, p[0] + t[0] * 9.5, p[1] + t[1] * 9.5, gy(p[0] + t[0] * 9.5, p[1] + t[1] * 9.5), [-v[0], -v[1]], 10, 'big', 8); }
+      for (const [a, d, sg] of C.arrows) { const p = at(a, d), q = at(a + sg * 0.1, d), dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz); sign(m, p[0], p[1], gy(p[0], p[1]), [dx / l, dz / l], 12, 'exit', 8, 13); }
+    }
     const pm = new THREE.Mesh(m.build(), new THREE.MeshStandardMaterial({ vertexColors: true, map: atlas, roughness: 0.82, metalness: 0.05 }));
     pm.castShadow = true; pm.receiveShadow = true; group.add(pm);
     // ---- the forest round the rim, and birches on the benches (two instanced meshes) ----
@@ -278,8 +304,8 @@ function dumper(m, x, z, y, rot) {
   for (const [u, w] of [[-1.4, 2.2], [1.4, 2.2], [-1.4, -1.4], [1.4, -1.4]]) { const [px, pz] = P(u, w); m.cone(px, y, pz, 0.6, 0.6, 0.5, 10, 0x1a1a1a); }
 }
 // a sign on two posts; dir = the way its arrow points (exit) / the way it faces (big, board); tile = the atlas picture
-function sign(m, x, z, y, dir, tile, kind) {
-  const T = (i) => { const cx = (i % 2) * 512, cy = Math.floor(i / 2) * 256; return [cx / 1024, 1 - (cy + 256) / 1024, (cx + 512) / 1024, 1 - cy / 1024]; };
+function sign(m, x, z, y, dir, tile, kind, rows = 4, back) {
+  const T = (i) => tileUV(i, rows);
   { const l = Math.hypot(dir[0], dir[1]) || 1; dir = [dir[0] / l, dir[1] / l]; }
   const big = kind !== 'exit', w = big ? 4.4 : 2.4, h = w / 2, top = big ? 3.4 : 2.6;
   // exit: the board stands along dir (its front's right = dir: the arrow points the way); big: it faces dir
@@ -288,26 +314,39 @@ function sign(m, x, z, y, dir, tile, kind) {
   const V = (u, v, o) => [x + rx * u + fx * o, y + top - h + v, z + rz * u + fz * o];
   m.box(x, y + top - h / 2, z, 0.05, h, w, Math.atan2(rx, rz), 0x3a3a38); // (the board's back: along r)
   m.texQuad(V(-w / 2, 0, 0.04), V(w / 2, 0, 0.04), V(w / 2, h, 0.04), V(-w / 2, h, 0.04), T(tile));
-  m.texQuad(V(w / 2, 0, -0.04), V(-w / 2, 0, -0.04), V(-w / 2, h, -0.04), V(w / 2, h, -0.04), T(kind === 'exit' ? 1 : tile));
+  m.texQuad(V(w / 2, 0, -0.04), V(-w / 2, 0, -0.04), V(-w / 2, h, -0.04), V(w / 2, h, -0.04), T(back !== undefined ? back : kind === 'exit' ? 1 : tile));
 }
 // the atlas of the signs (1024 x 1024, 2 x 4 pictures of 512 x 256): 0 exit ->, 1 exit <-, 2 welcome, 3 SUUR HÜPE, 4 VEEHÜPE,
 // 5 the stage's small sign (VANA KARJÄÄR ->), 6 SULETUD, 7 white (for the plain colours)
-let ATLAS = null;
-export function signAtlas() {
-  if (ATLAS) return ATLAS;
-  const cv = document.createElement('canvas'); cv.width = cv.height = 512; const g = cv.getContext('2d'); g.scale(0.5, 0.5); // (drawn at 1024, kept at 512: 1 MB)
+// (step 82) inside the quarry the atlas has 8 rows (16 pictures; the stage's gate keeps the small 4-row one): 8 RINGRADA, 9 MÄKITÕUS,
+// 10 FINIŠ, 11 the chequered line, 12 MÄKITÕUS -> , 13 <- MÄKITÕUS, 14-15 free
+export const tileUV = (i, rows = 4) => { const cx = (i % 2) * 512, cy = Math.floor(i / 2) * 256, H = rows * 256; return [cx / 1024, 1 - (cy + 256) / H, (cx + 512) / 1024, 1 - cy / H]; };
+export const whiteUV = (rows = 4) => [0.75, 1 - 896 / (rows * 256)];
+const ATLASES = {};
+export function signAtlas(rows = 4) {
+  if (ATLASES[rows]) return ATLASES[rows];
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = rows * 128; const g = cv.getContext('2d'); g.scale(0.5, 0.5); // (drawn at 1024, kept at 512: 1 MB a 4 rows)
   const tile = (i, bg, fn) => { const cx = (i % 2) * 512, cy = Math.floor(i / 2) * 256; g.save(); g.translate(cx, cy); g.fillStyle = bg; g.fillRect(0, 0, 512, 256); g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 10; g.strokeRect(5, 5, 502, 246); fn(); g.restore(); };
   const arrow = (dir, col) => { g.fillStyle = col; g.save(); g.translate(dir > 0 ? 400 : 112, 128); g.scale(dir, 1); g.beginPath(); g.moveTo(70, 0); g.lineTo(0, -62); g.lineTo(0, -28); g.lineTo(-70, -28); g.lineTo(-70, 28); g.lineTo(0, 28); g.lineTo(0, 62); g.closePath(); g.fill(); g.restore(); };
   const txt = (t, x, y, size, col, align) => { g.fillStyle = col; g.font = `bold ${size}px Arial, sans-serif`; g.textAlign = align || 'center'; g.textBaseline = 'middle'; g.fillText(t, x, y); };
   tile(0, '#1f6b3a', () => { txt('VÄLJAPÄÄS', 190, 128, 54, '#fff'); arrow(1, '#fff'); });
   tile(1, '#1f6b3a', () => { txt('VÄLJAPÄÄS', 322, 128, 54, '#fff'); arrow(-1, '#fff'); });
-  tile(2, '#e9e4d6', () => { txt('VANA KARJÄÄR', 256, 52, 58, '#222'); txt('Secret quarry · free roam', 256, 108, 30, '#333'); txt('SUUR HÜPE · VEEHÜPE · the bowl · the ash hill', 256, 152, 24, '#5a3a1a'); txt('Exit: the tunnel (VÄLJAPÄÄS)', 256, 204, 30, '#1f6b3a'); });
+  tile(2, '#e9e4d6', () => { txt('VANA KARJÄÄR', 256, 52, 58, '#222'); txt('Secret quarry · free roam', 256, 108, 30, '#333'); txt('SUUR HÜPE · VEEHÜPE · RINGRADA · MÄKITÕUS', 256, 152, 24, '#5a3a1a'); txt('Exit: the tunnel (VÄLJAPÄÄS)', 256, 204, 30, '#1f6b3a'); });
   tile(3, '#f2c400', () => { txt('SUUR HÜPE', 256, 96, 80, '#111'); txt('the big jump · record', 256, 182, 34, '#111'); });
   tile(4, '#2fa7a0', () => { txt('VEEHÜPE', 256, 96, 84, '#fff'); txt('the water jump · record', 256, 182, 34, '#fff'); });
   tile(5, '#7a5a3a', () => { txt('VANA KARJÄÄR', 210, 128, 50, '#f0e6d0'); arrow(1, '#f0e6d0'); });
   tile(6, '#b02020', () => { txt('SULETUD', 256, 90, 76, '#fff'); txt('open in the free drive', 256, 176, 32, '#fff'); });
   tile(7, '#ffffff', () => {});
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; ATLAS = t; return t;
+  if (rows > 4) {
+    tile(8, '#1d3f8f', () => { txt('RINGRADA', 256, 88, 80, '#fff'); txt('the bowl · best lap · drift score', 256, 168, 32, '#fff'); txt('the lap starts at the chequered line', 256, 214, 24, '#d8e0f0'); });
+    tile(9, '#c8102e', () => { txt('MÄKITÕUS', 256, 84, 80, '#fff'); txt('hill climb · START', 256, 160, 38, '#fff'); txt('up the haul roads to the rim', 256, 210, 26, '#ffe0e0'); });
+    const chk = (x0, y0, w, h, n, m) => { for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { g.fillStyle = (i + j) % 2 ? '#111' : '#f4f4f0'; g.fillRect(x0 + i * w / n, y0 + j * h / m, w / n + 0.5, h / m + 0.5); } };
+    tile(10, '#f4f4f0', () => { chk(0, 0, 512, 40, 16, 2); chk(0, 216, 512, 40, 16, 2); txt('FINIŠ', 256, 116, 92, '#111'); txt('MÄKITÕUS', 256, 180, 28, '#333'); });
+    tile(11, '#fff', () => { chk(0, 0, 512, 256, 8, 4); });
+    tile(12, '#f2c400', () => { txt('MÄKITÕUS', 190, 128, 54, '#111'); arrow(1, '#111'); });
+    tile(13, '#f2c400', () => { txt('MÄKITÕUS', 322, 128, 54, '#111'); arrow(-1, '#111'); });
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; ATLASES[rows] = t; return t;
 }
 let GRAIN = null;
 function grainTex() { // a soft grey grain, so the ground is not flat colour
