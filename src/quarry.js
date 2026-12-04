@@ -50,8 +50,26 @@ export const GAMES = {
   bowl: { x: BOWL.x, z: BOWL.z, r0: 24, r1: 46, rIn: 20, rOut: 56 },
   climb: { start: -36, finish: 108, gates: [{ ar: RAMPS[0].ar, d: 16 }, { ar: RAMPS[1].ar, d: 16 }, { ar: RAMPS[1].ar, d: 68 }, { ar: RAMPS[2].ar, d: 56 }, { ar: RAMPS[2].ar, d: 108 }],
     arrows: [[RAMPS[0].ar - 0.12, 24, -1], [-3.25, 24, -1], [RAMPS[1].ar - 0.1, 62, -1], [1.3, 62, -1]] }, // [angle, d, the way along the bench (-1: angle down)]
+  // (step 83) SUUR HÜPE's distance boards (metres from the lip, both sides of the landing) and painted lines across the landing;
+  // VEEHÜPE's skipping game: the buoys and boards over the lake, from its lip along +z (the far shore about 100 m on)
+  jump1: { lip: J1.lip, z: J1.z, marks: [20, 30, 40, 50, 60, 70] },
+  water: { x: J2.x, lip: J2.lip, marks: [20, 40, 60, 80, 100] },
+  // (step 83) TEN HIDDEN THINGS round the quarry (found by driving up to them, kept in this browser): local x, z
+  items: [
+    { id: 'elk', name: 'the gold elk', x: HILL.x + 3, z: HILL.z - 2 },
+    { id: 'helmet', name: 'an old rally helmet', x: 8, z: -2 },
+    { id: 'wheel', name: 'a spare wheel', x: 0, z: 0, at: [2.7, 12, 4] },
+    { id: 'oil', name: 'a can of oil', x: 157, z: -129 },
+    { id: 'gnome', name: 'a garden gnome', x: 0, z: 0, at: [-0.5, 66, 0] },
+    { id: 'sign', name: 'the Tohvri road sign', x: 0, z: 0, at: [2.0, 140, 0] },
+    { id: 'hubcap', name: 'a lost hubcap', x: J1.lip + 96, z: J1.z + 11 },
+    { id: 'crate', name: 'a Sauga Saun crate', x: -67, z: -147 },
+    { id: 'antler', name: 'a moose antler', x: 0, z: 0, at: [1.6, 30, 0] },
+    { id: 'radio', name: 'an old radio', x: 0, z: 0, at: [-1.6, 70, 0] },
+  ],
   at, radial, AX, AZ,
 };
+for (const it of GAMES.items) if (it.at) { const [x, z] = at(it.at[0], it.at[1]), r = radial(it.at[0]); it.x = x - r[1] * it.at[2]; it.z = z + r[0] * it.at[2]; } // (beside a spot: across the radial)
 
 export function createQuarry({ scene, world, breakables, noise }) {
   const N = noise || world.N, X0 = Q.X0, Z0 = Q.Z0;
@@ -234,6 +252,42 @@ export function createQuarry({ scene, world, breakables, noise }) {
       { const r = C.gates[C.gates.length - 1], p = at(r.ar, C.finish + 3), t = tg(r), v = rd(r); sign(m, p[0] + t[0] * 9.5, p[1] + t[1] * 9.5, gy(p[0] + t[0] * 9.5, p[1] + t[1] * 9.5), [-v[0], -v[1]], 10, 'big', 8); }
       for (const [a, d, sg] of C.arrows) { const p = at(a, d), q = at(a + sg * 0.1, d), dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz); sign(m, p[0], p[1], gy(p[0], p[1]), [dx / l, dz / l], 12, 'exit', 8, 13); }
     }
+    // (step 83) the distance boards: a number on a post (both faces), n = the distance in metres
+    const numUV = (n) => { const L = [20, 30, 40, 50, 60, 70, 80, 100], k = L.indexOf(n), r = tileUV(14 + (k >> 2), 8), q = k & 3, du = (r[2] - r[0]) / 2, dv = (r[3] - r[1]) / 2;
+      return [r[0] + (q % 2) * du, r[3] - (Math.floor(q / 2) + 1) * dv, r[0] + (q % 2 + 1) * du, r[3] - Math.floor(q / 2) * dv]; };
+    const numBoard = (x, z, y, fx, fz, n, post) => { const rx = fz, rz = -fx, w = 1.4, h = 0.7, top = post || 1.5;
+      m.box(x, y + top / 2, z, 0.1, top, 0.1, 0, 0x5a5a56);
+      const V = (u, v, o) => [x + rx * u + fx * o, y + top - h + v, z + rz * u + fz * o];
+      m.texQuad(V(-w / 2, 0, 0.06), V(w / 2, 0, 0.06), V(w / 2, h, 0.06), V(-w / 2, h, 0.06), numUV(n)); m.texQuad(V(w / 2, 0, -0.06), V(-w / 2, 0, -0.06), V(-w / 2, h, -0.06), V(w / 2, h, -0.06), numUV(n)); };
+    const stripe = (A, B, wd, col) => { const L = Math.hypot(B[0] - A[0], B[1] - A[1]), n = Math.max(1, Math.round(L)), ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L, px = uz * wd / 2, pz = -ux * wd / 2, y = (x, z) => gy(x, z) + 0.13;
+      for (let k = 0; k < n; k++) { const a0 = [A[0] + ux * L * k / n, A[1] + uz * L * k / n], a1 = [A[0] + ux * L * (k + 1) / n, A[1] + uz * L * (k + 1) / n];
+        m.quad([a0[0] - px, y(a0[0] - px, a0[1] - pz), a0[1] - pz], [a1[0] - px, y(a1[0] - px, a1[1] - pz), a1[1] - pz], [a1[0] + px, y(a1[0] + px, a1[1] + pz), a1[1] + pz], [a0[0] + px, y(a0[0] + px, a0[1] + pz), a0[1] + pz], col); } };
+    { const J = GAMES.jump1; for (const u of J.marks) { const x = J.lip + u, col = u >= 60 ? 0xd8452f : u >= 40 ? 0xf2c400 : 0xf0f0ea; stripe([x, J.z - 8], [x, J.z + 8], 0.35, col);
+      for (const sd of [-1, 1]) numBoard(x, J.z + sd * 10.5, gy(x, J.z + sd * 10.5), -1, 0, u); } }
+    { const Wt = GAMES.water; for (let u = 10; u <= 100; u += 10) for (const sd of [-1, 1]) { const x = Wt.x + sd * 7, z = Wt.lip + u; m.cone(x, Q.waterY - 0.25, z, 0.32, 0.06, 0.8, 8, 0xff6a1a); m.cone(x, Q.waterY + 0.42, z, 0.1, 0.02, 0.25, 6, 0xf4f4f0); }
+      for (const u of Wt.marks) numBoard(Wt.x + 9, Wt.lip + u, Q.waterY - 0.3, 0, -1, u, 2.0); }
+    // (step 83) the hidden things: their own small mesh, one range of it each (a found one is folded to a point; one draw call)
+    const im = new Mesher({ uv: WHITE }), itemRange = {};
+    for (const it of GAMES.items) {
+      const y = gy(it.x, it.z), x = it.x, z = it.z, s0 = im.pos.length;
+      if (it.id === 'elk') { im.box(x, y + 0.4, z, 1.4, 0.8, 1.4, 0, 0x8a8478); const G2 = 0xd4af37; im.box(x, y + 1.55, z, 1.2, 0.5, 0.42, 0.5, G2); for (const [a, b] of [[-0.42, -0.14], [-0.42, 0.14], [0.42, -0.14], [0.42, 0.14]]) im.box(x + a * Math.cos(0.5) + b * Math.sin(0.5), y + 1.05, z - a * Math.sin(0.5) + b * Math.cos(0.5), 0.1, 0.55, 0.1, 0.5, G2);
+        const hx = x + 0.66 * Math.cos(0.5), hz = z - 0.66 * Math.sin(0.5); im.box(hx, y + 1.82, hz, 0.3, 0.42, 0.26, 0.5, G2); im.box(hx + 0.2 * Math.cos(0.5), y + 1.9, hz - 0.2 * Math.sin(0.5), 0.5, 0.2, 0.2, 0.5, G2); im.box(x - 0.1 * Math.cos(0.5), y + 1.86, z + 0.1 * Math.sin(0.5), 0.5, 0.18, 0.4, 0.5, G2); // (the neck short and thick, the long head, the hump)
+        for (const sd of [-1, 1]) { im.box(hx + sd * 0.2 * Math.sin(0.5), y + 2.12, hz + sd * 0.2 * Math.cos(0.5), 0.06, 0.22, 0.06, 0.5, G2); im.box(hx + sd * 0.42 * Math.sin(0.5), y + 2.24, hz + sd * 0.42 * Math.cos(0.5), 0.36, 0.06, 0.46, 0.5, G2); } } // (the broad flat antlers)
+      else if (it.id === 'helmet') { im.cone(x, Q.waterY - 0.05, z, 0.16, 0.13, 0.12, 10, 0xf2f2ee); im.cone(x, Q.waterY + 0.07, z, 0.16, 0.04, 0.14, 10, 0xc8102e); im.box(x + 0.12, Q.waterY + 0.06, z, 0.06, 0.07, 0.2, 0, 0x22262c); }
+      else if (it.id === 'wheel') { im.cone(x, y, z, 0.31, 0.31, 0.2, 14, 0x1a1a1a); im.cone(x, y + 0.2, z, 0.19, 0.19, 0.01, 10, 0xb8bcc2); }
+      else if (it.id === 'oil') { im.cone(x, y, z, 0.14, 0.14, 0.34, 10, 0xc8202a); im.box(x + 0.08, y + 0.4, z, 0.04, 0.1, 0.04, 0, 0xd8c020); im.box(x, y + 0.36, z, 0.2, 0.03, 0.03, 0, 0x2a2a2a); }
+      else if (it.id === 'gnome') { im.cone(x, y, z, 0.16, 0.12, 0.3, 8, 0x2a5ab8); im.cone(x, y + 0.3, z, 0.1, 0.09, 0.12, 8, 0xf0d2b0); im.cone(x + 0.04, y + 0.24, z, 0.09, 0.02, 0.14, 8, 0xf4f4f0); im.cone(x, y + 0.42, z, 0.11, 0.0, 0.3, 8, 0xc8202a); }
+      else if (it.id === 'sign') { im.box(x, y + 1.0, z, 0.08, 2.0, 0.08, 0, 0x8a8a8a); im.box(x, y + 1.75, z, 0.06, 0.45, 1.3, 0.3, 0x1f4fb4); im.box(x + 0.035, y + 1.75, z, 0.02, 0.36, 1.18, 0.3, 0xf4f4f0); }
+      else if (it.id === 'hubcap') { im.cone(x, y + 0.01, z, 0.2, 0.17, 0.04, 14, 0xd8dce2); im.cone(x, y + 0.05, z, 0.06, 0.03, 0.02, 8, 0x9aa0a8); }
+      else if (it.id === 'crate') { im.box(x, y + 0.3, z, 0.8, 0.6, 0.6, 0.4, 0x9a7244); im.box(x, y + 0.3, z, 0.82, 0.14, 0.62, 0.4, 0x6a4a2a); }
+      else if (it.id === 'antler') { im.box(x, y + 0.1, z, 0.9, 0.06, 0.4, 0.8, 0xd8ccb0); for (let k = 0; k < 5; k++) im.box(x + (k - 2) * 0.16 * Math.cos(0.8), y + 0.25, z - (k - 2) * 0.16 * Math.sin(0.8), 0.05, 0.3, 0.05, 0, 0xd8ccb0); }
+      else if (it.id === 'radio') { im.box(x, y + 0.18, z, 0.6, 0.36, 0.22, 1.1, 0x5a3a24); im.box(x + 0.12 * Math.sin(1.1), y + 0.2, z + 0.12 * Math.cos(1.1), 0.36, 0.2, 0.02, 1.1, 0xd8c890); im.box(x, y + 0.5, z, 0.02, 0.3, 0.02, 0, 0xb8bcc2); }
+      itemRange[it.id] = [s0, im.pos.length];
+    }
+    const itemMesh = new THREE.Mesh(im.build(), new THREE.MeshStandardMaterial({ vertexColors: true, map: atlas, roughness: 0.6, metalness: 0.15 }));
+    itemMesh.castShadow = true; group.add(itemMesh);
+    api.hideItem = (id) => { const r = itemRange[id], p = itemMesh.geometry.attributes.position; if (!r) return; const a = p.array; for (let k = r[0]; k < r[1]; k += 3) { a[k] = a[r[0]]; a[k + 1] = a[r[0] + 1]; a[k + 2] = a[r[0] + 2]; } p.needsUpdate = true; };
+    for (const id of api.found || []) api.hideItem(id);
     const pm = new THREE.Mesh(m.build(), new THREE.MeshStandardMaterial({ vertexColors: true, map: atlas, roughness: 0.82, metalness: 0.05 }));
     pm.castShadow = true; pm.receiveShadow = true; group.add(pm);
     // ---- the forest round the rim, and birches on the benches (two instanced meshes) ----
@@ -319,7 +373,7 @@ function sign(m, x, z, y, dir, tile, kind, rows = 4, back) {
 // the atlas of the signs (1024 x 1024, 2 x 4 pictures of 512 x 256): 0 exit ->, 1 exit <-, 2 welcome, 3 SUUR HÜPE, 4 VEEHÜPE,
 // 5 the stage's small sign (VANA KARJÄÄR ->), 6 SULETUD, 7 white (for the plain colours)
 // (step 82) inside the quarry the atlas has 8 rows (16 pictures; the stage's gate keeps the small 4-row one): 8 RINGRADA, 9 MÄKITÕUS,
-// 10 FINIŠ, 11 the chequered line, 12 MÄKITÕUS -> , 13 <- MÄKITÕUS, 14-15 free
+// 10 FINIŠ, 11 the chequered line, 12 MÄKITÕUS -> , 13 <- MÄKITÕUS, 14-15 the distance numbers (a quarter each, step 83)
 export const tileUV = (i, rows = 4) => { const cx = (i % 2) * 512, cy = Math.floor(i / 2) * 256, H = rows * 256; return [cx / 1024, 1 - (cy + 256) / H, (cx + 512) / 1024, 1 - cy / H]; };
 export const whiteUV = (rows = 4) => [0.75, 1 - 896 / (rows * 256)];
 const ATLASES = {};
@@ -345,6 +399,9 @@ export function signAtlas(rows = 4) {
     tile(11, '#fff', () => { chk(0, 0, 512, 256, 8, 4); });
     tile(12, '#f2c400', () => { txt('MÄKITÕUS', 190, 128, 54, '#111'); arrow(1, '#111'); });
     tile(13, '#f2c400', () => { txt('MÄKITÕUS', 322, 128, 54, '#111'); arrow(-1, '#111'); });
+    // (step 83) the distance numbers: a quarter of a picture each (256 x 128): 14 = 20 / 30 / 40 / 50 m, 15 = 60 / 70 / 80 / 100 m
+    for (const [ti, list] of [[14, [20, 30, 40, 50]], [15, [60, 70, 80, 100]]]) tile(ti, '#111', () => list.forEach((n, q) => { const x = (q % 2) * 256, y = Math.floor(q / 2) * 128;
+      g.fillStyle = n >= 60 ? '#d8452f' : n >= 40 ? '#f2c400' : '#f4f4f0'; g.fillRect(x + 6, y + 6, 244, 116); txt(n + ' m', x + 128, y + 66, 72, '#111'); }));
   }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; ATLASES[rows] = t; return t;
 }

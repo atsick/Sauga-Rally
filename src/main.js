@@ -902,12 +902,13 @@ function fadeDo(fn) { if (qBusy) return; qBusy = true; fadeEl.style.opacity = '1
 function enterQuarry() {
   fadeDo(() => {
     if (!quarry) quarry = createQuarry({ scene, world, breakables: world.breakables });
-    if (!qGames) qGames = createQuarryGames({ announce: hudUI.announce });
+    if (!qGames) qGames = createQuarryGames({ announce: hudUI.announce, quarry });
+    quarry.found = qGames.found; // (step 83: the hidden things already found are not drawn)
     quarry.build(); qFrozen = { x: camera.position.x, z: camera.position.z }; qMist = sc.mist; sc.setMist(0); // (no morning mist down in the pit)
     const v = Math.min(car.speed, 14), sp = quarry.spawn; inQuarry = true;
     car.reset(sp.x, sp.z, sp.yaw); car.vx = -Math.sin(sp.yaw) * v; car.vz = -Math.cos(sp.yaw) * v; for (const w of car.wheels) w.omega = v / 0.31;
     fx.clearSkids(); cam.init = false; document.getElementById('mapw').style.visibility = 'hidden';
-    hudUI.announce('VANA KARJÄÄR', 'the old quarry · record jumps · RINGRADA laps and drift in the bowl · MÄKITÕUS hill climb · the way out: VÄLJAPÄÄS', 'good');
+    hudUI.announce('VANA KARJÄÄR', 'jumps · VEEHÜPE over the lake · RINGRADA · MÄKITÕUS · ' + qGames.found.length + ' / 10 hidden things · way out: VÄLJAPÄÄS', 'good');
   });
 }
 function leaveQuarry(quiet) {

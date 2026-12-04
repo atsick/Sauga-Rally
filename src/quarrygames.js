@@ -7,15 +7,19 @@
 //   (lost). Best slide kept.
 //   MÄKITÕUS, the hill climb: from the start line at the foot of the first haul road, through the five gates in order (the top of each
 //   road, the foot of the next: yellow arrows on the benches), to the FINIŠ line on the rim. Best time kept.
-// The best of each is kept in this browser (rally_quarry_v1). A small clock is shown at the top while one runs.
+//   (step 83) VEEHÜPE, skipping over the lake: from its lip, how far along the buoys the car gets before the water stops it (or 'ACROSS
+//   THE LAKE' on the far shore). Best kept. SUUR HÜPE's own distance is the jump meter's (main.js); its boards and lines are quarry.js'.
+//   (step 83) TEN HIDDEN THINGS: driving up to one (3.5 m) finds it ('FOUND: the gold elk · 3 / 10'); found ones stay found.
+// The best of each is kept in this browser (rally_quarry_v1). A small clock is shown at the top right while one runs.
 import { GAMES, Q } from './quarry.js';
 
 const KEY = 'rally_quarry_v1';
 const fmt = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return (m ? m + ':' + (s < 10 ? '0' : '') : '') + s.toFixed(m ? 1 : 2) + (m ? '' : ' s'); };
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
-export function createQuarryGames({ announce }) {
+export function createQuarryGames({ announce, quarry }) {
   let best = {}; try { best = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { best = {}; }
+  if (!Array.isArray(best.found)) best.found = [];
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(best)); } catch (e) { /* private mode */ } };
   const el = typeof document !== 'undefined' ? document.createElement('div') : null;
   if (el) { el.style.cssText = 'position:fixed;top:14px;right:16px;z-index:30;pointer-events:none;display:none;text-align:center;font:600 13px/1.25 system-ui,Arial,sans-serif;color:#fff;background:rgba(10,12,16,.58);border-radius:10px;padding:6px 16px 7px;text-shadow:0 1px 2px #000;min-width:170px'; document.body.appendChild(el); }
@@ -25,8 +29,10 @@ export function createQuarryGames({ announce }) {
   const lap = { on: false, t0: 0, acc: 0, prevA: 0 };
   const drift = { pts: 0, calm: 0, mult: 1, on: false };
   const climb = { on: false, t0: 0, next: 0, prevD: null };
+  const skip = { on: false, t0: 0, max: 0, wet: false };
+  const Wt = GAMES.water, ITEMS = GAMES.items;
   let lastV = 0, shown = '';
-  function reset() { lap.on = false; drift.on = false; drift.pts = 0; climb.on = false; climb.prevD = null; px = null; show(''); }
+  function reset() { lap.on = false; drift.on = false; drift.pts = 0; climb.on = false; climb.prevD = null; skip.on = false; px = null; show(''); }
   function show(html) { if (!el || html === shown) return; shown = html; el.innerHTML = html; el.style.display = html ? 'block' : 'none'; }
   const polar = (lx, lz) => { const q = Math.hypot(lx / GAMES.AX, lz / GAMES.AZ); return { d: (q - 1) * 200, a: Math.atan2(lz / GAMES.AZ, lx / GAMES.AX) }; };
   // across a haul road at angle ar: how far from its middle line (m)
@@ -84,6 +90,24 @@ export function createQuarryGames({ announce }) {
       }
       if (climb.on && t - climb.t0 > 300) { climb.on = false; announce('MÄKITÕUS', 'over 5 minutes: stopped', ''); }
     }
+    // ---------- VEEHÜPE: skipping over the lake ----------
+    if (!skip.on) {
+      if (px !== null && pz < Wt.lip && lz >= Wt.lip && Math.abs(lx - Wt.x) < 5 && car.vz > 8) { skip.on = true; skip.t0 = t; skip.max = 0; skip.wet = false; }
+    } else {
+      const u = lz - Wt.lip, wet = !!(quarry && quarry.waterAt(car.px, car.pz) > -1e8); if (wet) skip.wet = true; skip.max = Math.max(skip.max, u);
+      const across = skip.wet && !wet && u > 60, stop = (skip.wet && v < 1.5) || car.vz < -1 || t - skip.t0 > 15 || Math.abs(lx - Wt.x) > 40;
+      if (across || stop) {
+        const dm = Math.round(skip.max), rec = !best.water || dm > best.water; if (rec) { best.water = dm; save(); }
+        if (skip.wet || across) announce(across ? 'ACROSS THE LAKE' : 'VEEHÜPE ' + dm + ' m', (across ? dm + ' m · ' : '') + (rec ? 'NEW BEST over the water' : 'best ' + best.water + ' m'), rec || across ? 'good' : '');
+        skip.on = false;
+      }
+    }
+    // ---------- the hidden things ----------
+    for (const it of ITEMS) {
+      if (best.found.includes(it.id) || Math.abs(lx - it.x) > 3.5 || Math.abs(lz - it.z) > 3.5 || Math.hypot(lx - it.x, lz - it.z) > 3.5) continue;
+      best.found.push(it.id); save(); if (quarry && quarry.hideItem) quarry.hideItem(it.id);
+      const n = best.found.length; announce('FOUND: ' + it.name, n + ' / ' + ITEMS.length + ' hidden things in the quarry' + (n === ITEMS.length ? ' · ALL FOUND!' : ''), 'good');
+    }
     climb.prevD = P.d; px = lx; pz = lz;
     // ---------- the clock at the top ----------
     let h = '';
@@ -91,5 +115,5 @@ export function createQuarryGames({ announce }) {
     else if (lap.on || drift.on) h = `<div style="font-size:11px;letter-spacing:.08em;opacity:.8">RINGRADA</div>${lap.on ? `<div style="font:700 24px/1.1 system-ui,Arial">${fmt(t - lap.t0)}</div>` : ''}${drift.on ? `<div style="font:800 18px/1.2 system-ui,Arial;color:#ffd84a">DRIFT ${Math.round(drift.pts)}</div>` : ''}<div style="opacity:.75">${best.lap ? 'best lap ' + fmt(best.lap) : ''}${best.lap && best.drift ? ' · ' : ''}${best.drift ? 'best drift ' + best.drift : ''}</div>`;
     show(h);
   }
-  return { update, reset, get best() { return best; }, get state() { return { lap: { ...lap }, drift: { ...drift }, climb: { ...climb }, t }; } };
+  return { update, reset, get best() { return best; }, get found() { return best.found; }, get state() { return { lap: { ...lap }, drift: { ...drift }, climb: { ...climb }, t }; } };
 }

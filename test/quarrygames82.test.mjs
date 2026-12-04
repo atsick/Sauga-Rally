@@ -38,3 +38,17 @@ test('the hill climb runs from the start line through the gates to the finish', 
   drive(G, P, 20);
   assert.ok(said.includes('MÄKITÕUS'), said.join('|')); assert.ok(G.best.climb > 30 && G.best.climb < 200, 'climb ' + G.best.climb);
 });
+// (step 83) skipping over the lake from VEEHÜPE; the hidden things
+test('VEEHÜPE: how far over the water before the car stops', () => {
+  const said = [], Wt = GAMES.water, wet = (x, z) => z - Q.Z0 > Wt.lip + 12; // (the water from 12 m past the lip, for the test)
+  const G = createQuarryGames({ announce: (a) => said.push(a), quarry: { waterAt: (x, z) => (wet(x, z) ? 0.12 : -1e9) } });
+  const car = { px: Wt.x + Q.X0, pz: Wt.lip - 10 + Q.Z0, vx: 0, vz: 20, yaw: Math.PI }, dt = 1 / 60;
+  for (let k = 0; k < 600; k++) { car.pz += car.vz * dt; if (wet(car.px, car.pz)) car.vz = Math.max(0, car.vz - 9 * dt); G.update(dt, car, true); }
+  assert.ok(said.some((s) => s.startsWith('VEEHÜPE ')), said.join('|')); assert.ok(G.best.water > 25 && G.best.water < 50, 'water ' + G.best.water);
+});
+test('driving up to a hidden thing finds it once', () => {
+  const said = [], hid = []; const G = createQuarryGames({ announce: (a) => said.push(a), quarry: { hideItem: (id) => hid.push(id), waterAt: () => -1e9 } });
+  const it = GAMES.items.find((i) => i.id === 'crate'), car = { px: it.x + Q.X0 - 12, pz: it.z + Q.Z0, vx: 8, vz: 0, yaw: -Math.PI / 2 };
+  for (let k = 0; k < 240; k++) { car.px += car.vx / 60; G.update(1 / 60, car, true); }
+  assert.deepEqual(hid, ['crate']); assert.ok(said.some((s) => s === 'FOUND: ' + it.name)); assert.deepEqual(G.found, ['crate']);
+});
