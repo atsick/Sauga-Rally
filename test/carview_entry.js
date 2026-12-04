@@ -20,7 +20,7 @@ if (q.get('dent')) A.dents = [{ lon: 0.1, lat: 0.95, y: 0.6, radius: 0.55, depth
 for (let n = 0; n < 4; n++) A.wheels.push({ x: (n % 2 ? 1 : -1) * 0.75, y: 0.311, z: n < 2 ? -1.1 : 1.5, front: n < 2, steer: n < 2 ? 0.25 : 0, spin: 0, dmg: 0 });
 const buildMs = [];
 const LIFT = Number(q.get('crewlift') || 0); // (step 30: lift the crew out through the roof to see where they sit)
-const meshes = names.map((name) => { const t0 = performance.now(); const m = (isGlbCar(name) ? createGlbCarMesh : createCarMesh)({ body: name, rallyKit: q.get('kit') === '1', clay: q.get('clay') === '1' }); buildMs.push(Math.round(performance.now() - t0)); m.setDirt(dirt); if (q.get('paint')) m.paintMat.color.setHex(parseInt(q.get('paint'), 16)); scene.add(m.root); for (const w of m.wheels) scene.add(w.group); m.sync(A); m.update(A, 0.016, q.get('night') ? 1 : 0); return m; });
+const meshes = names.map((name) => { const t0 = performance.now(); const m = (isGlbCar(name) ? createGlbCarMesh : createCarMesh)({ body: name, rallyKit: q.get('kit') === '1', clay: q.get('clay') === '1' }); buildMs.push(Math.round(performance.now() - t0)); m.setDirt(dirt); if (q.get('hi') && m.setLivery) m.setLivery(true); if (q.get('paint')) m.paintMat.color.setHex(parseInt(q.get('paint'), 16)); scene.add(m.root); for (const w of m.wheels) scene.add(w.group); m.sync(A); m.update(A, 0.016, q.get('night') ? 1 : 0); return m; });
 if (LIFT) for (const m of meshes) if (m.crew) m.crew.position.y = LIFT;
 // (step 32) crewstat=1: how far the crew's legs go below the car's floor (the highest body surface under each leg point, below 0.5 m)
 window.__crew = q.get('crewstat') ? meshes.map((m, k) => { if (!m.crew) return null; const cp = m.crew.geometry.attributes.position.array, cell = new Map();

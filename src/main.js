@@ -144,9 +144,10 @@ function drawnGround(x, z) {
 }
 function setBody(name, noSave) {
   if (!BODY_NAMES.includes(name)) name = RALLY ? BODY_NAMES[0] : 'rally';
-  if (carMesh) showMesh(carMesh, false);
+  if (carMesh) { showMesh(carMesh, false); if (carMesh.setLivery) carMesh.setLivery(false); }
   bodyName = name;
   carMesh = buildBody(name);
+  if (carMesh.setLivery) carMesh.setLivery(true); // (step 77: the driven car's livery at 2048)
   if (RALLY && carMesh.setGround) carMesh.setGround(drawnGround);
   if (audioReady) audio.setCar(name, car.P.redline); // (29 Nov) each car sounds like itself
   showMesh(carMesh, true);
@@ -1187,6 +1188,7 @@ function frame(now) {
       for (const wm of carMesh.wheels) wm.group.position.y = fY + car.P.wheelR;
       garage.setPodium(rally.podium); // (step 30: the podium after a top-3 rally)
       garage.update(dt, car, camera, fY - 0.028);
+      if (window.__camOverride) { const o = window.__camOverride; camera.position.set(o.pos[0], o.pos[1], o.pos[2]); camera.lookAt(o.target[0], o.target[1], o.target[2]); } // (tests: look round the hall)
     }
     const rough = car.wheels.reduce((a, w) => a + SURF_PARAMS[w.surf].rough, 0) / 4;
     let skid = 0, skidSurf = 0;

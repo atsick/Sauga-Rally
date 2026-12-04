@@ -11,6 +11,7 @@ import { unzlibSync } from 'fflate';
 import { installTyreShader } from './carmesh.js';
 import { Mesher } from './mesher.js';
 import { human, animateHumans, humanUniforms } from './people.js';
+import { drawLogo, logoIcon } from './adverts.js';
 import * as TRIO_ASTI from './models/trioasti.js';
 import * as RIDGE_THUNDER from './models/ridgethunder.js';
 import * as SOLAR_CHEETAH from './models/solarcheetah.js';
@@ -201,9 +202,10 @@ function trimMaskTex(id) { // (models with see-through trim decals) their alpha,
 }
 // ---- the livery canvas: rows 0-288 right side, 288-576 left side, 576-896 top, 896-1024 front (left half) / rear (right half) ----
 const LV = { W: 1024, sideH: 288, topY: 576, topH: 320, endY: 896, endH: 128, yTop: 1.48, yBot: 0.12, xw: 1.0 };
-function liveryTex(id) {
-  const M = MODELS[id], H = M.data.H, [l0, l1] = H.lon, L = l1 - l0, c = document.createElement('canvas'); c.width = c.height = LV.W;
-  const g = c.getContext('2d'), W = LV.W;
+// (step 77) sc = 2: the same picture at twice the resolution (the car being driven: the small stickers stay sharp); drawn in 1024 units
+function liveryTex(id, sc = 1) {
+  const M = MODELS[id], H = M.data.H, [l0, l1] = H.lon, L = l1 - l0, c = document.createElement('canvas'); c.width = c.height = LV.W * sc;
+  const g = c.getContext('2d'), W = LV.W; g.scale(sc, sc);
   g.fillStyle = M.paint; g.fillRect(0, 0, W, W);
   const sideX = (right, lon) => (right ? (lon - l0) : (l1 - lon)) / L * W, sideY = (right, y) => (right ? 0 : LV.sideH) + (LV.yTop - y) / (LV.yTop - LV.yBot) * LV.sideH;
   const topX = (lon) => (lon - l0) / L * W, topY = (x) => LV.topY + (x / LV.xw * 0.5 + 0.5) * LV.topH;
@@ -268,6 +270,11 @@ function liveryTex(id) {
     L.forEach((t, k) => { const fw = g.measureText(t).width; if (fw > w) { g.save(); g.scale(w / fw, 1); g.fillText(t, 0, (k - (L.length - 1) / 2) * pxL * 1.08); g.restore(); } else g.fillText(t, 0, (k - (L.length - 1) / 2) * pxL * 1.08); });
     g.restore(); };
   const px = W / L; // canvas pixels per metre along the car
+  // (step 77) the helpers of the small print: ink on this paint, the team colour of the pinstripe, the crew's names, the Estonian flag
+  const lum = (h) => { const n = parseInt(h.slice(1), 16); return ((n >> 16) * .299 + ((n >> 8) & 255) * .587 + (n & 255) * .114) / 255; };
+  const darkPaint = lum(M.paint) < .45, ink = darkPaint ? '#f4f4ef' : '#141416', pin = M.band !== M.paint ? M.band : (M.yellow || M.red || '#c8102e');
+  let crewName = 'A. TOOMSALU'; try { const d = (localStorage.getItem('rally_driver') || '').trim(); if (d) { const p = d.split(/\s+/); crewName = (p.length > 1 ? p[0][0] + '. ' + p.slice(1).join(' ') : d).toUpperCase(); } } catch (e) { /* no storage */ }
+  const flagEE = (x, y, w, h) => { for (const [k, col] of [[0, '#0072ce'], [1, '#111111'], [2, '#ffffff']]) { g.fillStyle = col; g.fillRect(x, y + k * h / 3, w, h / 3 + .5); } g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = .6; g.strokeRect(x, y, w, h); };
   for (const right of [true, false]) {
     const uD = (H.door[0] + H.door[1]) / 2 + .02 + (M.boardDU || 0), yD = H.belt - .21, bw = .56 * px, bh = .28 * (LV.sideH / (LV.yTop - LV.yBot));
     const x = sideX(right, uD), y = sideY(right, yD);
@@ -276,14 +283,39 @@ function liveryTex(id) {
     txt('SAUGA RALLY 2026', x, y - bh / 2 + bh * .12, bw * .9, `bold ${Math.round(bh * .17)}px Arial`, '#fff');
     txt(M.number, x, y + bh * .12, bw * .9, `bold ${Math.round(bh * .66)}px "Arial Black", Arial`, '#111');
     const sp = (S, lon, yy, w, h) => { if (!S) return; const sx = sideX(right, lon), sy = sideY(right, yy), ww = w * px, hh = h * (LV.sideH / (LV.yTop - LV.yBot));
-      if (S[1]) { g.fillStyle = S[1]; rr(sx - ww / 2, sy - hh / 2, ww, hh, 6); g.fill(); }
-      txt(S[0], sx, sy + 1, ww * .92, `${S[3] ? 'italic ' : ''}bold ${Math.round(hh * .7)}px "Arial Black", Arial`, S[2]); };
+      if (S[1]) { g.fillStyle = S[1]; rr(sx - ww / 2, sy - hh / 2, ww, hh, 6); g.fill(); g.strokeStyle = S[2]; g.globalAlpha = .55; g.lineWidth = Math.max(1, hh * .05); rr(sx - ww / 2 + hh * .1, sy - hh / 2 + hh * .1, ww - hh * .2, hh * .8, 4); g.stroke(); g.globalAlpha = 1; }
+      drawLogo(g, S[0], sx - ww / 2 + hh * .14, sy - hh / 2 + hh * .08, ww - hh * .28, hh * .84, S[2], { italic: S[3], ac: S[1] || M.paint }); }; // (step 77: the company's emblem beside its name)
     sp(M.sponsors.door, uD, yD - .26, .8, .16);           // the main sponsor, big, under the number board
     sp(M.sponsors.rear, -1.5 - .32 + (M.rearDU || 0), H.belt - .1, .66, .12);   // rear quarter, above the rear arch (axle at lon -1.5)
     sp(M.sponsors.wing, 1.1 - .25, H.belt - .1, .46, .1);  // front wing, between the door and the front arch (axle at lon 1.1)
-    sp(M.sponsors.skirt, -0.2 + (M.skirtDU || 0), .3, .56, .07); // small, along the sill between the wheels
+    // (the skirt sponsor is in the contingency row since step 77)
     const mb = mirrorBox(id, right ? 'R' : 'L');
     if (mb && M.sponsors.mirror) sp(M.sponsors.mirror, mb[0], mb[1], mb[2] * .8, mb[3] * .35); // small, on the mirror's outer face
+    // (step 77, Ats: 'real cars have many more details on the body') the small print a real rally car carries
+    const mx = (lon, yy, w, h, fn) => { const sx = sideX(right, lon), sy = sideY(right, yy), ww = w * px, hh = h * (LV.sideH / (LV.yTop - LV.yBot)); fn(sx - ww / 2, sy - hh / 2, ww, hh); };
+    // the crew's names behind the front door (driver above, co-driver under), each with the flag and the blood group
+    const rf = -1.5 - .32 + (M.rearDU || 0) + .35, nw = Math.min(.46, H.door[0] - rf - .06), nu = H.door[0] - .03 - nw / 2; // (between the door's rear edge and the rear-quarter sponsor)
+    mx(nu, H.belt - .085, nw, .1, (x, y, w, h) => {
+      for (const [k, nm, bg] of [[0, crewName, '0+'], [1, 'R. KASK', 'A+']]) { const yy = y + k * h * .52, fh = h * .44;
+        flagEE(x, yy + fh * .1, fh * 1.4, fh * .8); g.fillStyle = ink; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `bold ${Math.round(fh * .9)}px Arial`;
+        const t = nm + '  ' + bg, tw = g.measureText(t).width, s2 = Math.min(1, (w - fh * 1.7) / tw); g.save(); g.translate(x + fh * 1.7, yy + fh * .52); g.scale(s2, 1); g.fillText(t, 0, 0); g.restore(); } });
+    // the safety stickers under the names: the electrical cut-off (a red spark in a blue-edged triangle) and the extinguisher (E)
+    mx(nu + nw / 2 - .1, H.belt - .2, .16, .075, (x, y, w, h) => {
+      const t = h; g.fillStyle = '#1f4fb4'; g.beginPath(); g.moveTo(x + t * .5, y); g.lineTo(x + t, y + t); g.lineTo(x, y + t); g.closePath(); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(x + t * .5, y + t * .2); g.lineTo(x + t * .84, y + t * .88); g.lineTo(x + t * .16, y + t * .88); g.closePath(); g.fill();
+      g.fillStyle = '#d0141c'; g.beginPath(); g.moveTo(x + t * .56, y + t * .3); g.lineTo(x + t * .4, y + t * .62); g.lineTo(x + t * .52, y + t * .6); g.lineTo(x + t * .44, y + t * .84); g.lineTo(x + t * .62, y + t * .52); g.lineTo(x + t * .5, y + t * .54); g.closePath(); g.fill();
+      const ex = x + w - t * .55; g.fillStyle = '#ffffff'; g.beginPath(); g.arc(ex, y + t / 2, t * .5, 0, 6.283); g.fill(); g.fillStyle = '#d0141c'; g.beginPath(); g.arc(ex, y + t / 2, t * .42, 0, 6.283); g.fill();
+      g.fillStyle = '#ffffff'; g.font = `900 ${Math.round(t * .62)}px Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('E', ex, y + t * .54); });
+    // the contingency row: the small technical sponsors in a strip along the sill between the wheels
+    mx(-0.2 + (M.skirtDU || 0), Math.max(.29, H.belt - .62), 1.5, .07, (x, y, w, h) => {
+      g.fillStyle = darkPaint ? 'rgba(255,255,255,.14)' : 'rgba(10,10,12,.82)'; g.fillRect(x, y, w, h);
+      const names = ['TOHVRI TYRES', 'PÕHJA PIDURID', M.sponsors.skirt ? M.sponsors.skirt[0] : 'NORDGRAVEL', 'KÕVA VEDRU', 'SAUGA MOTORSPORT'], cw = w / names.length;
+      names.forEach((n, k) => drawLogo(g, n, x + k * cw + cw * .06, y + h * .12, cw * .88, h * .76, '#f4f4ef', { ac: '#141414' })); });
+    // tow-strap arrows at both ends (yellow, 'TOW'), on the bumpers' corners
+    for (const [lon, dir] of [[l1 - .16, 1], [l0 + .16, -1]]) mx(lon, .4, .16, .05, (x, y, w, h) => {
+      const fwd = (right ? 1 : -1) * dir; g.fillStyle = '#f2c230'; g.beginPath(); const tip = fwd > 0 ? x + w : x, bk = fwd > 0 ? x : x + w; g.moveTo(bk, y + h * .2); g.lineTo(tip - fwd * h * .7, y + h * .2); g.lineTo(tip - fwd * h * .7, y); g.lineTo(tip, y + h / 2); g.lineTo(tip - fwd * h * .7, y + h); g.lineTo(tip - fwd * h * .7, y + h * .8); g.lineTo(bk, y + h * .8); g.closePath(); g.fill();
+      g.fillStyle = '#141414'; g.font = `900 ${Math.round(h * .5)}px Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TOW', x + w / 2 - fwd * h * .3, y + h * .52); });
+    // a thin pinstripe along the belt line in the team colour
+    { const y0 = sideY(right, H.belt - .02); g.fillStyle = pin; g.fillRect(Math.min(sideX(right, l0 + .25), sideX(right, l1 - .35)), y0, Math.abs(sideX(right, l1 - .35) - sideX(right, l0 + .25)), 2.2); }
   }
   // 3. top: the bonnet sticker; the sun strip over the windscreen (drawn on the
   // glass by the glass shader from this same picture)
@@ -293,6 +325,23 @@ function liveryTex(id) {
     txt(S[0], x, y, bw * .94, `${S[3] ? 'italic ' : ''}bold ${Math.round(h * .8)}px "Arial Black", Arial`, S[2], -Math.PI / 2); } // (reads from in front of the car)
   { const [w0] = H.ws, x0 = topX(w0 - .02), x1 = topX(w0 + .13); g.fillStyle = M.sunBg || M.band; g.fillRect(x0, LV.topY, x1 - x0, LV.topH);
     txt(M.sun, (x0 + x1) / 2, topY(0), (topY(.5) - topY(-.5)), `bold ${Math.round((x1 - x0) * .62)}px "Arial Black", Arial`, M.sunFg || '#fff', -Math.PI / 2); }
+  // (step 77) 3b. the ROOF NUMBER (for the helicopter: reads from behind, the chase camera sees it), the RALLY PLATE at the front of the
+  // bonnet (reads from in front) with the bonnet pins beside it, and the rally plate on the tail
+  { const cu = H.ws[0] - (M.roofDU || .62), x = topX(cu), y = topY(0), pw = .5 * px, ph = topY(.3) - topY(-.3);
+    g.save(); g.translate(x, y); g.fillStyle = '#f6f5ef'; rr(-pw / 2, -ph / 2, pw, ph, 10); g.fill(); g.strokeStyle = '#151517'; g.lineWidth = 3; g.stroke();
+    g.fillStyle = M.band; g.fillRect(-pw / 2 + 4, -ph / 2 + 4, pw * .16, ph - 8); g.restore();
+    txt(M.number, x + pw * .07, y, ph * .82, `bold ${Math.round(pw * .7)}px "Arial Black", Arial`, '#111', Math.PI / 2);
+    txt('SAUGA RALLY', x - pw * .38, y, ph * .86, `bold ${Math.round(pw * .1)}px Arial`, '#fff', Math.PI / 2); }
+  { const hd = decode(id).hood; let hf = -9; if (hd) for (let i = 2; i < hd.pos.length; i += 3) hf = Math.max(hf, -hd.pos[i]); if (hf < 0) hf = l1 - .3;
+    const x = topX(hf - .13), y = topY(0), pl = .16 * px, pw = topY(.24) - topY(-.24);
+    g.save(); g.translate(x, y); g.rotate(-Math.PI / 2); g.fillStyle = '#f6f5ef'; rr(-pw / 2, -pl / 2, pw, pl, 6); g.fill(); g.strokeStyle = '#151517'; g.lineWidth = 2; g.stroke();
+    g.fillStyle = M.band; g.fillRect(-pw / 2 + 3, -pl / 2 + 3, pw - 6, pl * .3); g.fillStyle = '#fff'; g.font = `bold ${Math.round(pl * .22)}px Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SAUGA RALLY 2026', 0, -pl / 2 + 3 + pl * .15);
+    g.fillStyle = '#111'; g.font = `900 ${Math.round(pl * .55)}px "Arial Black", Arial`; g.fillText(M.number, 0, pl * .17); g.restore();
+    for (const sx of [-1, 1]) { const px2 = topX(hf - .1), py2 = topY(sx * .52); g.fillStyle = '#26272a'; g.beginPath(); g.arc(px2, py2, 6, 0, 6.283); g.fill(); g.fillStyle = '#b8bcc2'; g.beginPath(); g.arc(px2, py2, 4, 0, 6.283); g.fill(); g.strokeStyle = '#26272a'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(px2, py2); g.lineTo(px2 - 14, py2 + sx * 6); g.stroke(); } } // (the bonnet pins and their clip cables)
+  { const eX = (x) => W / 2 + (x / LV.xw * 0.25 + 0.25) * W, eY = (y) => LV.endY + (LV.yTop - y) / (LV.yTop - LV.yBot) * LV.endH, y0 = M.plateY || .5;
+    const x0 = eX(-.24), x1 = eX(.24), ya = eY(y0 + .07), yb = eY(y0 - .07); g.fillStyle = '#f6f5ef'; rr(x0, ya, x1 - x0, yb - ya, 4); g.fill(); g.strokeStyle = '#151517'; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = M.band; g.fillRect(x0 + 2, ya + 2, x1 - x0 - 4, (yb - ya) * .3); txt('SAUGA RALLY 2026', (x0 + x1) / 2, ya + (yb - ya) * .17, (x1 - x0) * .9, `bold ${Math.round((yb - ya) * .24)}px Arial`, '#fff');
+    txt(M.number, (x0 + x1) / 2, ya + (yb - ya) * .65, (x1 - x0) * .5, `900 ${Math.round((yb - ya) * .58)}px "Arial Black", Arial`, '#111'); }
   // 4. the strip across the top of the rear window (the glass shader draws it from the rear picture, inside rwBounds)
   const RW = rwBounds(id);
   if (RW && M.sponsors.rw) { const S = M.sponsors.rw, eX = (x) => W / 2 + (x / LV.xw * 0.25 + 0.25) * W, eY = (y) => LV.endY + (LV.yTop - y) / (LV.yTop - LV.yBot) * LV.endH;
@@ -426,6 +475,8 @@ export function createGlbCarMesh(opts) {
     uBrkA: { value: new THREE.Vector4() }, uBrkB: { value: new THREE.Vector4() }, uWin: { value: new THREE.Vector2() }, uGlY: { value: new THREE.Vector3(...BG.glY) }, // (step 63)
   };
   const paint = bodyMaterial(id, uni), glass = glassMaterial(id, uni);
+  let lvHi = false; // (step 77) the car being driven gets its livery at 2048 (sharp small print); the others keep 1024 (memory)
+  const setLivery = (hi) => { if (typeof document === 'undefined' || hi === lvHi) return; lvHi = hi; const old = uni.liveryMap.value; uni.liveryMap.value = liveryTex(id, hi ? 2 : 1); if (old) old.dispose(); };
   const deform = [];
   const reg = (g) => (deform.push({ geo: g, rest: new Float32Array(g.attributes.position.array), restN: new Float32Array(g.attributes.normal.array) }), g);
   const mesh = (name, mat, dent = true) => { const d = name === 'body' || name === 'body_glass' ? BG[name] : D[name], m = new THREE.Mesh(dent ? reg(geometry(d)) : geometry(d), mat); m.castShadow = mat === paint; m.receiveShadow = true; return m; };
@@ -647,5 +698,5 @@ export function createGlbCarMesh(opts) {
   function setDirt(v) { uni.uDirt.value = v; }
   parts.glassF = { holder: new THREE.Object3D(), mesh: new THREE.Object3D(), state: 0 }; parts.glassR = { holder: new THREE.Object3D(), mesh: new THREE.Object3D(), state: 0 };
   function redent(A) { applyDents(A.dents); lastDents = A.dents.length; } // (3 Dec: the replay's dents, the same number but others)
-  return { root, body, wheels, parts, update, sync, debris, reset, redent, tails: [], setDirt, paintMat: paint, siren: null, crew, spot, setCrewHQ, setGround(fn) { groundFn = fn; }, cabin: cabinSpot(), /* (step 66: the replay's onboard camera) */ setWheelChange, setCheer(v, dt) { crewU.uCheer.value = v; crewU.uTime.value += dt || 0.016; } };
+  return { root, body, wheels, parts, update, sync, debris, reset, redent, tails: [], setDirt, paintMat: paint, siren: null, crew, spot, setCrewHQ, setLivery, setGround(fn) { groundFn = fn; }, cabin: cabinSpot(), /* (step 66: the replay's onboard camera) */ setWheelChange, setCheer(v, dt) { crewU.uCheer.value = v; crewU.uTime.value += dt || 0.016; } };
 }

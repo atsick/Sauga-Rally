@@ -11,7 +11,7 @@ const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome
 const page = await browser.newPage(); const n = cars ? cars.split(',').length : 11;
 await page.setViewport({ width: Number(process.env.VW || 2080), height: Number(process.env.VH || 300) * n });
 const logs = []; page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') logs.push(m.text().slice(0, 400)); }); page.on('pageerror', (e) => logs.push('PAGEERROR: ' + e.message));
-await page.goto('file:///tmp/carview.html?dirt=' + dirt + (cars ? '&cars=' + cars : '') + (paint ? '&paint=' + paint : '') + (night ? '&night=1' : '') + (open ? '&open=' + open : '') + (process.env.KIT ? '&kit=1' : '') + (process.env.CLAY ? '&clay=1' : '') + (process.env.DENT ? '&dent=1' : '') + (process.env.VQ || ''));
+await page.goto('file:///tmp/carview.html?dirt=' + dirt + (cars ? '&cars=' + cars : '') + (paint ? '&paint=' + paint : '') + (night ? '&night=1' : '') + (open ? '&open=' + open : '') + (process.env.HI ? '&hi=1' : '') + (process.env.KIT ? '&kit=1' : '') + (process.env.CLAY ? '&clay=1' : '') + (process.env.DENT ? '&dent=1' : '') + (process.env.VQ || ''));
 await page.waitForFunction(() => window.__done, { timeout: 300000 });
 console.log(JSON.stringify(await page.evaluate(() => window.__done)));
 await (await page.$('canvas')).screenshot({ path: out });
