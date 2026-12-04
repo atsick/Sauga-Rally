@@ -3,3 +3,8 @@ dist/
 __pycache__/
 *.pyc
 .DS_Store
+stages/*/data/etak*.json
+stages/*/data/*.tif
+stages/*/data/*.zip
+stages/*/data/dtm.json
+stages/*/data/ndsm.json

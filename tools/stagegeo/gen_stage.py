@@ -28,9 +28,9 @@ LAYERS = {
         'etak:e_203_vooluveekogu_a': 8,
     },
 }
-F = {'road_surface': 'teekate', 'road_name': 'nimetus', 'road_type': 'tyyp', 'bld_type': 'tyyp', 'bld_height': 'korgus_m',
-     'fence_type': 'tyyp', 'water_name': 'nimetus', 'cover_type': 'tyyp'}
-SKIP_ROAD = ('kergliiklus', 'jalg', 'rada', 'trepp')        # cycle and foot paths: not side roads (a track is 4.8 m wide)
+F = {'road_surface': 'teekate_tekst', 'road_name': 'nimetus', 'road_type': 'tyyp_tekst', 'bld_type': 'tyyp_tekst', 'bld_height': 'korgus_m',
+     'fence_type': 'tyyp_tekst', 'water_name': 'nimetus', 'cover_type': 'tyyp_tekst'}   # checked on the SS5 download, 4 Dec
+SKIP_ROAD = ('kergliiklus', 'jalgtee', 'trepp')      # ETAK road types here: 'Kõrvalmaantee', 'Muu tee', 'Rada' (tracks stay in)
 HOUSE_WORDS = ('elamu', 'elu')                               # residential -> 'house'; else 'out'; 'vare' -> 'ruin'; 'katusealune' -> 'shelter'
 BUSH_WORDS = ('põõsas',)
 R_HOUSES, R_SIDE, R_GRID, R_COVER, R_TREES_NEAR, R_WALLS, R_POWER = 300, 170, 480, 300, 45, 150, 250
@@ -213,7 +213,7 @@ def step_build(d, root):
     # fences and stone walls
     walls = []
     for f in feats(E, LAYERS['fences']):
-        t = str(prop(f, F['fence_type'])).lower(); kind = 'stone' if 'kivi' in t else 'wall' if 'müür' in t else 'plank'
+        t = str(prop(f, F['fence_type'])).lower(); kind = 'stone' if 'kivi' in t else 'wall' if ('müür' in t or 'sein' in t) else 'plank'
         for L in lines_of(f['geometry']):
             if road.distance(LineString(L)) > R_WALLS: continue
             walls.append([kind] + [round(v, 2) for p in L for v in toxz(*p)])
