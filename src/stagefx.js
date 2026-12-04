@@ -5,8 +5,13 @@ import { Mesher, splitByGrid } from './mesher.js';
 import { ADS, drawAd } from './adverts.js';
 import { human, randomLook, animateHumans, humanUniforms } from './people.js';
 import { figure, figureTex, figureNames } from './figures.js';
-import { createHay, BALE } from './hay.js';
+import { createHay, BALE, hayCredit } from './hay.js';
+import * as BARN from './models/barnold.js';
+import * as BRICK from './models/brickhouse.js';
+import { propGeometries, propTexture } from './propglb.js';
 
+// (step 80 / 81) the credit lines of the downloaded models on the stages (CC BY: shown in the menu's Credits)
+export const stageCredits = () => ((typeof __RALLY__ === 'undefined' || __RALLY__) ? [hayCredit + ' (the hay bales)', BARN.H.credit + ' (on SS2)', BRICK.H.credit + ' (on SS4)'] : []);
 export function createStageFx(world, scene) {
   const R = world.road, DS = world.DS, M = world.M, hw = world.halfW;
   const at = (s) => Math.max(0, Math.min(M - 1, Math.round(s / DS)));
@@ -708,6 +713,17 @@ export function createStageFx(world, scene) {
     if (bc) { const s = bc.i * DS; crowdAt(s + 12, 1, 14); crowdAt(s + 16, -1, 14); heroes.crest = { s, h: +bc.c.toFixed(2) }; }
   }
   const crowdSpots = [...spotMap.values()].map((c) => ({ x: c.x / c.n, z: c.z / c.n, n: c.n }));
+  // ---------- (4 Dec, step 81) HIS TWO DOWNLOADED BUILDINGS (world.js puts one of them on SS2 and SS4: houses with `glb`): Luthor Gameart's
+  // old wooden field barn and Vitalii.Sandula's brick farmhouse with barn (CC BY 4.0, tools/glbprop.py), one mesh each (one draw call),
+  // drawn only within 700 m (none near: no draw call). The open-world build leaves the models out.
+  const landmarks = [];
+  if (typeof __RALLY__ === 'undefined' || __RALLY__) for (const h of world.houses) {
+    if (!h.glb) continue;
+    const model = h.glb === 'brick' ? BRICK : BARN, geo = propGeometries(model)[h.glb === 'brick' ? 'brickhouse' : 'barn'], t = propTexture(model, false);
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t.map, alphaMap: t.alphaMap, alphaTest: t.alphaMap ? 0.5 : 0, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }));
+    m.position.set(h.x, h.y - 0.05, h.z); m.rotation.y = h.rot; m.castShadow = true; m.receiveShadow = true; m.name = 'landmark_' + h.glb; m.visible = false;
+    group.add(m); landmarks.push(m);
+  }
   // ---------- (4 Dec, step 80) HAY BALES where a real rally puts them: on the OUTSIDE of the bends you come into fast (a straight-ish run of
   // 80 m, nothing under R 80, before a bend under R 90 turning at least 23 degrees), along the exit from the apex on, a row of 4-6 big round bales lying on their sides, their flat ends
   // touching; at the very tight bends (under R 22: the junction turns, the hairpins) a wall of small square bales two high instead. At
@@ -751,5 +767,5 @@ export function createStageFx(world, scene) {
       const b0 = items[col[0]]; for (let n = 1; n < col.length; n++) { const c = p.children[p.children.length - col.length + n], it = items[col[n]];
         const dx = it.x - b0.x, dz = it.z - b0.z, cr = Math.cos(-b0.rot), sr = Math.sin(-b0.rot); c.position.set(dx * cr + dz * sr, it.y - b0.y, -dx * sr + dz * cr); c.rotation.set(0, it.rot - b0.rot, 0); } return p; }
   }
-  return { group, startLights, crowdSpots, heroes, hay, get furniture() { return furniture; }, update(dt, cx, cz, vx, vz) { if (hay && cx !== undefined) hay.update(cx, cz); uT.value += dt; hu.uTime.value += dt; if (cx !== undefined) hu.uCar.value.set(cx, 0, cz); if (vx !== undefined) hu.uCarV.value.set(vx, 0, vz); } };
+  return { group, startLights, crowdSpots, heroes, hay, landmarks, get furniture() { return furniture; }, update(dt, cx, cz, vx, vz) { if (hay && cx !== undefined) hay.update(cx, cz); if (cx !== undefined) for (const m of landmarks) m.visible = Math.hypot(m.position.x - cx, m.position.z - cz) < 700; uT.value += dt; hu.uTime.value += dt; if (cx !== undefined) hu.uCar.value.set(cx, 0, cz); if (vx !== undefined) hu.uCarV.value.set(vx, 0, vz); } };
 }

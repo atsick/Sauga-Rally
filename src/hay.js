@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import * as HAY from './models/hayglb.js';
 import { propGeometries, propTexture } from './propglb.js';
 
+export const hayCredit = HAY.H.credit;
 export const BALE = { round: { r: 0.82, len: 1.26, h: 1.44 }, square: { r: 0.25, len: 1.03, h: 0.36, w: 0.49 } };
 export function createHay(scene, items) {
   const G = propGeometries(HAY), tex = propTexture(HAY, true);

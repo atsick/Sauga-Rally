@@ -219,6 +219,7 @@ export function createHouses(world) {
   const wallD = lod ? new MB() : wallB, tileD = lod ? new MB() : tileB, metalD = lod ? new MB() : metalB, stoneD = lod ? new MB() : stoneB, winD = lod ? new MB() : winB;
 
   for (const h of world.houses) {
+    if (h.glb) continue; // (step 81: his downloaded barn / brick house: drawn by stagefx.js from the models)
     const rnd = rngFor(Math.floor(h.x * 13 + h.z * 7) % 2147483646 + 1);
     const c = Math.cos(h.rot), s = Math.sin(h.rot);
     const W = (lx, ly, lz) => [h.x + lx * c + lz * s, h.y + ly, h.z - lx * s + lz * c];

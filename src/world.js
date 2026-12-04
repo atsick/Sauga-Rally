@@ -547,6 +547,29 @@ export function createWorld(seed = 11, opt = {}) {
       });
     }
   }
+  // (4 Dec, rally step 81, Ats: 'add the old barn and the brick house but don't overuse them, they should be unique') HIS TWO DOWNLOADED
+  // BUILDINGS, ONE EACH IN THE WHOLE RALLY: the old wooden field barn alone in the open on SS2, the brick farmhouse with its barn on SS4
+  // (by a farm track when there is one). Searched from the middle of the stage outwards: open ground (no forest), 22-40 m from the road and
+  // clear of every bit of road and side road, of water and of the other buildings, nearly level; the long side along the road. They join
+  // the houses list (collisions, no trees inside) marked `glb`, so houses.js leaves them to stagefx.js, which draws the models.
+  if (ST && (ST.id === 'sauga2' || ST.id === 'sauga4')) {
+    const brick = ST.id === 'sauga4', W2 = brick ? 9.3 : 4.8, D2 = brick ? 12.8 : 8.0, R2 = Math.hypot(W2, D2) / 2;
+    let best = null;
+    for (const needTrack of brick ? [true, false] : [false]) for (let k = 0; k < M / 2 && !best; k += 3) for (const i of [Math.floor(M * 0.45) + k, Math.floor(M * 0.45) - k]) {
+      if (best || i < M * 0.15 || i > M * 0.85) continue;
+      for (const side of [1, -1]) for (const off of [22, 27, 32, 38]) {
+        if (best) break;
+        const nx = tz[i] * side, nz = -tx[i] * side, x = rx[i] + nx * (off + D2 / 2 - 4), z = rz[i] + nz * (off + D2 / 2 - 4);
+        if (forestAt(x, z) > 0.12 || nearestRoad(x, z, halfW + R2 + 5) || nearestTrack(x, z, TW + R2 + 2) || waterAt(x, z) > -1e8) continue;
+        if (houses.some((h) => Math.hypot(h.x - x, h.z - z) < R2 + Math.max(h.w, h.d) / 2 + 10)) continue;
+        let lo = 1e9, hi = -1e9; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) { const y = heightAt(x + a * R2 * 0.7, z + b * R2 * 0.7); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+        if (hi - lo > (brick ? 1.0 : 1.4)) continue;
+        if (needTrack && !nearestTrack(x, z, TW + R2 + 30)) continue; // (a farmhouse: a farm track within 30 m when there is such a spot)
+        best = { x, z, rot: Math.atan2(tx[i], tz[i]), w: W2, d: D2, h: brick ? 5.2 : 5.8, style: 0, barn: !brick, kind: brick ? 'house' : 'barn', glb: brick ? 'brick' : 'barn' };
+      }
+    }
+    if (best) houses.push(best);
+  }
   for (const h of houses) {
     let lo = 1e9;
     const c = Math.cos(h.rot), s = Math.sin(h.rot);

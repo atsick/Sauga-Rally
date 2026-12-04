@@ -18,10 +18,10 @@ CFG = {
   'hay': dict(repeat=True, tex=512, pieces={'Object_4': ('round', (.8, .8, .52)), 'Object_6': ('square', (.7, .7, .7))},
               credit="Hay Bales by FrodoUndead (Sketchfab), CC BY 4.0, modified", title='Hay Bales', author='FrodoUndead (https://sketchfab.com/FrodoUndead)'),
   # Luthor Gameart's 'Old wooden barn': six materials -> a 2048 x 1024 atlas of 512 tiles (4 x 2); one piece
-  'barn': dict(repeat=False, atlas=(2048, 1024, 512), one='barn', scale=1.0,
+  'barn': dict(repeat=False, atlas=(2048, 1024, 512), one='barn', scale=1.25,  # (x 1.25: a field barn 4.8 x 8 m, 5.8 m to the ridge)
                credit="Old wooden barn by Luthor Gameart (Sketchfab), CC BY 4.0, modified", title='Old wooden barn', author='Luthor Gameart (https://sketchfab.com/mitin41401)'),
   # Vitalii.Sandula's 'Rural Brick House with Barn and Chicken Coop': three materials -> a 2048 x 1024 atlas (the main one at 1024)
-  'brick': dict(repeat=False, atlas=(2048, 1024, 1024), one='brickhouse', scale=1.0,
+  'brick': dict(repeat=False, atlas=(2048, 1024, 1024), one='brickhouse', scale=2.0,  # (x 2: the model is half size; now 9.3 x 12.8 m, eaves 2.7 m)
                 credit="Rural Brick House with Barn and Chicken Coop by Vitalii.Sandula (Sketchfab), CC BY 4.0, modified", title='Rural Brick House with Barn and Chicken Coop',
                 author='Vitalii.Sandula (https://sketchfab.com/Vitalii.Sandula)'),
 }[MODEL]
