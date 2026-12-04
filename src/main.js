@@ -849,10 +849,16 @@ if (replay && world.onTreeBreak) { const ob = world.onTreeBreak; world.onTreeBre
 // (step 57) a post or a stretch of tape knocked over: out of its mesh, a loose copy flies off; the car loses a little speed, no damage
 function knock(b, replaying) {
   b.hit = true; world.breakables.fold(scene, b);
-  const v = Math.hypot(car.vx, car.vz), k = b.kind === 'tape' ? 0.5 : 0.75;
-  spawnDebris(world.breakables.piece(b), car.vx * k + (Math.random() - 0.5) * 2, 1.5 + Math.random() * 2 + v * 0.06, car.vz * k + (Math.random() - 0.5) * 2);
+  const v = Math.hypot(car.vx, car.vz), bale = b.kind === 'bale', k = b.kind === 'tape' ? 0.5 : bale ? 0.55 : 0.75;
+  spawnDebris(world.breakables.piece(b), car.vx * k + (Math.random() - 0.5) * 2, 1.5 + Math.random() * 2 + v * (bale ? 0.03 : 0.06), car.vz * k + (Math.random() - 0.5) * 2);
   audio.impact(Math.min(3, 1 + v * 0.06), 2);
-  if (!replaying) { const d = b.kind === 'tape' ? 0.995 : 0.985; car.vx *= d; car.vz *= d; if (replay) replay.knocked(b); }
+  if (bale) { // (step 80) a burst of straw and a puff of hay dust where it was hit
+    const y = world.heightAt(b.x, b.z) + 0.6;
+    for (let n = 0; n < (b.big ? 46 : 22); n++) fx.straw(b.x + (Math.random() - 0.5) * 1.2, y + Math.random() * 0.8, b.z + (Math.random() - 0.5) * 1.2, car.vx * 0.4 + (Math.random() - 0.5) * 5, 1 + Math.random() * 4, car.vz * 0.4 + (Math.random() - 0.5) * 5);
+    for (let n = 0; n < 4; n++) fx.dust(b.x, y, b.z, car.vx * 0.2 + (Math.random() - 0.5) * 2, 0.6, car.vz * 0.2 + (Math.random() - 0.5) * 2, [0.66, 0.6, 0.44], 1.6, 2.2, 0.35);
+  }
+  // (step 80) a hay bale takes speed off like in a real rally (a big round one about a tenth, a column of small ones about a twentieth); no damage
+  if (!replaying) { const d = b.kind === 'tape' ? 0.995 : bale ? (b.big ? 0.9 : 0.95) : 0.985; car.vx *= d; car.vz *= d; if (replay) replay.knocked(b); }
 }
 // (3 Dec, step 60, Ats: 'a jump distance record: how far the car jumps, as measured in the rallies in Estonia and Finland') THE JUMP
 // METER: from the last wheel leaving the ground (over 30 km/h) to the first one touching again, the distance over the ground; over 8 m and

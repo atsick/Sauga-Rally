@@ -37,12 +37,13 @@ export function createBreakables() {
     return Math.abs(lx) <= B[3] / 2 + 0.012 && Math.abs(y - B[1]) <= B[4] / 2 + 0.012 && Math.abs(lz) <= B[5] / 2 + 0.012;
   }
   // (the replay stands a knocked one up again and knocks it over when the replayed car gets there: the folded triangles are kept)
-  function unfold(b) { if (!b.folds) return; for (const F of b.folds) { F.p.array.set(F.orig, F.q); F.p.needsUpdate = true; } }
+  function unfold(b) { if (b.hide) { b.hide(false); return; } if (!b.folds) return; for (const F of b.folds) { F.p.array.set(F.orig, F.q); F.p.needsUpdate = true; } }
   function refold(b) {
     if (!b.folds) return;
     for (const F of b.folds) { const a = F.p.array, q = F.q; for (let k = 1; k < 3; k++) { a[q + k * 3] = a[q]; a[q + k * 3 + 1] = a[q + 1]; a[q + k * 3 + 2] = a[q + 2]; } F.p.needsUpdate = true; }
   }
   function fold(scene, b) {
+    if (b.hide) { b.hide(true); return 1; } // (step 80: a hay bale is an instance: taken out of its instanced mesh)
     if (b.folds) { refold(b); return b.folds.length; }
     b.folds = [];
     if (!meshes) { meshes = []; scene.traverse((o) => { if (o.isMesh && o.geometry && !o.geometry.index && o.geometry.attributes.position && o.geometry.attributes.color && !o.isInstancedMesh && !o.isSkinnedMesh) meshes.push(o); }); }
@@ -73,6 +74,7 @@ export function createBreakables() {
   // a loose copy of b's boxes, for the debris (one small mesh, its own origin at b)
   const mats = new Map();
   function piece(b) {
+    if (b.piece) return b.piece(); // (step 80: the hay bales make their own loose copy)
     const grp = new THREE.Group(); grp.position.set(b.x, b.boxes[0][1], b.z);
     for (const B of b.boxes) {
       const ck = String(B[7]); let mat = mats.get(ck);

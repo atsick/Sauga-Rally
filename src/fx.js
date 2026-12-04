@@ -177,6 +177,8 @@ export function createFx(scene) {
     drop(x, y, z, vx, vy, vz, c, a) { const s = 0.035 + R() * 0.05; drops.emit(x, y, z, vx, vy, vz, c ? c[0] : 0.72, c ? c[1] : 0.78, c ? c[2] : 0.84, a || 0.75, s, s * 0.7, 0.45 + R() * 0.4, 9.8, 0.35); },
     // snow: a crumb of packed snow flung off a tyre (falls), and the powder it leaves (white, glittering in the sun)
     crumb(x, y, z, vx, vy, vz) { const s = 0.05 + R() * 0.08; drops.emit(x, y, z, vx, vy, vz, 0.95, 0.97, 1.0, 0.95, s, s * 0.6, 0.5 + R() * 0.5, 9.8, 0.25); },
+    // (step 80) a wisp of straw from a burst hay bale: light, it flutters down slowly
+    straw(x, y, z, vx, vy, vz) { const s = 0.06 + R() * 0.07, k = 0.85 + R() * 0.3; smoke.emit(x, y, z, vx, vy, vz, 0.8 * k, 0.68 * k, 0.4 * k, 1, s, s * 0.8, 1.2 + R() * 1.2, 2.2, 1.4); },
     dust(x, y, z, vx, vy, vz, c, size, life, alpha) { smoke.emit(x, y, z, vx, vy, vz, c[0], c[1], c[2], alpha * 1.15, size * 0.6, size * 2.1, life, -0.15, 1.1); },
     smoke(x, y, z, c, size, life, alpha, up) { smoke.emit(x + (R() - 0.5) * 0.3, y, z + (R() - 0.5) * 0.3, (R() - 0.5) * 0.6, up || 1.4, (R() - 0.5) * 0.6, c[0], c[1], c[2], alpha, size * 0.4, size * 2.2, life, -0.4, 0.6); },
     // (20 Nov) the big dust cloud that hangs over a gravel road behind a fast car: grows slowly, barely rises, lingers for seconds.

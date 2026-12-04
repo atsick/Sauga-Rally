@@ -5,6 +5,7 @@ import { Mesher, splitByGrid } from './mesher.js';
 import { ADS, drawAd } from './adverts.js';
 import { human, randomLook, animateHumans, humanUniforms } from './people.js';
 import { figure, figureTex, figureNames } from './figures.js';
+import { createHay, BALE } from './hay.js';
 
 export function createStageFx(world, scene) {
   const R = world.road, DS = world.DS, M = world.M, hw = world.halfW;
@@ -707,5 +708,48 @@ export function createStageFx(world, scene) {
     if (bc) { const s = bc.i * DS; crowdAt(s + 12, 1, 14); crowdAt(s + 16, -1, 14); heroes.crest = { s, h: +bc.c.toFixed(2) }; }
   }
   const crowdSpots = [...spotMap.values()].map((c) => ({ x: c.x / c.n, z: c.z / c.n, n: c.n }));
-  return { group, startLights, crowdSpots, heroes, get furniture() { return furniture; }, update(dt, cx, cz, vx, vz) { uT.value += dt; hu.uTime.value += dt; if (cx !== undefined) hu.uCar.value.set(cx, 0, cz); if (vx !== undefined) hu.uCarV.value.set(vx, 0, vz); } };
+  // ---------- (4 Dec, step 80) HAY BALES where a real rally puts them: on the OUTSIDE of the bends you come into fast (a straight-ish run of
+  // 80 m, nothing under R 80, before a bend under R 90 turning at least 23 degrees), along the exit from the apex on, a row of 4-6 big round bales lying on their sides, their flat ends
+  // touching; at the very tight bends (under R 22: the junction turns, the hairpins) a wall of small square bales two high instead. At
+  // least 350 m apart, 7 at most a stage, none at the start or finish, a jump or the water splash; a bale never on the road, a side road,
+  // in water, in a house or a tree (that bale is left out). Its own random numbers (the crowds and boards stay where they were).
+  let hay = null;
+  { let hs = 80 + (world.seed || 0); const hr = () => (hs = (hs * 16807) % 2147483647) / 2147483647;
+    const items = [], groups = [];
+    const posAt = (s, side, off) => { const f = Math.max(0, Math.min(M - 1.001, s / DS)), i = Math.floor(f), t = f - i, [lx, lz] = L(i);
+      const x = R.rx[i] + (R.rx[i + 1] - R.rx[i]) * t + lx * side * off, z = R.rz[i] + (R.rz[i + 1] - R.rz[i]) * t + lz * side * off; return { x, z, rot: Math.atan2(R.tx[i], R.tz[i]) }; };
+    const DBG = { road: 0, track: 0, water: 0, house: 0, tree: 0, ok: 0, bends: 0, slow: 0, busy: 0 };
+    const clear = (x, z, r) => { if (world.nearestRoad(x, z, hw + r + 0.25)) { DBG.road++; return false; } if (world.nearestTrack(x, z, (world.TW || 2.4) + r)) { DBG.track++; return false; } if (world.waterAt(x, z) > -1e8) { DBG.water++; return false; } if (world.inHouse(x, z, r)) { DBG.house++; return false; } if (treeNear(x, z, r + 0.2)) { DBG.tree++; return false; } DBG.ok++; return true; };
+    const busy = (s) => (world.jumps || []).some((J) => Math.abs(J.s - s) < 120) || heroes.fords.some((f) => Math.abs(f.s - s) < 80) || (world.bridges || []).some((b) => s > b.s0 - 30 && s < b.s1 + 30);
+    const roundRow = (s0, side, n) => { const g = []; for (let k = 0; k < n; k++) { const p = posAt(s0 + k * (BALE.round.len + 0.04), side, hw + 1.0 + BALE.round.r);
+      if (!clear(p.x, p.z, BALE.round.r)) continue; items.push({ type: 'round', x: p.x, y: world.heightAt(p.x, p.z) - 0.04, z: p.z, rot: p.rot + (hr() - 0.5) * 0.08 }); g.push([items.length - 1]); } return g; };
+    const squareWall = (s0, side, n) => { const g = []; for (let k = 0; k < n; k++) { const p = posAt(s0 + k * (BALE.square.len + 0.03), side, hw + 1.1 + BALE.square.w / 2);
+      if (!clear(p.x, p.z, 0.6)) continue; const y = world.heightAt(p.x, p.z) - 0.02, col = [];
+      items.push({ type: 'square', x: p.x, y, z: p.z, rot: p.rot + (hr() - 0.5) * 0.05 }); col.push(items.length - 1);
+      if (k < n - 1 || n < 3) { const q = posAt(s0 + (k + 0.5) * (BALE.square.len + 0.03), side, hw + 1.1 + BALE.square.w / 2); items.push({ type: 'square', x: q.x, y: y + BALE.square.h, z: q.z, rot: q.rot + (hr() - 0.5) * 0.08 }); col.push(items.length - 1); }
+      g.push(col); } return g; };
+    const used = []; let sites = 0;
+    if (heroes.hairpin) { const b = bends.find((q) => Math.abs((q.i0 + q.i1) / 2 * DS - heroes.hairpin.s) < 3); if (b) { const side = b.dir > 0 ? 1 : -1; groups.push(...squareWall(((b.i0 + b.i1) / 2) * DS - 2, side, 5)); used.push(heroes.hairpin.s); sites++; } }
+    const cands = bends.concat(arrows.filter((a) => !bends.some((q) => a.i1 >= q.i0 && a.i0 <= q.i1))).sort((p, q) => p.i0 - q.i0); // (the tight bends and the fast ones under R 90)
+    DBG.cands = cands.length;
+    for (const b of cands) {
+      if (sites >= 7) break;
+      const s = ((b.i0 + b.i1) / 2) * DS; if (b.i0 <= startI + Math.round(150 / DS) || b.i1 >= finI - Math.round(150 / DS) || used.some((u) => Math.abs(s - u) < 350) || busy(s)) { DBG.busy++; continue; }
+      let fast = true; for (let j = Math.max(0, b.i0 - Math.round(80 / DS)); j < b.i0 - 2; j++) if (Math.abs(R.curv[j]) > 1 / 80) { fast = false; break; }
+      if (!fast) { DBG.slow++; continue; }
+      DBG.bends++;
+      const side = b.dir > 0 ? 1 : -1, g = b.maxK > 1 / 22 ? squareWall(s - 2, side, 4 + Math.floor(hr() * 2)) : roundRow(s, side, 4 + Math.floor(hr() * 3));
+      if (g.length >= 2) { groups.push(...g); used.push(s); sites++; }
+    }
+    if (items.length && (typeof __RALLY__ === 'undefined' || __RALLY__)) { // (the open-world build leaves the hay model out)
+      hay = createHay(group, items); hay.sites = sites; hay.dbg = DBG;
+      if (world.breakables) for (const col of groups) { const it = items[col[0]];
+        world.breakables.add({ x: it.x, z: it.z, r: it.type === 'round' ? 0.7 : 0.45, kind: 'bale', big: it.type === 'round', boxes: [],
+          hide: (on) => { for (const k of col) hay.hide(k, on); }, piece: () => { const p = hay.piece(col[0]); for (const k of col.slice(1)) p.add(hay.piece(k)); return fixPiece(p, col); } }); }
+    }
+    function fixPiece(p, col) { // the top bale of a column rides along with the bottom one (its own place relative to it)
+      const b0 = items[col[0]]; for (let n = 1; n < col.length; n++) { const c = p.children[p.children.length - col.length + n], it = items[col[n]];
+        const dx = it.x - b0.x, dz = it.z - b0.z, cr = Math.cos(-b0.rot), sr = Math.sin(-b0.rot); c.position.set(dx * cr + dz * sr, it.y - b0.y, -dx * sr + dz * cr); c.rotation.set(0, it.rot - b0.rot, 0); } return p; }
+  }
+  return { group, startLights, crowdSpots, heroes, hay, get furniture() { return furniture; }, update(dt, cx, cz, vx, vz) { if (hay && cx !== undefined) hay.update(cx, cz); uT.value += dt; hu.uTime.value += dt; if (cx !== undefined) hu.uCar.value.set(cx, 0, cz); if (vx !== undefined) hu.uCarV.value.set(vx, 0, vz); } };
 }
