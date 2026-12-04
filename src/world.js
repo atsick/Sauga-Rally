@@ -2,6 +2,7 @@
 // villages, forests and telegraph poles. Pure JS so physics can be tested in node.
 import { makeNoise, mulberry32, hash2 } from './noise.js';
 import { stageRoad, stageSurf, stageGround, stageBuildings, geoDecode } from './stagegeo.js';
+import { STAGE_OBJECTS } from './geo/objects.js'; // (step 74) signs, bus stops, boulders, transformers, culverts from open data
 
 export const SURF = { TARMAC: 0, GRAVEL: 1, DIRT: 2, GRASS: 3, MUD: 4 };
 export const SURF_NAMES = ['Tarmac', 'Gravel', 'Dirt', 'Grass', 'Mud'];
@@ -845,6 +846,19 @@ export function createWorld(seed = 11, opt = {}) {
     s: spawnIdx * DS,
   };
 
+  // (step 74) the roadside objects from open data (src/geo/objects.js, map coordinates): signs onto the road (s, side) like the stage's own
+  // `signs`, the rest into this frame (foliage.js draws the stones, stagefx.js the transformers and the culvert ends)
+  if (stageInfo && ST.geo && STAGE_OBJECTS[ST.id]) {
+    const O = STAGE_OBJECTS[ST.id], D = geoDecode(ST.geo), near = (x, z) => { let b = 1e18, bi = 0; for (let i = 0; i < M; i++) { const d = (rx[i] - x) ** 2 + (rz[i] - z) ** 2; if (d < b) { b = d; bi = i; } } return bi; };
+    const own = stageInfo.signs.slice();
+    for (const [E, N, side, kind, text] of O.signs) { const [x, z] = D.xzOf(E, N), i = near(x, z); if (i > 2 && i < M - 3) own.push([i * DS, side, kind, text]); }
+    stageInfo.signs = own.sort((a, b) => a[0] - b[0]);
+    stageInfo.mapObj = {
+      stones: O.stones.map(([E, N, size, pile]) => { const [x, z] = D.xzOf(E, N); return { x, z, size, pile }; }),
+      trafo: O.trafo.map(([E, N]) => { const [x, z] = D.xzOf(E, N); return { x, z }; }),
+      culverts: O.culverts.map(([E1, N1, E2, N2]) => { const [x1, z1] = D.xzOf(E1, N1), [x2, z2] = D.xzOf(E2, N2); return { x1, z1, x2, z2 }; }),
+    };
+  }
   // (step 73) a church spire given in map coordinates ([E, N, h], SS6: Suure-Jaani church, the spot SS4 has it)
   if (stageInfo && ST.spireEN && ST.geo) { const [x, z] = geoDecode(ST.geo).xzOf(ST.spireEN[0], ST.spireEN[1]); stageInfo.spire = { x, z, h: ST.spireEN[2] }; }
   // (step 73) a gate given in map coordinates ([E, N, dirE, dirN], SS6): its place and facing in this stage's frame

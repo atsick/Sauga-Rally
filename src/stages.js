@@ -766,8 +766,6 @@ export const STAGES = [
       { s: 6180, side: 1, n: 14 }, { s: 7110, side: 1, n: 10 }, { s: 7920, side: -1, n: 12 }, { s: 8690, side: -1, n: 14 }, { s: 11370, side: 1, n: 14 }, { s: 11400, side: 1, n: 12 }],
     marshals: [249, 411, 842, 1401, 3201, 4435, 4926, 6193, 6994, 7915, 8706, 9887, 10974, 11371],
     ads: [[180, 1, 'vastemoisa'], [3330, -1, 'uuskruus'], [5300, 1, 'kartul']],
-    // (step 73) road signs from open data (tools/stagegeo/signs.py): village name signs at the EHAK boundaries; no bus stop within 35 m of this road
-    signs: [[1672, -1, 'village', 'Lemmakõnnu'], [4444, -1, 'village', 'Ivaski'], [9230, -1, 'village', 'Sandra'], [9902, -1, 'village', 'Metsküla']],
     villages: [{ s: 150, name: 'Vastemõisa', noClear: true }, { s: 3950, name: 'Lemmakõnnu', noClear: true }, { s: 7300, name: 'Ivaski', noClear: true }, { s: 11400, name: 'Metsküla', noClear: true }],
   },
   {
@@ -1112,9 +1110,7 @@ export const STAGES = [
     // (step 73) the Lemmjõgi under Võlli sild (ETAK 'Sild' + the river's centre line, chained over the dam 23 m downstream; ~5 m wide there)
     river: { s: 17849, exact: true, w: 6, name: 'Lemmjõgi', via: [[194, 54], [187, 46], [156, 24], [127, 47], [99, 59], [71, 30], [38, 7], [0, 0], [-39, -8], [-34, -25], [-38, -25], [-72, -46], [-86, -36], [-96, -55], [-129, -72], [-168, -72], [-196, -83]] },
     ads: [[300, 1, 'uuskruus'], [10420, -1, 'kartul'], [12400, 1, 'vastemoisa'], [27500, -1, 'summuti']],
-    // (step 73) road signs from open data (tools/stagegeo/signs.py): village name signs at the EHAK boundaries, Transpordiamet's 20 bus stops
-    // (541a + the stop's name), 571 'Asula' Suure-Jaani at the town boundary, the give-way sign at the Viljandi road (his video's last frame)
-    signs: [[1735, -1, 'village', 'Sandra'], [2407, -1, 'village', 'Ivaski'], [4324, -1, 'village', 'Lemmakõnnu'], [7437, -1, 'village', 'Paelama'], [8136, -1, 'village', 'Ilbaku'], [11547, -1, 'village', 'Kildu'], [12363, -1, 'bus', 'Kildu'], [13708, -1, 'village', 'Võlli'], [13849, 1, 'bus', 'Kukemurru'], [13876, -1, 'bus', 'Kukemurru'], [15637, 1, 'bus', 'Laninga'], [15673, -1, 'bus', 'Laninga'], [16645, 1, 'bus', 'Tooba'], [16675, -1, 'bus', 'Tooba'], [17892, 1, 'bus', 'Võlli'], [17901, -1, 'bus', 'Võlli'], [19314, 1, 'bus', 'Võlli-Kingu'], [20006, 1, 'bus', 'Nõmme'], [20042, -1, 'bus', 'Nõmme'], [20606, -1, 'village', 'Arjadi'], [21303, 1, 'bus', 'Kalme'], [21341, -1, 'bus', 'Kalme'], [22479, 1, 'bus', 'Jaburi'], [22510, -1, 'bus', 'Jaburi'], [23576, -1, 'village', 'Ängi'], [24957, 1, 'bus', 'Väljaotsa'], [24967, -1, 'bus', 'Väljaotsa'], [26467, 1, 'bus', 'Ängi'], [26500, -1, 'bus', 'Ängi'], [27241, -1, 'asula', 'Suure-Jaani'], [28188, -1, 'giveway', '']],
+    signs: [[28188, -1, 'giveway', '']], // the give-way sign at the Viljandi road (his video's last frame); the village / town signs and bus stops come from src/geo/objects.js (step 74)
     villages: [{ s: 100, name: 'Metsküla', noClear: true }, { s: 3450, name: 'Ivaski', noClear: true }, { s: 5400, name: 'Lemmakõnnu', noClear: true }, { s: 10700, name: 'Ilbaku', noClear: true },
       { s: 11720, name: 'Kildu', noClear: true }, { s: 18900, name: 'Võlli', noClear: true }, { s: 22450, name: 'Arjadi', noClear: true }, { s: 26500, name: 'Ängi', noClear: true }, { s: 27900, name: 'Suure-Jaani', noClear: true }],
   },

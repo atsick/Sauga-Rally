@@ -11,7 +11,7 @@ The sandbox can reach the Maa-amet services itself (Ats allowed gsavalik.envir.e
 - **Code:** GitHub `atsick/Sauga-Rally`, branch `main` (the git remote is lowercase `atsick/sauga-rally`; both work).
 - **Play:** https://atsick.github.io/Sauga-Rally/ (GitHub Pages serves `play/gravel-road-rally.html`; it can lag a few minutes after a push and the browser may cache it). Ats plays it on his MacBook Pro 2015 in Chrome/Safari, mostly on the **Low** preset.
 - **Development log:** `NOTES.md` in the repo (also copied into this Project as `NOTES.md`): every step, why, the numbers, what was not checked, and a `## NEXT:` line.
-- **State now:** step 73 (4 Dec 2026): six stages (SS5 at night, SS6 the 28 km final); SS1 / SS5 / SS6 share one start house, drive and gate; SS5 / SS6 have road signs and bus stops from open data (tools/stagegeo/signs.py). The menus read "Version: step 73 · 4 Dec" (`src/version.js`); bump it each step that changes the game.
+- **State now:** step 74 (4 Dec 2026): six stages (SS5 at night, SS6 the 28 km final); SS1 / SS5 / SS6 share one start house, drive and gate; all six stages have village signs, bus stops, field stones, pole transformers and culvert ends from open map data (tools/stagegeo/objects.py -> src/geo/objects.js). The menus read "Version: step 74 · 4 Dec" (`src/version.js`); bump it each step that changes the game.
 
 ## Getting the code in a new chat (Claude Code on the web)
 
@@ -19,7 +19,7 @@ The sandbox can reach the Maa-amet services itself (Ats allowed gsavalik.envir.e
 2. `cd /home/claude/sauga-rally && npm i`
 3. Build: `node build.mjs` writes `dist/gravel-road-rally.html` (the rally game) and `dist/gravel-road.html` (the older open-world game). Before committing, `cp dist/gravel-road-rally.html play/gravel-road-rally.html` (that is what Pages serves).
 4. Unit tests: `node --test test/*.test.mjs` (105 passing at step 72).
-5. Performance (the Low preset must not get slower): `bash tools/perf4.sh dist/gravel-road-rally.html`. Step-73 numbers (draw calls / triangles): SS1 105 / 215,022, SS2 144 / 174,775, SS3 138 / 231,665, SS4 119 / 204,685, SS5 97 / 191,551, SS6 115 / 263,128; textures ~130 MB. `STAGES_PERF="4"` measures one stage. Takes ~8 min.
+5. Performance (the Low preset must not get slower): `bash tools/perf4.sh dist/gravel-road-rally.html`. Step-74 numbers (draw calls / triangles): SS1 105 / 215,040, SS2 145 / 175,221, SS3 138 / 232,156, SS4 120 / 204,905, SS5 97 / 191,598, SS6 115 / 263,165; textures ~130 MB. All six: `STAGES_PERF="0 1 2 3 4 5"` (~12 min; run as two halves of 3 so a call stays under 10 min). `STAGES_PERF="4"` measures one stage.
 6. Headless browser: puppeteer-core with `executablePath: '/usr/bin/google-chrome'`, args `--no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`. Runs ~10 fps. `tools/headless-example.mjs` is a worked example (load a stage, start, drive by stepping the physics in the page, retire, replay, screenshots). URL params: `?q=low&weather=sun&wchange=none&stage=0..3`. Set `localStorage.rally_radio = 'loop'` (no internet in the sandbox).
 7. Commit as `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit`, push with `git -c push.negotiate=true push origin HEAD:main`, and end commit messages with the attribution lines the session's system reminder gives.
 
@@ -57,7 +57,11 @@ localStorage: `rally_tune_v1` (car setup), `rally_tune_mode`, `rally_handling`, 
 
 Six stages from real map data (SS5 at night, SS6 the 28 km final); 12 crews with personalities and four difficulties; weather that changes, tyres, spares, service park, repairs; damage, dents, faults, retiring only after a huge crash (step 55 lines) with **Drive on for fun** afterwards (no clock, F repairs free); pace notes; save and continue; road sweeping; hero moments; **replay** with TV cameras; 5 radio stations; posts and tape that break; spectators who jump aside; jump over trees/houses; **jump meter** with records; **hidden jumps** (2-3 per stage); **Free drive** on the main menu; **the old quarry** through a tunnel on every stage (SUUR HÜPE, VEEHÜPE, the bowl, the ash hill, the drowned prison, VÄLJAPÄÄS signs out).
 
-## Next (as of step 73)
+## Next (as of step 74)
+
+His playtest of 71-74. Then his list (4 Dec): (1) step 75: dust behind the car, rain spray, puddles as real water, snow particles (not grass) in snow; (2) road evolution (dirt on asphalt, a drying line, visible line and ruts; the start order and gravel sweeping exist since step 50); then two rallies with championship points (25-17-15-12-10-8-6-4-2-1, Super Sunday 5-4-3-2-1, Power Stage 5-4-3-2-1), the Tartu rally (5 stages: in town, Raadi, Kõrveküla, Vahi, Lähte; needs his GPX + videos), the yellow Solar replaced (his model). Speed-limit signs only from his videos or his word (no open register).
+
+## (older) Next as of step 73
 
 His playtest of 71-73. Offered: signs for SS1-SS4 (same tool), speed signs from his videos, culverts / stones / transformers. Then his list (4 Dec): (1) dust / rain spray / realistic puddles + snow particles, (2) road evolution (dirt on asphalt, a drying line, visible line and ruts; the start order and gravel sweeping exist since step 50), then two rallies with championship points (25-17-15-12-10-8-6-4-2-1, Super Sunday 5-4-3-2-1, Power Stage 5-4-3-2-1), the Tartu rally (5 stages: in town, Raadi, Kõrveküla, Vahi, Lähte), the yellow Solar replaced.
 

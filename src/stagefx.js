@@ -612,6 +612,48 @@ export function createStageFx(world, scene) {
     for (const o of [-0.76, 0.76]) fm.box(R.rx[i] + tx * o, y + 0.07, R.rz[i] + tz * o, 0.08, 0.1, 90, rot, 0x5a4a40);
     for (const sg of [-1, 1]) { const x = R.rx[i] - tx * 7 * sg + lx * sg * -(hw + 1.6), z = R.rz[i] - tz * 7 * sg + lz * sg * -(hw + 1.6), gy = world.heightAt(x, z); fm.box(x, gy + 1.3, z, 0.09, 2.6, 0.09, 0, 0x9a9a9a); fm.box(x, gy + 2.45, z, 1.15, 0.13, 0.04, rotAt(i), 0xe8e6de); fm.box(x, gy + 2.15, z, 0.8, 0.13, 0.04, rotAt(i), 0xc8102e); }
   }
+  // ---------- (step 74) map objects (ETAK, src/geo/objects.js): boulders and field-stone piles, pole-mounted transformers, culvert ends.
+  // Into the furniture mesh (they cast shadows like the rest of it); their own random numbers, so nothing else on the stage moves ----------
+  const MO = st && st.mapObj, tgt = () => fm;
+  let s74 = 740274; const r74 = () => ((s74 = (s74 * 16807) % 2147483647) - 1) / 2147483646;
+  // a field-stone pile is a heap of 5-8 smaller stones (the ones cleared off the fields), a lone boulder one big stone
+  if (MO) for (const sn of MO.stones) {
+    if (world.nearestRoad(sn.x, sn.z, hw + 1.6)) continue;
+    const parts = sn.pile ? 5 + Math.floor(r74() * 4) : 1, T = tgt(sn.x, sn.z);
+    for (let q = 0; q < parts; q++) {
+      const sz = sn.pile ? 0.3 + r74() * 0.45 : 0.75 + r74() * 0.35, ang = r74() * 6.283, rr = sn.pile ? r74() * 1.6 : 0;
+      const x = sn.x + Math.cos(ang) * rr, z = sn.z + Math.sin(ang) * rr, y = world.heightAt(x, z) + (sn.pile && q > 3 ? 0.35 : 0);
+      const ico = new THREE.IcosahedronGeometry(1, 1), pa = ico.attributes.position, ix = ico.index, grey = 0.3 + r74() * 0.16, warm = r74() * 0.06, V = [];
+      for (let v = 0; v < pa.count; v++) { const px = pa.getX(v), py = pa.getY(v), pz = pa.getZ(v), k = 1 + 0.28 * Math.sin(px * 3.1 + pz * 2.3 + q) * Math.cos(py * 2.7 - px * 1.9); V.push([x + px * k * sz * 1.25, y + Math.max(py, -0.35) * k * sz * 0.8 + sz * 0.15, z + pz * k * sz * 1.05]); }
+      const nf = ix ? ix.count : pa.count, I = (f) => (ix ? ix.getX(f) : f);
+      for (let f = 0; f < nf; f += 3) { const j = 0.85 + r74() * 0.3; T.tri(V[I(f)], V[I(f + 1)], V[I(f + 2)], [grey * j + warm, grey * j, grey * j - warm * 0.5]); }
+      ico.dispose();
+    }
+    if (world.addCollider) world.addCollider(sn.x, sn.z, sn.pile ? 1.6 : 1.0, sn.pile ? 0.7 : 1.0);
+  }
+  // pole-mounted transformers (two wooden poles, the tank on a platform) and the concrete culvert ends in the ditches
+  if (MO) {
+    for (const P of MO.trafo) { // two wooden poles 1.6 m apart, a steel platform at 3.4 m, the grey tank and its three bushings on it
+      if (world.nearestRoad(P.x, P.z, hw + 2)) continue;
+      const T = tgt(P.x, P.z), y = world.heightAt(P.x, P.z), q = world.nearestRoad(P.x, P.z, 80), rot = q ? Math.atan2(R.tx[q.idx], R.tz[q.idx]) : 0, ux = Math.sin(rot) * 0.8, uz = Math.cos(rot) * 0.8;
+      for (const sd of [-1, 1]) { T.box(P.x + ux * sd, y + 4.5, P.z + uz * sd, 0.24, 9, 0.24, 0, 0x5e4c3a); world.addCollider(P.x + ux * sd, P.z + uz * sd, 0.16); }
+      T.box(P.x, y + 3.4, P.z, 2.1, 0.12, 0.9, rot, 0x6f716f);
+      T.box(P.x, y + 4.15, P.z, 1.2, 1.4, 0.8, rot, 0x8c908c); T.box(P.x, y + 4.9, P.z, 1.25, 0.1, 0.85, rot, 0x7c807c);
+      for (const o2 of [-0.35, 0, 0.35]) T.box(P.x + ux * o2 / 0.8, y + 5.15, P.z + uz * o2 / 0.8, 0.09, 0.4, 0.09, 0, 0x6a4a3a);
+      T.box(P.x, y + 8.6, P.z, 2.4, 0.12, 0.12, rot, 0x5e4c3a); // the cross-arm with the line
+    }
+    for (const C of MO.culverts) { // a concrete headwall with the pipe's dark mouth, sunk into the ditch at each end near the road
+      const dx = C.x2 - C.x1, dz = C.z2 - C.z1, l = Math.hypot(dx, dz) || 1, rot = Math.atan2(dx, dz);
+      for (const [x, z, sg] of [[C.x1, C.z1, -1], [C.x2, C.z2, 1]]) {
+        const q = world.nearestRoad(x, z, 16); if (!q || q.d < hw + 0.9) continue;
+        const ex = x + (dx / l) * sg * 0.1, ez = z + (dz / l) * sg * 0.1, y = world.heightAt(ex, ez), T = tgt(ex, ez);
+        T.box(ex, y + 0.15, ez, 1.3, 0.75, 0.22, rot, 0x9a988f);                                           // the headwall
+        const mx = ex + (dx / l) * sg * 0.115, mz = ez + (dz / l) * sg * 0.115, px = (dz / l) * 0.31, pz = -(dx / l) * 0.31;
+        const A = [mx - px, y - 0.15, mz - pz], B = [mx + px, y - 0.15, mz + pz], Cc = [mx + px, y + 0.35, mz + pz], D = [mx - px, y + 0.35, mz - pz];
+        if (sg > 0) T.quad(A, B, Cc, D, 0x1c1c1a); else T.quad(B, A, D, Cc, 0x1c1c1a); // the pipe's dark mouth, facing out
+      }
+    }
+  }
   if (!fm.empty) { const fmat = new THREE.MeshStandardMaterial({ vertexColors: true, map: signTex, roughness: 0.75, metalness: 0 }); animateHumans(fmat, hu); const m = new THREE.Mesh(fm.build(), fmat); m.castShadow = true; m.receiveShadow = true; group.add(splitByGrid(m, 384)); }
   furniture = { walls: wallRuns, colliders: world.extraColliders, bends: bends.length, arrows: arrows.length, signs: signCount, ads: adCount, adList, kraavi, people, minPersonRoad: minPersonRoad - hw, pack: packN, packTris, packList, tris: fm.empty ? 0 : fm.pos.length / 9 };
 
