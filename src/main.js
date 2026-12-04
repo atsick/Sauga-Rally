@@ -755,6 +755,7 @@ gate = RALLY ? buildGate(scene, world) : null; // (step 62: the tunnel to the ol
 // (step 52) the replay after a stage (replay.js): recorded during the run, played on the result card with L
 let replayDirt = 0, replayDebris = null;
 const replay = RALLY ? createReplay({ car, world, cabin: () => (carMesh.cabin ? { body: carMesh.body, p: carMesh.cabin } : null), // (step 66: the onboard shot)
+  crewHQ: (v) => { if (carMesh.setCrewHQ) carMesh.setCrewHQ(v); }, // (step 68: the detailed crew while the onboard shot is on)
   knock: { fall: (b) => knock(b, true), stand: (b) => world.breakables.unfold(b), settle: (b) => world.breakables.fold(scene, b) },
   dirt: { get: () => dirtAmt, set: (v) => { dirtAmt = v; } }, redent: () => { if (carMesh.redent) carMesh.redent(car); },
   heroes: () => (stageFx ? [stageFx.heroes.hairpin && stageFx.heroes.hairpin.s, ...stageFx.heroes.fords.map((f) => f.s), stageFx.heroes.crest && stageFx.heroes.crest.s, ...(world.jumps || []).map((J) => J.s)].filter((v) => v > 0) : []),
@@ -1092,7 +1093,7 @@ function frame(now) {
     if (gOn) { gPose[0] = car.yaw; gPose[1] = car.pitch; gPose[2] = car.roll; car.yaw = garage.yaw; car.pitch = 0; car.roll = 0; } // (the turntable)
     carMesh.sync(car);
     carMesh.update(car, dt, RALLY && world.stage && world.stage.lamps && sc.state.hour === world.stage.hour ? Math.max(0.5, sc.state.night) : sc.state.night); // (29 Nov) a sunset stage runs with the lamps on
-    if (carMesh.setCheer) carMesh.setCheer(rally && rally.cheer ? 1 : 0, dt); // (step 30: the crew bounce in their seats after a top-3 stage time)
+    if (carMesh.setCheer) carMesh.setCheer(rally && rally.cheer && !(replay && replay.playing) ? 1 : 0, dt); // (step 30: the crew bounce in their seats after a top-3 stage time; step 68: not in the replay - the stage is 'done' while it plays, so they bounced all through it, his 'the driver and co-driver bounce up and down')
     if (gOn) { car.yaw = gPose[0]; car.pitch = gPose[1]; car.roll = gPose[2]; }
     updateDebris(dt);
     if (!benching) updateFound(dt);

@@ -445,6 +445,20 @@ export function createGlbCarMesh(opts) {
   }
   const crewMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }); animateHumans(crewMat, crewU);
   const crew = new THREE.Mesh(cm.build(), crewMat); crew.name = 'crew'; body.add(crew);
+  // (step 68, Ats: 'the driver and co-driver ... very pixelated, super low quality inside the car') THE CREW CLOSE UP: the same two people
+  // with ~2.5x the sides and round helmets (people.js o.hq), built the first time the replay's onboard shot needs them and shown only then
+  // (the driving view keeps the light crew: no cost there)
+  let crewHi = null, hqOn = false, wcK = -1;
+  function setCrewHQ(v) {
+    if (v === hqOn) return; hqOn = v;
+    if (v && !crewHi) {
+      const ch = new Mesher({ anim: true });
+      for (const [sx, pose, h] of [[-1, 'seated-drive', 1.78], [1, 'seated-notes', 1.74]]) human(ch, { x: sx * (M.crewX || 0.36), y: hipY, z: -hipU, face: Math.PI, H: h, b: 1.05, sh: 1, hp: 1, pose, recline: recline(h), hair: 'helmet', anim: false, gloves: 0x1a1a1c, ph: sx, hq: true, band: suit,
+        cols: { jacket: suit, trousers: suit, skin: 0xe2b392, hair: 0x2e2420, shoes: 0x1a1a1c, hat: sx < 0 ? 0xf2f0ea : (M.helmet2 || 0xf2f0ea) } });
+      crewHi = new THREE.Mesh(ch.build(), crewMat); crewHi.name = 'crewHi'; body.add(crewHi);
+    }
+    if (crewHi) crewHi.visible = v; crew.visible = !v && wcK < 0;
+  }
   // (step 37) THE WHEEL CHANGE at the roadside, shown simply: the crew out of the car at that wheel (the driver crouched at it, the co-driver
   // standing by), the wheel off in the middle of it, a wheel lying on the ground beside them. One small mesh per wheel position, made the first time it is needed (only the one
   // in use is drawn: one draw call while it lasts), the same material as the crew in the car.
@@ -584,7 +598,7 @@ export function createGlbCarMesh(opts) {
   function setWheelChange(k, u) {
     if (k >= 0 && !chg[k]) chg[k] = mkChg(k);
     for (let n = 0; n < 4; n++) if (chg[n]) chg[n].visible = n === k;
-    crew.visible = k < 0; loose.visible = k >= 0 && u > 0.1;
+    wcK = k; crew.visible = k < 0 && !hqOn; if (crewHi) crewHi.visible = k < 0 && hqOn; loose.visible = k >= 0 && u > 0.1;
     if (k >= 0) { const sx = k % 2 === 0 ? -1 : 1, lon = k < 2 ? 1.1 : -1.5; loose.position.set(sx * 1.25, 0.11, -lon + (k < 2 ? -1.0 : 1.0)); }
     offWheel = k >= 0 && u > 0.18 && u < 0.82 ? k : -1; // (the wheel is off in the middle of it)
   }
@@ -629,5 +643,5 @@ export function createGlbCarMesh(opts) {
   function setDirt(v) { uni.uDirt.value = v; }
   parts.glassF = { holder: new THREE.Object3D(), mesh: new THREE.Object3D(), state: 0 }; parts.glassR = { holder: new THREE.Object3D(), mesh: new THREE.Object3D(), state: 0 };
   function redent(A) { applyDents(A.dents); lastDents = A.dents.length; } // (3 Dec: the replay's dents, the same number but others)
-  return { root, body, wheels, parts, update, sync, debris, reset, redent, tails: [], setDirt, paintMat: paint, siren: null, crew, spot, setGround(fn) { groundFn = fn; }, cabin: cabinSpot(), /* (step 66: the replay's onboard camera) */ setWheelChange, setCheer(v, dt) { crewU.uCheer.value = v; crewU.uTime.value += dt || 0.016; } };
+  return { root, body, wheels, parts, update, sync, debris, reset, redent, tails: [], setDirt, paintMat: paint, siren: null, crew, spot, setCrewHQ, setGround(fn) { groundFn = fn; }, cabin: cabinSpot(), /* (step 66: the replay's onboard camera) */ setWheelChange, setCheer(v, dt) { crewU.uCheer.value = v; crewU.uTime.value += dt || 0.016; } };
 }

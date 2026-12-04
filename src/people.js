@@ -24,7 +24,10 @@ const nrm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] /
 
 // a tube through `pts` (world points) with radii [[ru, rw], ...] per point, n sides; `side` = a vector the first ring's u axis lies
 // along (the rest follow without twisting); caps: round off the ends with a fan to a point just beyond them
+// (step 68) DQ: the detail while one person is built (human's o.hq: the crew close up in the replay's onboard shot): more sides, rounder heads
+let DQ = 1;
 function tube(m, pts, rad, n, col, side, capA, capB) {
+  n = Math.round(n * DQ);
   const rings = [];
   let e1 = null;
   for (let k = 0; k < pts.length; k++) {
@@ -44,7 +47,7 @@ function tube(m, pts, rad, n, col, side, capA, capB) {
 }
 // an ellipsoid (head, hands, hair): centre c, radii along right / up / forward, n sides, `upper` = only the top part (0..1 of the height)
 function blob(m, c, R, F, rx, ry, rz, n, col, from) {
-  const pts = [], rad = [], rings = 4, f0 = from === undefined ? 0 : from;
+  const pts = [], rad = [], rings = DQ > 1 ? 11 : 4, f0 = from === undefined ? 0 : from;
   for (let k = 0; k <= rings; k++) { const th = Math.PI * (f0 + (1 - f0) * (k / rings)), y = -Math.cos(th) * ry, r = Math.max(0.12, Math.sin(th)); if (k === 0 && f0 === 0) continue; if (k === rings) continue; pts.push(add(c, [0, y, 0])); rad.push([rx * r, rz * r]); }
   tube(m, pts, rad, n, col, R, f0 === 0 ? ry * 0.2 : 0, ry * 0.2);
 }
@@ -54,6 +57,10 @@ function blob(m, c, R, F, rx, ry, rz, n, col, from) {
 // skin, hair, shoes, hat}, hair ('short' 'long' 'bald' 'cap' 'beanie' 'hood' 'helmet'), medal (colour), ph (animation phase), anim
 // (false = no animation data, e.g. the crew in the car: they get kind 1 only), still (no cheering)
 export function human(m, o) {
+  DQ = o.hq ? 2.5 : 1;
+  try { humanAt(m, o); } finally { DQ = 1; }
+}
+function humanAt(m, o) {
   const H = o.H, b = o.b || 1, sh = o.sh || 1, hp = o.hp || 1, f = o.face || 0;
   const F = [Math.sin(f), 0, Math.cos(f)], R = [Math.cos(f), 0, -Math.sin(f)];
   const base = [o.x, o.y, o.z], L = (u, y, w) => add(base, add(add(mul(R, u), [0, y, 0]), mul(F, w)));
@@ -99,7 +106,9 @@ export function human(m, o) {
   const hc = add(T(0.455 - (kidK - 1) * 0.1), mul(Fh, 0.008 * H));
   if (o.hair === 'helmet') {
     blob(m, add(hc, [0, 0.008 * H, 0]), Rh, Fh, headR * 1.32, 0.064 * H * 1.25, headR * 1.38, 9, C.hat);
-    const vz = add(hc, mul(Fh, headR * 1.12)); m.box(vz[0], vz[1] + 0.004 * H, vz[2], headR * 1.9, 0.034 * H, 0.03 * H, fh, 0x15181c); // the visor
+    const vz = add(hc, mul(Fh, headR * 1.12));
+    if (o.hq) { blob(m, add(hc, add(mul(Fh, headR * 0.5), [0, 0.006 * H, 0])), Rh, Fh, headR * 1.12, 0.024 * H, headR * 1.0, 10, 0x15181c); tube(m, [add(hc, [0, -0.022 * H, 0]), add(hc, [0, -0.012 * H, 0])], [[headR * 1.36, headR * 1.42], [headR * 1.38, headR * 1.44]], 10, o.band || C.hat, Rh, 0, 0); } // (the visor wrapped round the front, the helmet's colour band)
+    else m.box(vz[0], vz[1] + 0.004 * H, vz[2], headR * 1.9, 0.034 * H, 0.03 * H, fh, 0x15181c); // the visor
   } else {
     blob(m, hc, Rh, Fh, headR, 0.064 * H * (o.kid ? 1.05 : 1), headR * 1.14, 9, C.skin);
     const hz = add(hc, mul(Fh, -0.006 * H));

@@ -153,6 +153,8 @@ export function crownGrid(world, path, reach = 60) {
           if (Math.hypot(x * 2 + 1 - t.x, z * 2 + 1 - t.z) > rr + 0.4) continue;
           const g = key(x, z), c = G.get(g); if (!c) G.set(g, [top, lo]); else { if (c[0] < top) c[0] = top; if (c[1] > lo) c[1] = lo; }
         }
+        { // (step 68) and the trunk, from the ground up: a camera stood right behind a birch trunk (his video)
+          const g = key(Math.floor(t.x / 2), Math.floor(t.z / 2)), c = G.get(g); if (!c) G.set(g, [top, y0]); else { if (c[0] < top) c[0] = top; if (c[1] > y0) c[1] = y0; } }
       }
     }
   }
@@ -161,7 +163,7 @@ export function crownGrid(world, path, reach = 60) {
 
 const fmtT = (t) => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
 
-export function createReplay({ car, world, heroes, onEnd, dirt, redent, knock, cabin }) {
+export function createReplay({ car, world, heroes, onEnd, dirt, redent, knock, cabin, crewHQ }) {
   const cap = Math.ceil(REPLAY.hz * 60 * REPLAY.maxMin);
   let buf = new Float32Array(STRIDE * 2048), n = 0, acc = 0, tail = 0, rec = false, armed = false, done = false, fin = false;
   // (3 Dec, Ats: 'it shows the damage from the start as it was when I finished') THE DAMAGE AS IT CAME: a snapshot each time it changes
@@ -280,7 +282,7 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent, knock, c
   // the view: after the game's own camera, so it can be left to it (C)
   // (step 66) the onboard shot tilts the camera with the car and brings the near plane in (the crew are 0.6 m away); put back for the rest
   let camRef = null;
-  function plain(cam) { if (look.near) { cam.near = look.near; look.near = 0; cam.updateProjectionMatrix(); } cam.up.set(0, 1, 0); }
+  function plain(cam) { if (crewHQ) crewHQ(false); if (look.near) { cam.near = look.near; look.near = 0; cam.updateProjectionMatrix(); } cam.up.set(0, 1, 0); }
   const V = (x, y, z) => ({ x, y, z });
   function pathAt(T) { // the recorded path at sample time T (fractional), or the car's own place
     if (!path) return V(car.px, car.y, car.pz);
@@ -309,9 +311,10 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent, knock, c
       const buzz = Math.min(1, Math.abs(car.speed) / 30) * 0.004, sh = Math.sin(t * 53) * buzz, sv = Math.cos(t * 41) * buzz;
       const p = W(P[0] + sh, P[1] + sv, P[2]), a = W(P[0], P[1] - 0.35, P[2] - 25);
       if (!look.near) { look.near = cam.near; cam.near = 0.06; cam.updateProjectionMatrix(); }
+      if (crewHQ) crewHQ(true); // (step 68: the detailed crew, close up)
       cam.up.set(E[4], E[5], E[6]);
       cam.position.set(p[0], p[1], p[2]); cam.lookAt(a[0], a[1], a[2]);
-      if (Math.abs(cam.fov - 68) > 0.01) { cam.fov = 68; cam.updateProjectionMatrix(); }
+      if (Math.abs(cam.fov - 54) > 0.01) { cam.fov = 54; cam.updateProjectionMatrix(); } // (step 68: 54 deg: more road, the crew's shoulders at the edges)
       look.init = true; return true;
     }
     plain(cam);
@@ -323,11 +326,13 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent, knock, c
       if (cut || !look.heli) look.heli = [wx, wy, wz];
       [px, py, pz] = ease(look.heli, [wx, wy, wz], 1.2);
     } else if (kind === 'drone') { // an FPV drone: low over the road behind the car, along its own line, banking into the turns
-      const lag = 0.42 * REPLAY.hz, b = pathAt(T - lag), b2 = pathAt(T - lag - 0.3 * REPLAY.hz);
+      // (step 68) a distance behind the car on its own line, 7-10 m (a time behind left it 20 m back at 170 km/h: the car a dot)
+      const back = 7 + Math.min(3, Math.abs(car.speed) / 15); let j = i; while (j > 0 && dist[i] - dist[j] < back && i - j < 3 * REPLAY.hz) j--;
+      const lag = Math.max(0.12 * REPLAY.hz, T - j), b = pathAt(T - lag), b2 = pathAt(T - lag - 0.3 * REPLAY.hz);
       const bob = 1.6 + Math.sin(t * 0.9) * 0.6 + Math.min(1.2, Math.abs(car.speed) / 40);
       const want = [b.x, Math.max(b.y + bob, world.heightAt(b.x, b.z) + 1.1), b.z];
       if (!look.p) look.p = want.slice();
-      [px, py, pz] = ease(look.p, want, 5);
+      [px, py, pz] = ease(look.p, want, 9);
       // bank: how fast its line turns
       const h1 = Math.atan2(tx - b.x, tz - b.z), h0 = Math.atan2(b.x - b2.x, b.z - b2.z); let dh = h1 - h0; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
       upTilt = clamp(dh * 0.9, -0.35, 0.35); fov = 82;
