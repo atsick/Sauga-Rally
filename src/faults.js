@@ -40,7 +40,7 @@ export function createFaults({ car, hud, rnd = Math.random }) {
   let stress = 0, front = 0, side = 0, off = 0, lastHundred = -1, count = 0, heat = 0, wasRun = false;
   const F = car.fault;
   const el = document.createElement('div');
-  el.style.cssText = 'position:fixed;right:18px;bottom:238px;z-index:22;display:none;padding:5px 10px;border-radius:7px;background:rgba(40,10,8,.78);color:#ffb19c;font:600 13px system-ui,sans-serif;pointer-events:none;text-align:right;line-height:1.35';
+  el.style.cssText = 'position:fixed;right:18px;bottom:270px;z-index:22;display:none;padding:5px 10px;border-radius:7px;background:rgba(40,10,8,.78);color:#ffb19c;font:600 13px system-ui,sans-serif;pointer-events:none;text-align:right;line-height:1.35';
   document.body.appendChild(el);
   let shown = '';
   function draw() {
@@ -83,11 +83,12 @@ export function createFaults({ car, hud, rnd = Math.random }) {
         F.power = 1 - clamp((heat - 0.5) / 0.5, 0, 1) * (0.15 + 0.15 * (F.radSev || 0.5));
         if (car.smoke && heat > 0.4) car.smoke.amount = Math.max(car.smoke.amount || 0, 0.25 * heat);
       } else heat = 0;
+      F.heat = heat; // (step 69: the HUD's temperature light)
       draw();
     },
     get stress() { return stress; }, get heat() { return heat; },
     // the service park: the faults as part of the car's state (getDamage / setDamage), and fixing one
     get() { return F.list.slice(); },
-    set(list) { Object.assign(F, { power: 1, brake: 1, pull: 0, shiftK: 1, topGear: 9, lights: false, list: [], radSev: 0 }); heat = 0; for (const k of list || []) apply(k, 0.5); draw(); },
+    set(list) { Object.assign(F, { power: 1, brake: 1, pull: 0, shiftK: 1, topGear: 9, lights: false, list: [], radSev: 0, heat: 0 }); heat = 0; for (const k of list || []) apply(k, 0.5); draw(); },
   };
 }

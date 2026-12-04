@@ -49,7 +49,7 @@ const CSS = `
 #fade.on{opacity:1}
 #ui.rally #mission{display:none}
 #ui.rally #cluster{width:404px}
-#ui.rally #bars{display:none}
+#ui.rally #bars{display:none}#ui.rally #bartop{display:none}
 #ui.rally #dmg{width:118px;opacity:.42;transition:opacity .4s}
 #ui.rally #dmg.hurt{opacity:1}
 #ui.rally #dmg .t{font-size:14px;letter-spacing:.08em;text-transform:uppercase}
@@ -392,6 +392,88 @@ export function createHud({ world, car, P, SURF_NAMES }) {
     pair('Gear:', gearTxt, '#f4c24e', c + 34 * s);
     pair('Surface:', surfTxt, surfCol, c + 53 * s);
   }
+  // (4 Dec, step 69, Ats: 'make the speedometer cooler, like the real rally games ... higher quality') THE RALLY CLUSTER, from what
+  // DiRT Rally 2.0 / EA WRC / sim dashboards show and drivers actually use: a rev dial with a needle and the redline, a halo of SHIFT LIGHTS
+  // over it (green, amber, red, all flashing at the limiter), the GEAR big in the middle (red at the limiter), the SPEED digital under it,
+  // throttle and brake bars, and dashboard WARNING LIGHTS that are dark until something is wrong (TEMP = the radiator fault's heat,
+  // BRAKES, GEARBOX, TYRE, ENGINE, LIGHTS). The face (bezel, ticks, numbers, redline) is drawn once into its own canvas. Rally game only.
+  let face = null, faceKey = '';
+  function rallyFace(W, s) {
+    const key = W + ':' + P.redline; if (face && faceKey === key) return face; faceKey = key;
+    face = document.createElement('canvas'); face.width = face.height = W; const f = face.getContext('2d'), cx = 120 * s, cy = 124 * s;
+    const ang = (r) => A0 + SWEEP * Math.min(1, r / RPM_MAX);
+    // the body: smoked glass with a soft light from the top, a dark metal bezel with a bright edge
+    let gr = f.createRadialGradient(cx, cy - 40 * s, 10 * s, cx, cy, 104 * s); gr.addColorStop(0, 'rgba(38,42,48,.93)'); gr.addColorStop(0.7, 'rgba(14,16,19,.92)'); gr.addColorStop(1, 'rgba(6,7,9,.95)');
+    f.beginPath(); f.arc(cx, cy, 104 * s, 0, Math.PI * 2); f.fillStyle = gr; f.fill();
+    gr = f.createLinearGradient(0, cy - 108 * s, 0, cy + 108 * s); gr.addColorStop(0, '#8d939b'); gr.addColorStop(0.35, '#3a3f46'); gr.addColorStop(0.7, '#1c1f23'); gr.addColorStop(1, '#5d636b');
+    f.beginPath(); f.arc(cx, cy, 105 * s, 0, Math.PI * 2); f.lineWidth = 4.5 * s; f.strokeStyle = gr; f.stroke();
+    f.beginPath(); f.arc(cx, cy, 102.5 * s, 0, Math.PI * 2); f.lineWidth = 1 * s; f.strokeStyle = 'rgba(255,255,255,.08)'; f.stroke();
+    // the redline band and the scale ring
+    f.lineCap = 'butt';
+    f.beginPath(); f.arc(cx, cy, 93 * s, ang(P.redline), A0 + SWEEP); f.strokeStyle = 'rgba(214,38,30,.85)'; f.lineWidth = 6 * s; f.stroke();
+    f.beginPath(); f.arc(cx, cy, 93 * s, ang(P.redline - 600), ang(P.redline)); f.strokeStyle = 'rgba(240,170,40,.45)'; f.lineWidth = 6 * s; f.stroke();
+    // ticks: every 250 rpm, longer every 1000
+    for (let r = 0; r <= RPM_MAX; r += 250) {
+      const a = ang(r), maj = r % 1000 === 0, r0 = (maj ? 80 : 86) * s, r1 = 96 * s, red = r >= P.redline;
+      f.beginPath(); f.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); f.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      f.strokeStyle = red ? '#ff6a5a' : maj ? 'rgba(255,255,255,.92)' : 'rgba(255,255,255,.4)'; f.lineWidth = (maj ? 2.6 : 1.2) * s; f.stroke();
+    }
+    f.font = `600 ${15 * s}px ${FONT}`; f.textAlign = 'center'; f.textBaseline = 'middle';
+    for (let n = 0; n <= RPM_MAX / 1000; n++) { const a = ang(n * 1000), x = cx + Math.cos(a) * 67 * s, y = cy + Math.sin(a) * 67 * s; f.fillStyle = n * 1000 >= P.redline ? '#ff7a6a' : 'rgba(255,255,255,.88)'; f.fillText(String(n), x, y); }
+    f.font = `500 ${8 * s}px ${FONT}`; f.fillStyle = 'rgba(255,255,255,.45)'; f.fillText('x1000 rpm', cx, cy - 46 * s);
+    return face;
+  }
+  const WARN = [['TEMP', 'temp'], ['BRAKE', 'brakes'], ['GEARS', 'gearbox'], ['TYRE', 'tyre'], ['ENGINE', 'engine'], ['LAMPS', 'lights']];
+  let blinkT = 0;
+  function drawRallyGauge(rpm, kmh, gear, drive, surfTxt, surfCol, thr, brk, warn) {
+    const W = gc.width, s = W / 240, cx = 120 * s, cy = 124 * s, rl = P.redline;
+    blinkT += 0.04; const blink = Math.floor(blinkT * 8) % 2 === 0;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, W); g.drawImage(rallyFace(W, s), 0, 0);
+    const ang = (r) => A0 + SWEEP * Math.min(1, Math.max(0, r) / RPM_MAX), lim = rpm > rl - 60;
+    // the revs: a glowing arc inside the scale (white, warming to amber, red at the top)
+    const ra = ang(Math.min(rpm, RPM_MAX));
+    g.save(); g.lineCap = 'round'; g.shadowBlur = 10 * s; g.shadowColor = lim ? 'rgba(255,60,40,.9)' : 'rgba(255,190,90,.55)';
+    const gr = g.createLinearGradient(cx - 90 * s, cy + 60 * s, cx + 90 * s, cy - 40 * s); gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(0.65, '#ffd27a'); gr.addColorStop(1, '#ff4a32');
+    g.beginPath(); g.arc(cx, cy, 99.5 * s, A0, ra); g.strokeStyle = gr; g.lineWidth = 3.2 * s; g.stroke(); g.restore();
+    // the shift lights: a halo of 12 over the dial from 72 % of the redline; all flash blue-white at the limiter
+    for (let k = 0; k < 12; k++) {
+      const a = -Math.PI / 2 + (k - 5.5) * 0.118, x = cx + Math.cos(a) * 116 * s, y = cy + Math.sin(a) * 116 * s;
+      const on = rpm >= rl * (0.72 + 0.26 * (k / 11)), col = k < 5 ? '#3bef6a' : k < 9 ? '#ffc02a' : '#ff3b2f';
+      g.beginPath(); g.arc(x, y, 4.1 * s, 0, Math.PI * 2);
+      if (lim) { g.fillStyle = blink ? '#9fdcff' : 'rgba(60,70,80,.6)'; g.shadowBlur = blink ? 12 * s : 0; g.shadowColor = '#6cc8ff'; }
+      else if (on) { g.fillStyle = col; g.shadowBlur = 9 * s; g.shadowColor = col; }
+      else { g.fillStyle = 'rgba(40,44,50,.85)'; g.shadowBlur = 0; }
+      g.fill(); g.shadowBlur = 0; g.lineWidth = 1 * s; g.strokeStyle = 'rgba(0,0,0,.6)'; g.stroke();
+    }
+    // the needle: tapered, with a glow, over a dark hub
+    { const a = ang(rpm), ca = Math.cos(a), sa = Math.sin(a), nx = -sa, ny = ca;
+      g.save(); g.shadowBlur = 8 * s; g.shadowColor = 'rgba(255,90,40,.8)';
+      g.beginPath(); g.moveTo(cx + ca * 95 * s, cy + sa * 95 * s); g.lineTo(cx + nx * 3.2 * s - ca * 14 * s, cy + ny * 3.2 * s - sa * 14 * s); g.lineTo(cx - nx * 3.2 * s - ca * 14 * s, cy - ny * 3.2 * s - sa * 14 * s); g.closePath();
+      g.fillStyle = '#ff5a2e'; g.fill(); g.restore();
+      const hg = g.createRadialGradient(cx - 3 * s, cy - 3 * s, 1, cx, cy, 11 * s); hg.addColorStop(0, '#5b6068'); hg.addColorStop(1, '#121417');
+      g.beginPath(); g.arc(cx, cy, 10 * s, 0, Math.PI * 2); g.fillStyle = hg; g.fill(); g.lineWidth = 1.2 * s; g.strokeStyle = 'rgba(255,255,255,.25)'; g.stroke(); }
+    // the gear (big, over the hub's lower half: the needle passes behind it) and the speed
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.font = `800 ${50 * s}px ${FONT}`; g.shadowColor = 'rgba(0,0,0,.85)'; g.shadowBlur = 8 * s;
+    g.fillStyle = lim ? '#ff4a36' : '#ffffff'; g.fillText(gear, cx, cy + 46 * s);
+    g.font = `700 ${23 * s}px ${FONT}`; g.fillStyle = '#ffffff'; g.fillText(String(kmh), cx, cy + 71 * s);
+    g.shadowBlur = 0; g.font = `600 ${7.5 * s}px ${FONT}`; g.fillStyle = 'rgba(255,255,255,.6)'; g.fillText('KM/H', cx, cy + 80 * s);
+    g.textAlign = 'left'; g.fillText(drive, cx + 18 * s, cy + 22 * s);
+    // the pedals: brake left, throttle right, inside the bottom of the dial
+    const bar = (x, v, col) => { const h = 34 * s, y0 = cy + 84 * s; g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(x, y0 - h, 4.5 * s, h); g.fillStyle = col; g.fillRect(x, y0 - h * Math.min(1, v), 4.5 * s, h * Math.min(1, v)); };
+    bar(cx - 44 * s, brk, '#ff4a3a'); bar(cx + 40 * s, thr, '#47e27a');
+    // the warning lights: a row of small dash lamps under the dial, dark until something is wrong (red ones blink)
+    g.font = `700 ${6.2 * s}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const pw = 33 * s, gap = 3 * s, y = 224 * s, x0 = cx - (WARN.length * pw + (WARN.length - 1) * gap) / 2;
+    WARN.forEach(([lb, k], i) => {
+      const st = warn[k] || 0, x = x0 + i * (pw + gap); // (0 off, 1 amber, 2 red)
+      const lit = st === 2 ? blink : st === 1, col = st === 2 ? '#ff3b2f' : '#ffb020';
+      g.beginPath(); g.roundRect ? g.roundRect(x, y - 6 * s, pw, 12 * s, 3 * s) : g.rect(x, y - 6 * s, pw, 12 * s);
+      g.fillStyle = lit ? col : 'rgba(20,22,26,.78)'; g.shadowBlur = lit ? 8 * s : 0; g.shadowColor = col; g.fill(); g.shadowBlur = 0;
+      g.fillStyle = lit ? '#1a0d06' : 'rgba(255,255,255,.22)'; g.fillText(lb, x + pw / 2, y + 0.5 * s);
+    });
+    g.textBaseline = 'alphabetic'; g.font = `600 ${9 * s}px ${FONT}`; g.fillStyle = surfCol; g.textAlign = 'center'; g.globalAlpha = 0.85; g.fillText(surfTxt.toUpperCase(), cx, 239 * s); g.globalAlpha = 1;
+  }
   const SURF_SHOW = ['Asphalt', 'Gravel', 'Dirt', 'Grass', 'Mud'];
   const SURF_COL = ['#f4f1e8', '#f4f1e8', '#ee9a3a', '#cfe8a8', '#ee8a2a'];
 
@@ -407,7 +489,12 @@ export function createHud({ world, car, P, SURF_NAMES }) {
     const counts = [0, 0, 0, 0, 0];
     for (const w of car.wheels) counts[w.surf]++;
     const si = counts.indexOf(Math.max(...counts));
-    drawGauge(car.rpm, kmh, gearTxt, SURF_SHOW[si], SURF_COL[si]);
+    if (ui.classList.contains('rally')) { // (step 69) the rally cluster
+      const F = car.fault || {}, L = F.list || [], TI = car.tyreInfo, h = F.heat || 0;
+      const warn = { temp: L.includes('radiator') ? (h > 0.55 ? 2 : 1) : 0, brakes: L.includes('brakes') ? 1 : 0, gearbox: L.includes('gearbox') ? 1 : 0, lights: L.includes('lights') ? 1 : 0,
+        engine: car.engineHealth < 0.35 ? 2 : car.engineHealth < 0.7 ? 1 : 0, tyre: TI ? (TI.T.some((x) => x.state === 'flat' || x.state === 'rim') ? 2 : TI.T.some((x) => x.state !== 'ok') ? 1 : 0) : 0 };
+      drawRallyGauge(car.rpm, kmh, car.gear < 0 ? 'R' : car.gear === 0 ? 'N' : String(car.gear), P.drive, SURF_SHOW[si], SURF_COL[si], car.thr, car.brk, warn);
+    } else drawGauge(car.rpm, kmh, gearTxt, SURF_SHOW[si], SURF_COL[si]);
     $('thr').style.width = Math.round(car.thr * 100) + '%';
     updateMission(0.04);
     drawMap(car.yaw, objIdx);
