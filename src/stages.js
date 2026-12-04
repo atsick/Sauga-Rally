@@ -683,10 +683,10 @@ export const STAGES = [
       [58.399838, 25.337347, 38.76], [58.399981, 25.337880, 39.29], [58.400097, 25.338477, 39.41], [58.400131, 25.339070, 39.71],
       [58.400184, 25.339571, 38.36], [58.400190, 25.339680, 37.80], [58.400183, 25.339756, 37.57], [58.400133, 25.339728, 37.78],
       [58.400051, 25.339714, 38.06], [58.399966, 25.339688, 38.03], [58.399931, 25.339662, 37.96], [58.399688, 25.339403, 38.05],
-      [58.399494, 25.339229, 38.45], [58.399430, 25.339154, 38.37], [58.399322, 25.339111, 38.33], [58.398911, 25.339047, 39.78],
+      [58.399497, 25.339231, 38.45], [58.399430, 25.339152, 38.37], [58.399323, 25.339113, 38.32], [58.399197, 25.339091, 38.17], [58.398924, 25.339050, 39.72], // (step 73) the drive = SS1's first points, backwards
     ],
     halfW: 2.8,                 // ETAK widths: 6 m asphalt, 6-7 m gravel to Poolaka, 4-5 m after it, 3 m forest roads at the end
-    runout: 4,                  // the route ends at the house (SS1's start spot): nothing straight on past it
+    runout: 1,                  // the route ends at the house (SS1's start spot): nothing past it (4 m reached into the house and the game dropped it)
     startS: 5,
     finishS: 11437,             // the flying finish 18 m before the wooden gate: the car stops in the drive where SS1 starts
     gate: 11455,                // SS1's open wooden gate, 66 m from the house along the drive (as in SS1)
@@ -766,6 +766,8 @@ export const STAGES = [
       { s: 6180, side: 1, n: 14 }, { s: 7110, side: 1, n: 10 }, { s: 7920, side: -1, n: 12 }, { s: 8690, side: -1, n: 14 }, { s: 11370, side: 1, n: 14 }, { s: 11400, side: 1, n: 12 }],
     marshals: [249, 411, 842, 1401, 3201, 4435, 4926, 6193, 6994, 7915, 8706, 9887, 10974, 11371],
     ads: [[180, 1, 'vastemoisa'], [3330, -1, 'uuskruus'], [5300, 1, 'kartul']],
+    // (step 73) road signs from open data (tools/stagegeo/signs.py): village name signs at the EHAK boundaries; no bus stop within 35 m of this road
+    signs: [[1672, -1, 'village', 'Lemmakõnnu'], [4444, -1, 'village', 'Ivaski'], [9230, -1, 'village', 'Sandra'], [9902, -1, 'village', 'Metsküla']],
     villages: [{ s: 150, name: 'Vastemõisa', noClear: true }, { s: 3950, name: 'Lemmakõnnu', noClear: true }, { s: 7300, name: 'Ivaski', noClear: true }, { s: 11400, name: 'Metsküla', noClear: true }],
   },
   {
@@ -781,7 +783,7 @@ export const STAGES = [
     geo: GEO_SAUGA6,
     houseCell: 512,
     pts: [
-      [58.398918, 25.339049, 39.77], [58.399322, 25.339111, 38.33], [58.399430, 25.339154, 38.36], [58.399412, 25.339070, 38.50],
+      [58.398924, 25.339050, 39.72], [58.399197, 25.339091, 38.17], [58.399323, 25.339113, 38.32], [58.399430, 25.339152, 38.37], // (step 73) the drive = SS1's first points [58.399412, 25.339070, 38.50],
       [58.399386, 25.338883, 39.18], [58.399367, 25.338809, 39.29], [58.399216, 25.338488, 38.87], [58.399011, 25.338134, 38.18],
       [58.398558, 25.337223, 37.51], [58.398403, 25.336805, 37.28], [58.398221, 25.336294, 35.02], [58.398013, 25.335480, 34.01],
       [58.397951, 25.335191, 33.67], [58.397934, 25.334560, 33.42], [58.397874, 25.334112, 33.24], [58.397935, 25.334066, 33.78],
@@ -928,7 +930,7 @@ export const STAGES = [
     halfW: 2.9,                 // 3-5 m forest gravel, 6-7 m on the asphalt roads
     runout: 20,                 // the route ends at the T-junction with the Viljandi road: nothing straight on
     startS: 5,                  // by the house, as SS1
-    gate: 66,                   // SS1's wooden gate at the end of the drive
+    gateEN: [578299.1, 6474012.1, 0.422, 0.907], // (step 73) SS1's wooden gate (its place on SS1's road, s 66): SS6 turns west 10 m before it, so it stands beside the road on the branch into the forest
     finishS: 28040,             // the flying finish on Pärnu tänav, 160 m before the Viljandi road (after the hairpin in from the Võlli road)
     splits: [7430, 12330, 20600], // Paelama (end of the Poolaka road); onto the Võlli road; Arjadi
     corridor: 380,
@@ -1106,7 +1108,13 @@ export const STAGES = [
     ],
     crowds: [{ s: 150, side: -1, n: 12 }, { s: 960, side: -1, n: 12 }, { s: 2910, side: -1, n: 12 }, { s: 3450, side: -1, n: 12 }, { s: 5390, side: -1, n: 12 }, { s: 6990, side: -1, n: 12 }, { s: 8140, side: -1, n: 12 }, { s: 10374, side: -1, n: 14 }, { s: 10700, side: -1, n: 12 }, { s: 12326, side: -1, n: 14 }, { s: 13868, side: -1, n: 12 }, { s: 17990, side: -1, n: 14 }, { s: 19400, side: -1, n: 12 }, { s: 22400, side: 1, n: 12 }, { s: 24728, side: -1, n: 12 }, { s: 26695, side: 1, n: 12 }, { s: 27760, side: -1, n: 14 }, { s: 27980, side: -1, n: 12 }],
     marshals: [395, 2915, 5389, 6988, 8140, 10374, 11547, 12326, 13188, 15661, 17969, 20598, 22323, 24728, 26695, 27470, 27779],
+    spireEN: [585497.7, 6489116.1, 34], // (step 73) Suure-Jaani church, 180 m from the end, where SS4 has it (its tower and spire over the town at the finish)
+    // (step 73) the Lemmjõgi under Võlli sild (ETAK 'Sild' + the river's centre line, chained over the dam 23 m downstream; ~5 m wide there)
+    river: { s: 17849, exact: true, w: 6, name: 'Lemmjõgi', via: [[194, 54], [187, 46], [156, 24], [127, 47], [99, 59], [71, 30], [38, 7], [0, 0], [-39, -8], [-34, -25], [-38, -25], [-72, -46], [-86, -36], [-96, -55], [-129, -72], [-168, -72], [-196, -83]] },
     ads: [[300, 1, 'uuskruus'], [10420, -1, 'kartul'], [12400, 1, 'vastemoisa'], [27500, -1, 'summuti']],
+    // (step 73) road signs from open data (tools/stagegeo/signs.py): village name signs at the EHAK boundaries, Transpordiamet's 20 bus stops
+    // (541a + the stop's name), 571 'Asula' Suure-Jaani at the town boundary, the give-way sign at the Viljandi road (his video's last frame)
+    signs: [[1735, -1, 'village', 'Sandra'], [2407, -1, 'village', 'Ivaski'], [4324, -1, 'village', 'Lemmakõnnu'], [7437, -1, 'village', 'Paelama'], [8136, -1, 'village', 'Ilbaku'], [11547, -1, 'village', 'Kildu'], [12363, -1, 'bus', 'Kildu'], [13708, -1, 'village', 'Võlli'], [13849, 1, 'bus', 'Kukemurru'], [13876, -1, 'bus', 'Kukemurru'], [15637, 1, 'bus', 'Laninga'], [15673, -1, 'bus', 'Laninga'], [16645, 1, 'bus', 'Tooba'], [16675, -1, 'bus', 'Tooba'], [17892, 1, 'bus', 'Võlli'], [17901, -1, 'bus', 'Võlli'], [19314, 1, 'bus', 'Võlli-Kingu'], [20006, 1, 'bus', 'Nõmme'], [20042, -1, 'bus', 'Nõmme'], [20606, -1, 'village', 'Arjadi'], [21303, 1, 'bus', 'Kalme'], [21341, -1, 'bus', 'Kalme'], [22479, 1, 'bus', 'Jaburi'], [22510, -1, 'bus', 'Jaburi'], [23576, -1, 'village', 'Ängi'], [24957, 1, 'bus', 'Väljaotsa'], [24967, -1, 'bus', 'Väljaotsa'], [26467, 1, 'bus', 'Ängi'], [26500, -1, 'bus', 'Ängi'], [27241, -1, 'asula', 'Suure-Jaani'], [28188, -1, 'giveway', '']],
     villages: [{ s: 100, name: 'Metsküla', noClear: true }, { s: 3450, name: 'Ivaski', noClear: true }, { s: 5400, name: 'Lemmakõnnu', noClear: true }, { s: 10700, name: 'Ilbaku', noClear: true },
       { s: 11720, name: 'Kildu', noClear: true }, { s: 18900, name: 'Võlli', noClear: true }, { s: 22450, name: 'Arjadi', noClear: true }, { s: 26500, name: 'Ängi', noClear: true }, { s: 27900, name: 'Suure-Jaani', noClear: true }],
   },
@@ -1131,6 +1139,7 @@ function remapStage(ST) {
   for (const k of ['walls']) if (ST[k]) for (const o of ST[k]) { o.s0 = f(o.s0); o.s1 = f(o.s1); }
   for (const k of ['river', 'tower', 'chimney', 'spire']) if (ST[k]) ST[k].s = f(ST[k].s);
   if (ST.ads) ST.ads = ST.ads.map((a) => [f(a[0])].concat(a.slice(1)));
+  if (ST.signs) ST.signs = ST.signs.map((a) => [f(a[0])].concat(a.slice(1)));
   if (ST.finishNew) ST.finishS = ST.finishNew;
   ST._remapped = true; ST.sOld = f; // (kept for tools: old distance -> new)
 }

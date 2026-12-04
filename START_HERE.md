@@ -11,7 +11,7 @@ The sandbox can reach the Maa-amet services itself (Ats allowed gsavalik.envir.e
 - **Code:** GitHub `atsick/Sauga-Rally`, branch `main` (the git remote is lowercase `atsick/sauga-rally`; both work).
 - **Play:** https://atsick.github.io/Sauga-Rally/ (GitHub Pages serves `play/gravel-road-rally.html`; it can lag a few minutes after a push and the browser may cache it). Ats plays it on his MacBook Pro 2015 in Chrome/Safari, mostly on the **Low** preset.
 - **Development log:** `NOTES.md` in the repo (also copied into this Project as `NOTES.md`): every step, why, the numbers, what was not checked, and a `## NEXT:` line.
-- **State now:** step 72 (4 Dec 2026): six stages; SS6 (the final, 28 km Kildu - Suure-Jaani) and SS5 (Metsküla-Kildu, at night) from open map data the sandbox fetched itself. The menus read "Version: step 72 · 4 Dec" (`src/version.js`); bump it each step that changes the game.
+- **State now:** step 73 (4 Dec 2026): six stages (SS5 at night, SS6 the 28 km final); SS1 / SS5 / SS6 share one start house, drive and gate; SS5 / SS6 have road signs and bus stops from open data (tools/stagegeo/signs.py). The menus read "Version: step 73 · 4 Dec" (`src/version.js`); bump it each step that changes the game.
 
 ## Getting the code in a new chat (Claude Code on the web)
 
@@ -57,9 +57,9 @@ localStorage: `rally_tune_v1` (car setup), `rally_tune_mode`, `rally_handling`, 
 
 Six stages from real map data (SS5 at night, SS6 the 28 km final); 12 crews with personalities and four difficulties; weather that changes, tyres, spares, service park, repairs; damage, dents, faults, retiring only after a huge crash (step 55 lines) with **Drive on for fun** afterwards (no clock, F repairs free); pace notes; save and continue; road sweeping; hero moments; **replay** with TV cameras; 5 radio stations; posts and tape that break; spectators who jump aside; jump over trees/houses; **jump meter** with records; **hidden jumps** (2-3 per stage); **Free drive** on the main menu; **the old quarry** through a tunnel on every stage (SUUR HÜPE, VEEHÜPE, the bowl, the ash hill, the drowned prison, VÄLJAPÄÄS signs out).
 
-## Next (as of step 72)
+## Next (as of step 73)
 
-His playtest of SS5-SS6. Then his list (4 Dec) in order: (1) dust / rain spray / realistic puddles + snow particles when driving through snow, (2) road evolution (dirt dragged onto asphalt, a drying line after rain, the line and ruts visible; the start order and gravel sweeping exist since step 50), then two rallies with championship points (25-17-15-12-10-8-6-4-2-1, Super Sunday 5-4-3-2-1, Power Stage 5-4-3-2-1), a second rally around Tartu (5 stages: in town, Raadi, Kõrveküla, Vahi, Lähte), the yellow Solar replaced.
+His playtest of 71-73. Offered: signs for SS1-SS4 (same tool), speed signs from his videos, culverts / stones / transformers. Then his list (4 Dec): (1) dust / rain spray / realistic puddles + snow particles, (2) road evolution (dirt on asphalt, a drying line, visible line and ruts; the start order and gravel sweeping exist since step 50), then two rallies with championship points (25-17-15-12-10-8-6-4-2-1, Super Sunday 5-4-3-2-1, Power Stage 5-4-3-2-1), the Tartu rally (5 stages: in town, Raadi, Kõrveküla, Vahi, Lähte), the yellow Solar replaced.
 
 ## (older) Next as of step 62
 

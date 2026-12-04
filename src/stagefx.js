@@ -95,23 +95,27 @@ export function createStageFx(world, scene) {
   }
 
   // ---------- the wooden gate at the end of the drive, both leaves swung open against the fence ----------
-  if (world.stage && world.stage.gate) {
-    const i = at(world.stage.gate), tx = R.tx[i], tz = R.tz[i], nx = -tz, nz = tx, y0 = R.ry[i];
+  // (step 73) or where the stage gives it in map coordinates (gateXZ: SS6 turns off the drive 10 m before SS1's gate, so the gate stands
+  // beside its road, on the branch into the forest); the fence then keeps off the stage road
+  const G0 = world.stage && (world.stage.gateXZ || (world.stage.gate ? (() => { const i = at(world.stage.gate); return { x: R.rx[i], z: R.rz[i], tx: R.tx[i], tz: R.tz[i], y: R.ry[i] }; })() : null));
+  if (G0) {
+    const tx = G0.tx, tz = G0.tz, nx = -tz, nz = tx, y0 = G0.y, off = world.stage.gateXZ ? 2.4 : hw + 0.4, cx = G0.x, cz = G0.z;
     const post = 0x6e5a44, board = 0x8a7458;
     for (const sd of [-1, 1]) {
-      const px = R.rx[i] + nx * sd * (hw + 0.4), pz = R.rz[i] + nz * sd * (hw + 0.4);
+      const px = cx + nx * sd * off, pz = cz + nz * sd * off;
       mm.box(px, y0 + 0.75, pz, 0.2, 1.7, 0.2, 0, post);
       // the leaf, opened back along the fence line, away from the road
       for (const yy of [0.35, 0.8, 1.25]) mm.box(px + nx * sd * 1.4 - tx * 0.12, y0 + yy, pz + nz * sd * 1.4 - tz * 0.12, 0.06, 0.12, 2.6, Math.atan2(nx, nz), board);
       mm.box(px + nx * sd * 1.4 - tx * 0.12, y0 + 0.8, pz + nz * sd * 1.4 - tz * 0.12, 0.06, 1.1, 0.12, Math.atan2(nx, nz) + 0.5, board);
       world.addCollider(px, pz, 0.14); // solid: the post, the open leaf and the fence
       world.addWall(px + nx * sd * 0.15 - tx * 0.12, pz + nz * sd * 0.15 - tz * 0.12, px + nx * sd * 2.7 - tx * 0.12, pz + nz * sd * 2.7 - tz * 0.12, 0.07);
-      world.addWall(px + nx * sd * 3, pz + nz * sd * 3, px + nx * sd * (3 + 8 * 2.4), pz + nz * sd * (3 + 8 * 2.4), 0.08);
+      let nf = 9; if (world.stage.gateXZ) { nf = 0; while (nf < 9 && !world.nearestRoad(px + nx * sd * (3 + nf * 2.4), pz + nz * sd * (3 + nf * 2.4), hw + 1.2)) nf++; } // (never across the stage road)
+      if (nf > 1) world.addWall(px + nx * sd * 3, pz + nz * sd * 3, px + nx * sd * (3 + (nf - 1) * 2.4), pz + nz * sd * (3 + (nf - 1) * 2.4), 0.08);
       // a run of fence along the field edge
-      for (let k = 0; k < 9; k++) {
+      for (let k = 0; k < nf; k++) {
         const fx = px + nx * sd * (3 + k * 2.4), fz = pz + nz * sd * (3 + k * 2.4), fy = world.heightAt(fx, fz);
         mm.box(fx, fy + 0.6, fz, 0.12, 1.3, 0.12, 0, post);
-        if (k < 8) for (const yy of [0.5, 0.95]) mm.box(fx + nx * sd * 1.2, fy + yy, fz + nz * sd * 1.2, 0.05, 0.1, 2.4, Math.atan2(nx, nz), board);
+        if (k < nf - 1) for (const yy of [0.5, 0.95]) mm.box(fx + nx * sd * 1.2, fy + yy, fz + nz * sd * 1.2, 0.05, 0.1, 2.4, Math.atan2(nx, nz), board);
       }
     }
   }
@@ -196,6 +200,31 @@ export function createStageFx(world, scene) {
   const BOARDS = ['sillaehitus', 'summuti', 'moisamotor', 'saeveski', 'uuskruus', 'kartul', 'veetorn', 'podrakindlustus', 'lembitu', 'vastemoisa', 'kraaviabi', 'saun'];
   const BANNERS = { pankB: [1024, 0], uruB: [1024, 128], raudnaB: [1536, 128] };
   const adRect = (key) => { const k = BOARDS.indexOf(key); if (k >= 0) return rect((k % 4) * 512, 256 * (1 + (k >> 2)), 512, 256); const b = BANNERS[key]; return rect(b[0], b[1], 512, 128); };
+  const RS = (st && st.signs) || [], plateRect = {};
+  const PLATE = { village: ['#1d4f9c', '#ffffff', '#ffffff'], asula: ['#ffffff', '#111111', '#111111'], asulaEnd: ['#ffffff', '#111111', '#111111'], bus: ['#ffffff', '#111111', '#111111'] };
+  function roadSignPlates(g) {
+    let n = 0;
+    for (const [, , kind, text] of RS) {
+      const key = kind + '|' + text; if (!PLATE[kind] || plateRect[key] || n >= 40) continue;
+      const x = 768 + (n % 5) * 256, y = 1024 + Math.floor(n / 5) * 64, [bg, fg, bd] = PLATE[kind]; n++;
+      g.fillStyle = bg; g.fillRect(x, y, 256, 64); g.strokeStyle = bd; g.lineWidth = 5; g.strokeRect(x + 5, y + 5, 246, 54);
+      g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+      let fs = 40; g.font = `bold ${fs}px "Arial Narrow","Roboto Condensed",Arial,sans-serif`; while (g.measureText(text).width > 228 && fs > 18) { fs -= 2; g.font = `bold ${fs}px "Arial Narrow","Roboto Condensed",Arial,sans-serif`; }
+      g.fillText(text, x + 128, y + 34);
+      if (kind === 'asulaEnd') { g.strokeStyle = '#c8102e'; g.lineWidth = 9; g.beginPath(); g.moveTo(x + 14, y + 56); g.lineTo(x + 242, y + 8); g.stroke(); }
+      plateRect[key] = rect(x, y, 256, 64);
+    }
+    g.save(); g.translate(0, 1280); // 541a: blue square, white field, the bus
+    g.fillStyle = '#1d4f9c'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#ffffff'; g.fillRect(14, 14, 100, 100); g.fillStyle = '#111111';
+    g.fillRect(26, 40, 76, 40); g.fillStyle = '#ffffff'; for (const wx of [32, 50, 68]) g.fillRect(wx, 46, 14, 14); g.fillStyle = '#111111'; g.beginPath(); g.arc(40, 84, 8, 0, 6.3); g.arc(88, 84, 8, 0, 6.3); g.fill();
+    g.translate(128, 0); // 206 give way: red-bordered white triangle, point down
+    g.fillStyle = '#f4f2ea'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#c8102e'; g.beginPath(); g.moveTo(6, 10); g.lineTo(122, 10); g.lineTo(64, 118); g.closePath(); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(28, 24); g.lineTo(100, 24); g.lineTo(64, 92); g.closePath(); g.fill();
+    g.translate(-128, 128); // 412 keep right: blue disc, white arrow
+    g.fillStyle = '#f4f2ea'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#1d4f9c'; g.beginPath(); g.arc(64, 64, 60, 0, 6.3); g.fill(); g.strokeStyle = '#ffffff'; g.lineWidth = 12; g.beginPath(); g.moveTo(40, 40); g.lineTo(84, 84); g.stroke();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(96, 96); g.lineTo(62, 92); g.lineTo(92, 62); g.closePath(); g.fill();
+    g.restore();
+  }
   const signTex = (() => {
     const c = document.createElement('canvas'); c.width = AW; c.height = AH; const g = c.getContext('2d');
     g.fillStyle = '#ffffff'; g.fillRect(1536, 0, 512, 128);
@@ -221,6 +250,9 @@ export function createStageFx(world, scene) {
       }
       g.restore();
     }
+    // (step 73) the stage's road signs (stage note `signs`, tools/stagegeo/signs.py): name plates 256 x 64 in the free corner at 768, 1024
+    // (5 x 8), symbols 128 x 128 at 0, 1280: 541a bus stop, 206 give way, 412 keep right
+    roadSignPlates(g);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     // (step 33) the model-pack people's texture (512 x 512 JPEG) at 256, 1024 (the atlas grew from 1280 to 1536 rows for it)
     const im = new Image(); im.onload = () => { g.drawImage(im, 256, 1024, 512, 512); t.needsUpdate = true; }; im.src = figureTex;
@@ -239,6 +271,30 @@ export function createStageFx(world, scene) {
     fm.box(x + tx * 0.03, y + y0, z + tz * 0.03, w + 0.06, h + 0.06, 0.035, rotAt(i), 0x2a2a2a); // dark back
     fm.box(x + tx * 0.06, y + (y0 - h / 2) / 2, z + tz * 0.06, 0.07, y0 - h / 2, 0.07, 0, 0x8a8a8a);
   };
+  // ---------- (step 73) road signs: village / town name signs, bus stops, give way (stage note `signs`: [s, side, kind, text]) ----------
+  // on a grey steel post 2.2 m off the road edge, square to the traffic they are for: a sign on the left serves the other direction, so
+  // the driver sees its grey back (as on the real road)
+  const roadSign = (i, side, off, items) => { // items: [w, h, y0, uv] from the top down
+    const [lx, lz] = L(i); let x = R.rx[i] + lx * side * off, z = R.rz[i] + lz * side * off;
+    for (let k = 0; k < 4 && world.nearestRoad(x, z, hw + 0.8); k++) { x += lx * side * 0.8; z += lz * side * 0.8; } // (clear of a side road)
+    const y = world.heightAt(x, z), tx = R.tx[i], tz = R.tz[i], away = side > 0 ? -1 : 1, fx = -lx * away, fz = -lz * away;
+    let top = 0;
+    for (const [w, h, y0, uv] of items) {
+      const ax = fx * w / 2, az = fz * w / 2, yb = y + y0 - h / 2, yt = y + y0 + h / 2; top = Math.max(top, y0 + h / 2);
+      fm.texQuad([x - ax + tx * -0.02 * away, yb, z - az + tz * -0.02 * away], [x + ax + tx * -0.02 * away, yb, z + az + tz * -0.02 * away], [x + ax + tx * -0.02 * away, yt, z + az + tz * -0.02 * away], [x - ax + tx * -0.02 * away, yt, z - az + tz * -0.02 * away], uv);
+      fm.box(x + tx * 0.02 * away, y + y0, z + tz * 0.02 * away, w + 0.03, h + 0.03, 0.03, rotAt(i), 0x9a9c9e); // the grey back
+    }
+    fm.box(x + tx * 0.05 * away, y + top / 2, z + tz * 0.05 * away, 0.07, top, 0.07, 0, 0x8a8a8a); signCount++;
+  };
+  for (const [s, side0, kind, text] of RS) {
+    const i = at(s); if (i < 2 || i > M - 3 || nearArch(i)) continue;
+    const side = side0 > 0 ? 1 : -1, pr = plateRect[kind + '|' + text];
+    const nw = Math.min(2.0, 0.5 + 0.085 * text.length);
+    if (kind === 'bus') roadSign(i, side, hw + 2.2, [[0.6, 0.6, 2.15, rect(0, 1280, 128, 128)]].concat(pr ? [[Math.min(1.2, nw * 0.6), 0.22, 1.7, pr]] : []));
+    else if (kind === 'giveway') roadSign(i, side, hw + 2.0, [[0.8, 0.8, 1.9, rect(128, 1280, 128, 128)]]);
+    else if (kind === 'keepright') roadSign(i, side, hw + 1.4, [[0.5, 0.5, 1.2, rect(0, 1408, 128, 128)]]);
+    else if (pr) roadSign(i, side, hw + 2.3, [[nw, 0.5, 2.0, pr]]);
+  }
   // ---------- advert boards (stage note `ads`: [s, side, key], side +1 left / -1 right) ----------
   // Real ones stand well off the road, past the ditch, square to the oncoming traffic and turned a little towards the road so they can be
   // read. Each kind is built the way that kind is in the country: old painted plank boards on two wooden posts, a plywood sign wired to a
@@ -491,7 +547,7 @@ export function createStageFx(world, scene) {
   }
   // a church tower with its spire (stage note `spire`: s, side, off, h = top of the spire); the nave is an ordinary building in `buildings`
   if (st && st.spire) {
-    const C = st.spire, i = at(C.s), [lx, lz] = L(i), x = R.rx[i] + lx * (C.side || 1) * C.off, z = R.rz[i] + lz * (C.side || 1) * C.off, y = world.heightAt(x, z) - 0.3;
+    const C = st.spire, i = at(C.s || 0), [lx, lz] = L(i), x = C.x !== undefined ? C.x : R.rx[i] + lx * (C.side || 1) * C.off, z = C.z !== undefined ? C.z : R.rz[i] + lz * (C.side || 1) * C.off, y = world.heightAt(x, z) - 0.3; // (step 73: or at C.x, C.z from `spireEN`)
     const rot = Math.atan2(R.tx[i], R.tz[i]), tw = 6, th = C.h * 0.5, sh = C.h - th - 2.4;
     fm.box(x, y + th / 2, z, tw, th, tw, rot, 0xeeeee8);                       // white tower
     fm.box(x, y + th + 0.15, z, tw + 0.5, 0.3, tw + 0.5, rot, 0xd8d8d0);        // cornice

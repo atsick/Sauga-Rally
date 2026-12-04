@@ -133,6 +133,9 @@ def step_build(d, root):
         ee, nn = (e - c[0]) / 1000, (n - c[1]) / 1000; t = [1, ee, nn, ee * ee, ee * nn, nn * nn]
         err = max(err, math.hypot(sum(q[0][k] * t[k] for k in range(6)) - x, sum(q[1][k] * t[k] for k in range(6)) - z))
     print('frame: centre', c, 'quadratic map error max %.4f m' % err)
+    def toEN_xz(x, z):
+        xx, zz = x / 1000, z / 1000; t = [1, xx, zz, xx * xx, xx * zz, zz * zz]
+        return (sum(q[2][k] * t[k] for k in range(6)), sum(q[3][k] * t[k] for k in range(6)))
     rxz = []; pts = []
     for (e, n), hcm in zip(EN, [None] * len(EN)):
         x, z = toxz(e, n); rxz += [round(x, 2), round(z, 2)]
@@ -193,6 +196,13 @@ def step_build(d, root):
                 x, z, rot, w, dd = rect_tuple(r, toxz)
                 if w < 2 or dd < 2: continue
                 bl.append([round(x, 2), round(z, 2), round(rot, 4), round(w, 2), round(dd, 2), round(hgt, 1), kind, roof, -1, '', round(part.area)])
+    if C.get('share'):  # (step 73) a building group shared with another stage, as that stage has it (SS1's start house, barns, sheds:
+        # his photo look, 'start' kind, paints): the map-data buildings within r of the centre are replaced by them
+        SH = json.load(open(os.path.join(d, C['share']), encoding='utf-8')); cE, cN = SH['centre']
+        bl = [b for b in bl if math.dist(toEN_xz(b[0], b[1]), (cE, cN)) > SH['r']]
+        for o in SH['houses']:
+            x, z = toxz(o['E'], o['N']); x2, z2 = toxz(o['E'] + o['dirE'] * 10, o['N'] + o['dirN'] * 10)
+            h = list(o['h']); h[0], h[1], h[2] = round(x, 2), round(z, 2), round(math.atan2(-(z2 - z), x2 - x), 4); bl.append(h)
     if C.get('start'):  # the start house (cfg 'start': [E, N]): that building becomes the 'start' kind
         sx, sz = toxz(*C['start']); b = min(bl, key=lambda h: math.hypot(h[0] - sx, h[1] - sz)); b[9] = 'start'
     G['houses'] = bl

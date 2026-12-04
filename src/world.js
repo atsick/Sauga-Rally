@@ -1,7 +1,7 @@
 // Procedural countryside: terrain height, a looping road with changing surfaces,
 // villages, forests and telegraph poles. Pure JS so physics can be tested in node.
 import { makeNoise, mulberry32, hash2 } from './noise.js';
-import { stageRoad, stageSurf, stageGround, stageBuildings } from './stagegeo.js';
+import { stageRoad, stageSurf, stageGround, stageBuildings, geoDecode } from './stagegeo.js';
 
 export const SURF = { TARMAC: 0, GRAVEL: 1, DIRT: 2, GRASS: 3, MUD: 4 };
 export const SURF_NAMES = ['Tarmac', 'Gravel', 'Dirt', 'Grass', 'Mud'];
@@ -35,7 +35,7 @@ export function createWorld(seed = 11, opt = {}) {
   if (ST) {
     const sr = stageRoad(ST, DS, N);
     M = sr.M; L = sr.L; rx = sr.rx; rz = sr.rz; stageRy = sr.ry;
-    stageInfo = { lines: ST.lines || [], id: ST.id, name: ST.name, short: ST.short, place: ST.place, finishS: sr.finishS, splits: ST.splits.slice(), startS: ST.startS, gate: ST.gate, tower: ST.tower || null, chimney: ST.chimney || null, spire: ST.spire || null, houseCell: ST.houseCell || 0, geo: !!ST.geo, crowds: ST.crowds || [], ads: ST.ads || [], hour: ST.hour, mist: ST.mist || 0, lamps: !!ST.lamps, light: ST.light || '', marshals: ST.marshals || [], walls: ST.walls || [], railx: ST.railx || 0, title: ST.title || (ST.short + ' ' + ST.name) };
+    stageInfo = { lines: ST.lines || [], id: ST.id, name: ST.name, short: ST.short, place: ST.place, finishS: sr.finishS, splits: ST.splits.slice(), startS: ST.startS, gate: ST.gate, tower: ST.tower || null, chimney: ST.chimney || null, spire: ST.spire || null, houseCell: ST.houseCell || 0, geo: !!ST.geo, crowds: ST.crowds || [], ads: ST.ads || [], hour: ST.hour, mist: ST.mist || 0, lamps: !!ST.lamps, light: ST.light || '', marshals: ST.marshals || [], walls: ST.walls || [], railx: ST.railx || 0, gateXZ: null, signs: ST.signs || [], title: ST.title || (ST.short + ' ' + ST.name) };
   } else {
   const ph = [], harm = [[2, 0.2], [3, 0.11], [5, 0.06], [8, 0.03], [34, 11], [58, 4.5], [89, 1.6]];
   for (let i = 0; i < harm.length; i++) ph.push(rnd() * Math.PI * 2);
@@ -845,6 +845,10 @@ export function createWorld(seed = 11, opt = {}) {
     s: spawnIdx * DS,
   };
 
+  // (step 73) a church spire given in map coordinates ([E, N, h], SS6: Suure-Jaani church, the spot SS4 has it)
+  if (stageInfo && ST.spireEN && ST.geo) { const [x, z] = geoDecode(ST.geo).xzOf(ST.spireEN[0], ST.spireEN[1]); stageInfo.spire = { x, z, h: ST.spireEN[2] }; }
+  // (step 73) a gate given in map coordinates ([E, N, dirE, dirN], SS6): its place and facing in this stage's frame
+  if (stageInfo && ST.gateEN && ST.geo) { const D = geoDecode(ST.geo), [E, N, dE, dN] = ST.gateEN, [x, z] = D.xzOf(E, N), [x2, z2] = D.xzOf(E + dE * 5, N + dN * 5), l = Math.hypot(x2 - x, z2 - z) || 1; stageInfo.gateXZ = { x, z, tx: (x2 - x) / l, tz: (z2 - z) / l, y: heightAt(x, z) }; }
   const W = { // (step 36: named, so collideCircle can see W.hitLog)
     hitLog: null, treeHits: null, trunkOf: null, onTreeBreak: null, THIN, crownA, ditchA, ditchAt, DITCH, seed, halfW, geoWalls: GEO ? (ST.geo.walls || []).map((w) => ({ kind: w[0], pts: w.slice(1) })) : null, coverAt: stageG && stageG.coverAt, lakes: stageG ? stageG.lakes : [], shoulder, L, M, DS, R, closed: !open, stage: stageInfo, rivers, bridges, ponds, lake: stageG ? stageG.lake : null, inCorridor,
     road: { rx, rz, ry, tx, tz, curv }, jumps,

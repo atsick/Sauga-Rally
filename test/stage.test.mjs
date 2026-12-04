@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld, SURF } from '../src/world.js';
 import { STAGES } from '../src/stages.js';
+import { geoDecode } from '../src/stagegeo.js';
 
 const W = createWorld(11, { stage: STAGES[0] }), R = W.road;
 const OLD = STAGES[0].sOld; // the stage notes are in the 13-14 Nov video distances; sOld maps them (28 Nov: to the real places on the ETAK road)
@@ -226,7 +227,7 @@ test('stage 4 (SS4 Vastemõisa; 27 Nov: from open map data): the ETAK route, LiD
 
 test('stage 5 (SS5 Metsküla-Kildu; 4 Dec: from open map data, a night stage): the ETAK route from SS4\'s finish to SS1\'s start house, LiDAR heights, tarmac then gravel, the finish before the gate, every building off the road, the measured trees', () => {
   const S5 = STAGES[4], W5 = createWorld(11, { stage: S5 }), R5 = W5.road;
-  assert.equal(S5.id, 'sauga5'); assert.equal(W5.closed, false); assert.ok(S5.geo && S5.pts.length === 216, 'the ETAK centre line (216 points) and the map data');
+  assert.equal(S5.id, 'sauga5'); assert.equal(W5.closed, false); assert.ok(S5.geo && S5.pts.length === 217, 'the ETAK centre line (216 points; the drive as SS1: 217) and the map data');
   assert.ok(S5.lamps && S5.hour > 22, 'night, headlights on');
   // it starts where SS4 finishes and ends at SS1's start house (the same spot within 1.5 m)
   const S4 = STAGES[3], S1 = STAGES[0], m = (a, b) => Math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 58400);
@@ -263,10 +264,10 @@ test('stage 5 (SS5 Metsküla-Kildu; 4 Dec: from open map data, a night stage): t
 
 test('stage 6 (SS6 the final, Kildu-Suure-Jaani; 4 Dec: from open map data, 28 km): from SS1\'s start house through its gate to Suure-Jaani, LiDAR heights, gravel then asphalt with lines, three splits, every building off the road, the measured trees', () => {
   const S6 = STAGES[5], W6 = createWorld(11, { stage: S6 }), R6 = W6.road, S1 = STAGES[0], S4 = STAGES[3];
-  assert.equal(S6.id, 'sauga6'); assert.equal(W6.closed, false); assert.ok(S6.geo && S6.pts.length === 569, 'the ETAK centre line (569 points) and the map data');
+  assert.equal(S6.id, 'sauga6'); assert.equal(W6.closed, false); assert.ok(S6.geo && S6.pts.length === 569, 'the ETAK centre line (569 points; the drive as SS1) and the map data');
   const m = (a, b) => Math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 58400);
   assert.ok(m(S6.pts[0], S1.pts[0]) < 3 && m(S6.pts[S6.pts.length - 1], S4.pts[0]) < 300, 'starts at SS1\'s house, ends by SS4\'s start in Suure-Jaani');
-  assert.ok(Math.abs(W6.stage.gate - 66) < 3 && W6.stage.startS < W6.stage.gate, 'the gate as in SS1');
+  { const g = W6.stage.gateXZ, W1 = createWorld(11, { stage: S1 }), i = Math.round(66 / W1.DS), [E1, N1] = geoDecode(S1.geo).enOf(W1.road.rx[i], W1.road.rz[i]), [E6, N6] = geoDecode(S6.geo).enOf(g.x, g.z); assert.ok(g && Math.hypot(E1 - E6, N1 - N6) < 0.5, 'SS1\'s gate, at the same spot ' + Math.hypot(E1 - E6, N1 - N6).toFixed(2) + ' m'); }
   assert.ok(W6.stage.finishS > 27900 && W6.L - W6.stage.finishS > 150, 'finish ' + W6.stage.finishS + ', road ' + W6.L.toFixed(0));
   assert.ok(Math.abs(S6.km - W6.stage.finishS / 1000) < 0.01, 'km on the cards = the finish');
   assert.ok(S6.splits.length === 3 && S6.splits.every((s, k) => s > (k ? S6.splits[k - 1] : 0) && s < S6.finishS));
