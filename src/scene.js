@@ -11,6 +11,7 @@ import { makeDetailTexture, makeRoadTextures, makeGrassTexture, ROAD_TILE, ROAD_
 import { FLAGS, MIRROR_LAYER } from './flags.js';
 import { createPlaces } from './places.js';
 import { splitByGrid } from './mesher.js';
+import { roadEvo } from './roadevo.js';
 
 // haze that stays clear in the mid distance and builds up towards the horizon
 THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );', 'float fogFactor = pow( smoothstep( fogNear, fogFar, vFogDepth ), 1.55 );');
@@ -69,10 +70,35 @@ const ROAD_DETAIL = `{
   float b = texture2D(detailMap, p * 0.047 + vec2(0.31, 0.77)).g;
   float a = texture2D(detailMap, p * 0.31).r;
   diffuseColor.rgb *= (0.82 + 0.36 * b) * (0.92 + 0.16 * a);
-  // puddles gather where the road dips: broad blotches, flat and mirror-like
+  // puddles gather where the road dips: broad blotches, flat and mirror-like (step 75: real water: a flat surface over the bumps, dark,
+  // a damp rim round it, rings when it rains; main.js splashes through the same blotches: scene.puddleAt)
   float pn = texture2D(detailMap, p * 0.085 + vec2(0.13, 0.58)).g * 0.55 + texture2D(detailMap, p * 0.19 + vec2(0.7, 0.3)).r * 0.45;
-  pudK = smoothstep(0.5, 0.62, pn) * uWet;
-  diffuseColor.rgb *= 1.0 - 0.12 * pudK;
+  float pLo = 0.71 - 0.07 * uWet; // (more and bigger puddles the wetter it is: ~6 % of the road in light rain, ~13 % in a downpour)
+  pudK = smoothstep(pLo, pLo + 0.06, pn) * min(1.0, uWet * 1.5);
+  float pudE = smoothstep(pLo - 0.05, pLo + 0.01, pn) * uWet;
+  // (step 76) ROAD EVOLUTION (roadevo.js): vEvo = (the line's lateral offset m, asphalt corner cut signed 0..1, dirt carried out of gravel
+  // 0..1, 1 on the stage road); uRE = (ruts, dirt, the dried line, wet ruts) by your place in the start order
+  float lat = (vRuv.x - 0.5) * 2.0 * uHWR, adl = abs(lat - vEvo.x), ev = vEvo.w;
+  float tr = exp(-pow((adl - 0.78) / 0.3, 2.0)) * (0.75 + 0.5 * texture2D(detailMap, vec2(lat * 1.3, vRuv.y * 0.21)).g);
+  float rut = uRE.x * ev;
+  evoTr = rut * tr;
+  wLoc = uWet * (1.0 - uRE.z * ev * (1.0 - smoothstep(0.9, 1.6, adl)));
+  if (uTarmac < 0.5) { // gravel / dirt / mud: two packed tracks, the loose stones pushed between and outside them; in the wet, water in the ruts
+    float marb = smoothstep(1.15, 1.6, adl) * (1.0 - smoothstep(2.3, 3.1, adl)) + 0.5 * (1.0 - smoothstep(0.25, 0.5, adl));
+    diffuseColor.rgb *= (1.0 - 0.3 * min(evoTr, 1.0)) * (1.0 + 0.15 * rut * marb * (1.0 - uWet));
+    pudK = max(pudK, evoTr * smoothstep(0.3, 0.62, texture2D(detailMap, vec2(lat * 0.7 + 0.37, vRuv.y * 0.09)).r) * uWet * uRE.w * 0.95);
+    evoFlat = 0.75 * min(evoTr, 1.0);
+  } else { // asphalt: rubber on the line; dirt on the inside of cut corners and in the wheel tracks after a gravel section
+    diffuseColor.rgb *= 1.0 - 0.06 * evoTr;
+    float sg = vEvo.y >= 0.0 ? 1.0 : -1.0, ei = uHW - lat * sg;
+    float st1 = texture2D(detailMap, vec2(lat * 0.8, vRuv.y * 0.05)).r, st2 = texture2D(detailMap, vec2(lat * 2.1 + 0.3, vRuv.y * 0.13)).g;
+    float cm = abs(vEvo.y) * (1.0 - smoothstep(0.2, 1.8, ei + (st1 - 0.5) * 1.6));
+    float tw = exp(-pow((adl - 0.78) / 0.45, 2.0));
+    evoDirt = clamp(cm + vEvo.z * (0.35 + 0.65 * tw) * smoothstep(0.25, 0.7, st2 + 0.15), 0.0, 1.0) * uRE.y * ev;
+    vec3 dc = mix(vec3(0.2, 0.15, 0.1), vec3(0.1, 0.075, 0.05), uWet) * (0.8 + 0.4 * a);
+    diffuseColor.rgb = mix(diffuseColor.rgb, dc, evoDirt * (0.55 + 0.35 * st1));
+  }
+  diffuseColor.rgb *= (1.0 - 0.3 * pudK) * (1.0 - 0.1 * pudE);
 }`;
 const PROP_DETAIL = `{
   vec3 fn = normalize(cross(dFdx(vWPos), dFdy(vWPos)));
@@ -83,6 +109,24 @@ const PROP_DETAIL = `{
 }`;
 const grassTex = makeGrassTexture();
 const wetU = { value: 0 };
+// (step 75) rain falling now (puddle rings), the clock; (step 76) the road's evolution (uRE: ruts, dirt on asphalt, the dried line, wet ruts)
+const roadHW = { value: 2.7 }, roadHWR = { value: 3.1 }; // (the stage road's half width, and its ribbon's: set in createScene)
+const rainU = { value: 0 }, timeU = { value: 0 }, evoU = { value: new THREE.Vector4(0, 0, 0, 0) };
+// rings of raindrops on a puddle: the slope of the little waves (world x, z)
+const RIPPLE = `vec2 rainRipple(vec2 p, float t) {
+  vec2 acc = vec2(0.0);
+  for (int L = 0; L < 2; L++) {
+    vec2 q = p * (L == 0 ? 2.2 : 3.6) + float(L) * 17.3, c0 = floor(q);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 c = c0 + vec2(float(i), float(j));
+      vec2 h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453);
+      float ph = fract(t * (0.8 + 0.4 * h.y) + h.x);
+      vec2 d = q - c - 0.2 - 0.6 * h.yx; float r = length(d), x = r - ph * 0.9;
+      acc += d / max(r, 1e-3) * sin(x * 34.0) * exp(-x * x * 90.0) * (1.0 - ph) * (1.0 - ph);
+    }
+  }
+  return acc * 0.4;
+}`;
 const snowU = { value: new THREE.Vector2(1, 1) }; // (28 Nov) how much snow lies on the land (x) and on the road (y): winter's frozen / slush stages have less
 // SNOW (16 Nov): the weather is picked once at load, so the snow lines are put into the ground / road / prop shaders only when it snows
 // (main.js calls setSnowShaders(true) before the scene is made): the other weathers compile the very same shaders as before.
@@ -92,24 +136,30 @@ const SNOW_CODE = {
   ground: `{ vec3 fnS = normalize(cross(dFdx(vWPos), dFdy(vWPos))); float nS = texture2D(detailMap, vWPos.xz * 0.31).r, nL = texture2D(detailMap, vWPos.xz * 0.04 + vec2(0.2, 0.6)).g;
     float cov = smoothstep(0.42, 0.78, fnS.y) * (0.86 + 0.14 * nL) * clamp((nL - (1.0 - uSnow.x)) * 4.0 + 0.5, 0.0, 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.91, 0.96) * (0.92 + 0.1 * nS), cov); }`,
   road: `{ float nR = texture2D(detailMap, vWPos.xz * 0.11 + vec2(0.3, 0.1)).g, nR2 = texture2D(detailMap, vWPos.xz * 0.9).r;
-    float cvr = (smoothstep(0.46, 0.64, nR) * 0.6 + 0.1 * nR2) * uSnow.y; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.87, 0.92), cvr); }`,
+    float cvr = (smoothstep(0.46, 0.64, nR) * 0.6 + 0.1 * nR2) * uSnow.y * (1.0 - 0.6 * evoTr); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.87, 0.92), cvr); }`,
   prop: `{ vec3 fnP = normalize(cross(dFdx(vWPos), dFdy(vWPos))); float cvp = smoothstep(0.62, 0.92, fnP.y) * uSnow.x; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.92, 0.96), cvp * 0.85); }`,
 };
-function injectDetail(mat, tex, kind, code) {
+function injectDetail(mat, tex, kind, code, tarmac) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.detailMap = { value: tex };
     sh.uniforms.uWet = wetU; if (SNOW) sh.uniforms.uSnow = snowU;
-    const ground = kind === 'ground';
+    const ground = kind === 'ground', road = kind === 'road';
     if (ground) sh.uniforms.grassMap = { value: grassTex };
+    if (road) Object.assign(sh.uniforms, { uRain: rainU, uTime: timeU, uRE: evoU, uHW: roadHW, uHWR: roadHWR, uTarmac: { value: tarmac ? 1 : 0 } });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;' + (ground ? '\nattribute vec3 aMask; varying vec3 vMask;' : ''))
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;' + (ground ? '\nvMask = aMask;' : ''));
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;' + (ground ? '\nattribute vec3 aMask; varying vec3 vMask;' : '') + (road ? '\nattribute vec4 aEvo; varying vec4 vEvo; varying vec2 vRuv;' : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;' + (ground ? '\nvMask = aMask;' : '') + (road ? '\nvEvo = aEvo; vRuv = uv;' : ''));
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; uniform sampler2D detailMap; uniform float uWet; float pudK;' + (SNOW ? '\nuniform vec2 uSnow;' : '') + (ground ? '\nuniform sampler2D grassMap; varying vec3 vMask;' : ''))
-      .replace('#include <color_fragment>', '#include <color_fragment>\npudK = 0.0;\n' + code + (SNOW ? SNOW_CODE[kind] || '' : '') + '\ndiffuseColor.rgb *= 1.0 - uWet * ' + (kind === 'road' ? '0.2' : kind === 'ground' ? '0.24' : '0.14') + ';')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.3, uWet * 0.75); roughnessFactor = mix(roughnessFactor, 0.035, pudK);');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; uniform sampler2D detailMap; uniform float uWet; float pudK, wLoc, evoTr, evoFlat, evoDirt;' + (SNOW ? '\nuniform vec2 uSnow;' : '') + (ground ? '\nuniform sampler2D grassMap; varying vec3 vMask;' : '')
+        + (road ? '\nuniform float uRain, uTime, uHW, uHWR, uTarmac; uniform vec4 uRE; varying vec4 vEvo; varying vec2 vRuv;\n' + RIPPLE : ''))
+      .replace('#include <color_fragment>', '#include <color_fragment>\npudK = 0.0; wLoc = uWet; evoTr = 0.0; evoFlat = 0.0; evoDirt = 0.0;\n' + code + (SNOW ? SNOW_CODE[kind] || '' : '') + '\ndiffuseColor.rgb *= 1.0 - wLoc * ' + (road ? '(0.2 + 0.24 * uTarmac)' : ground ? '0.24' : '0.14') + ';')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.3, wLoc * 0.75); roughnessFactor = mix(roughnessFactor, 0.94, evoDirt * (1.0 - wLoc)); roughnessFactor = mix(roughnessFactor, ' + (road ? '0.02' : '0.035') + ', pudK);');
+    if (road) sh.fragmentShader = sh.fragmentShader // (step 75) the water lies flat over the road's bumps; rings when it rains. (76) the packed tracks are smoother
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nvec3 nGeo = normal;')
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\n#ifdef USE_FOG\nradiance = mix(radiance, max(radiance, fogColor * 1.15), max(pudK, 0.75 * wLoc)); // (low over the water: it mirrors the bright haze at the horizon; a wet road a little of it)\n#endif\n#endif')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ float fl = max(pudK, evoFlat); if (fl > 0.001) normal = normalize(mix(normal, nGeo, fl));\n  if (uRain > 0.01 && pudK > 0.02) { vec2 rp = rainRipple(vWPos.xz, uTime); normal = normalize(normal + (viewMatrix * vec4(rp.x, 0.0, rp.y, 0.0)).xyz * pudK * uRain); } }');
   };
-  mat.customProgramCacheKey = () => 'detail-' + kind + (SNOW ? '-snow' : '');
+  mat.customProgramCacheKey = () => 'detail-' + kind + (SNOW ? '-snow' : '') + (kind === 'road' ? '-75' : '');
 }
 
 export function createScene(world, renderer) {
@@ -268,6 +318,7 @@ export function createScene(world, renderer) {
   })();
 
   let wet = 0, wetTarget = 0, lastEnvWet = 0, sunBase = 3, ambBase = 0.3, skyBase = 0.2;
+  let slowDry = false; // (step 76: the rally game's road dries slowly once the rain stops: main.js setSlowDry)
   let mist = 0; // (29 Nov) morning mist of a stage: shorter, paler fog
   let over = 0, overTarget = 0, ovNow = 0, snowOn = false, weatherKind = 'sun', snowOver = 0.9, snowFallK = 1; // (16 Nov) cloud cover, how overcast it is now, snow, which weather
   const state = { hour: 14, night: 0, sunDir: new THREE.Vector3(), lightDir: new THREE.Vector3(0, 1, 0), horizon: new THREE.Color() };
@@ -300,6 +351,16 @@ export function createScene(world, renderer) {
 
   // ---------- materials ----------
   const detailTex = makeDetailTexture();
+  roadHW.value = world.halfW; roadHWR.value = world.halfW * ROAD_WIDTH_FACTOR;
+  // (step 75) the puddles of the road shader (pudK) at a wetness w, 0..1: main.js splashes the wheels through them
+  const DD = detailTex.image.data, DN = detailTex.image.width;
+  const texel = (u, v, ch) => { // bilinear, repeating, like the GPU at full size
+    const x = u * DN - 0.5, y = v * DN - 0.5, x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    const X0 = ((x0 % DN) + DN) % DN, X1 = (X0 + 1) % DN, Y0 = ((y0 % DN) + DN) % DN, Y1 = (Y0 + 1) % DN;
+    const t = (X, Y) => DD[(Y * DN + X) * 4 + ch];
+    return ((t(X0, Y0) * (1 - fx) + t(X1, Y0) * fx) * (1 - fy) + (t(X0, Y1) * (1 - fx) + t(X1, Y1) * fx) * fy) / 255;
+  };
+  function puddleAt(x, z, w) { const pn = texel(x * 0.085 + 0.13, z * 0.085 + 0.58, 1) * 0.55 + texel(x * 0.19 + 0.7, z * 0.19 + 0.3, 0) * 0.45, lo = 0.71 - 0.07 * w; return smooth((pn - lo) / 0.06) * Math.min(1, w * 1.5); }
   const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
   injectDetail(terrainMat, detailTex, 'ground', GROUND_DETAIL); terrainMat.name = 'terrain';
   const propMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
@@ -308,7 +369,7 @@ export function createScene(world, renderer) {
   for (const k of ['tarmac', 'gravel', 'dirt', 'mud']) {
     const t = makeRoadTextures(k, !!world.stage);
     roadMats[k] = new THREE.MeshStandardMaterial({ map: t.map, roughnessMap: t.orm, bumpMap: t.orm, bumpScale: k === 'tarmac' ? 1.2 : k === 'gravel' ? 3.0 : 2.5, roughness: 1.0, metalness: 0, alphaTest: 0.5, alphaToCoverage: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-    injectDetail(roadMats[k], detailTex, 'road', ROAD_DETAIL); roadMats[k].name = 'road';
+    injectDetail(roadMats[k], detailTex, 'road', ROAD_DETAIL, k === 'tarmac'); roadMats[k].name = 'road';
   }
 
   // ---------- terrain colour ----------
@@ -639,6 +700,7 @@ export function createScene(world, renderer) {
   (function buildRoad() {
     const { rx, rz, ry, tx, tz } = world.road;
     const M = world.M, DS = world.DS, hw = world.halfW * ROAD_WIDTH_FACTOR;
+    const EV = roadEvo(world); // (step 76: the line, the cut corners, the dirt carried onto asphalt; null off a rally stage)
     const kindOf = (s) => ({ [SURF.TARMAC]: 'tarmac', [SURF.GRAVEL]: 'gravel', [SURF.DIRT]: 'dirt', [SURF.MUD]: 'mud' }[world.roadSurfAt(s)]);
     let start = 0;
     const flush = (a, b) => { // samples a..b inclusive (b may equal M, meaning sample 0)
@@ -646,13 +708,14 @@ export function createScene(world, renderer) {
       const cnt = b - a + 1;
       // (20 Nov) gravel and dirt stretches of a stage have a crown: a third row of vertices down the middle, raised by world.crownA
       const cr = world.crownA && (kind === 'gravel' || kind === 'dirt') ? world.crownA : null, V = cr ? 3 : 2;
-      const pos = new Float32Array(cnt * V * 3), nrm = new Float32Array(cnt * V * 3), uv = new Float32Array(cnt * V * 2);
+      const pos = new Float32Array(cnt * V * 3), nrm = new Float32Array(cnt * V * 3), uv = new Float32Array(cnt * V * 2), evo = new Float32Array(cnt * V * 4);
       const idx = [];
       for (let k = 0; k < cnt; k++) {
         const i = (a + k) % M;
         const nx = -tz[i], nz = tx[i];
         const y = ry[i] + 0.012; // (28 Nov, step 25: was + 0.06, which drew the road 6 cm above the ground the car drives on, so the tyres sank into it)
         const v = (a + k) * DS / ROAD_TILE;
+        if (EV) for (let q = 0; q < V; q++) evo.set([EV.line[i], EV.cut[i], EV.carry[i], 1], (k * V + q) * 4);
         if (cr) {
           const c = cr[i], sl = c / hw, il = 1 / Math.hypot(sl, 1);
           pos.set([rx[i] - nx * hw, y, rz[i] - nz * hw, rx[i], y + c, rz[i], rx[i] + nx * hw, y, rz[i] + nz * hw], k * 9);
@@ -670,6 +733,7 @@ export function createScene(world, renderer) {
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
       g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      g.setAttribute('aEvo', new THREE.BufferAttribute(evo, 4));
       g.setIndex(idx);
       g.computeBoundingSphere();
       const mesh = new THREE.Mesh(g, roadMats[kind]);
@@ -802,6 +866,7 @@ export function createScene(world, renderer) {
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      g.setAttribute('aEvo', new THREE.BufferAttribute(new Float32Array(n * 8), 4)); // (step 76: the side roads do not evolve)
       g.setIndex(idx); g.computeBoundingSphere();
       if (world.tracks.length > 6 || T.hidden) { merged[kind].push(g); continue; } // (27 Nov: a map-data stage has ~150 side roads: merge them)
       const m = new THREE.Mesh(g, roadMats[kind]); m.receiveShadow = true; m.renderOrder = 1;
@@ -812,7 +877,7 @@ export function createScene(world, renderer) {
       let nv = 0, ni = 0; for (const g of L) { nv += g.attributes.position.count; ni += g.index.count; }
       const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = new Uint32Array(ni); let ov = 0, oi = 0;
       for (const g of L) { pos.set(g.attributes.position.array, ov * 3); nrm.set(g.attributes.normal.array, ov * 3); uv.set(g.attributes.uv.array, ov * 2); const ix = g.index.array; for (let k = 0; k < ix.length; k++) idx[oi + k] = ix[k] + ov; ov += g.attributes.position.count; oi += ix.length; g.dispose(); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aEvo', new THREE.BufferAttribute(new Float32Array(nv * 4), 4)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, roadMats[kind]); m.receiveShadow = true; m.renderOrder = 1;
       roadGroup.add(m); // (one mesh per surface: a few thousand triangles in all, cheaper whole than cut into pieces)
     }
@@ -938,11 +1003,13 @@ export function createScene(world, renderer) {
   addEventListener('resize', resize);
 
   function applyWeather(dt) {
-    wet += (wetTarget - wet) * Math.min(1, dt * 0.35);
+    if (slowDry && wetTarget < wet) wet = Math.max(wetTarget, wet - dt * 0.012); // (step 76, rally: after the rain the road dries as slowly as the tyres feel it)
+    else wet += (wetTarget - wet) * Math.min(1, dt * 0.35);
     if (Math.abs(wet - wetTarget) < 0.002) wet = wetTarget;
     over += (overTarget - over) * Math.min(1, dt * 0.35);
     if (Math.abs(over - overTarget) < 0.002) over = overTarget;
     wetU.value = wet;
+    rainU.value += ((wetTarget > 0.02 ? Math.max(wet, 0.3) : 0) - rainU.value) * Math.min(1, dt * 0.5); timeU.value += dt; // (step 75: the rings on the puddles while it rains)
     const ov = ovNow = Math.max(wet, over, snowOn ? snowOver : 0), fogK = Math.max(wet, over * 0.4, snowOn ? 0.75 * snowFallK + 0.2 * snowU.value.x : 0);
     sun.intensity = sunBase * (1 - 0.8 * ov);
     ambient.intensity = ambBase * (1 + 0.45 * ov);
@@ -954,7 +1021,7 @@ export function createScene(world, renderer) {
     const lm = 1 - 0.18 * wet;
     foliage.leafMat.color.setScalar(lm); foliage.grassMat.color.setScalar(lm); foliage.barkMat.color.setScalar(1 - 0.25 * wet); foliage.setTint(lm, 1 - 0.25 * wet);
     for (const k in roadMats) roadMats[k].bumpScale = (k === 'tarmac' ? 1.2 : k === 'gravel' ? 3.0 : 2.5) * (1 - 0.55 * wet);
-    rain.mesh.visible = wet > 0.02;
+    rain.mesh.visible = slowDry ? wetTarget > 0.02 && wet > 0.02 : wet > 0.02;
     rain.uni.uTime.value += dt; rain.uni.uCam.value.copy(camera.position);
     rain.uni.uLight.value = 0.35 + 0.65 * (1 - state.night);
     if (snowOn && snowFallK > 0) {
@@ -1012,5 +1079,5 @@ export function createScene(world, renderer) {
   }
   setTimeOfDay(14);
   setQuality('medium');
-  return { scene, camera, foliage, state, update, prime, groundAt, setWeather, get weather() { return weatherKind; }, get snowy() { return snowOn; }, get overcast() { return ovNow; }, setWet(v, now) { wetTarget = Math.max(0, Math.min(1, v)); if (now) wet = wetTarget; }, setOver(v, now) { overTarget = v; if (now) over = v; }, /* (15 Nov: cloud cover that drifts in or out during a rally stage) */ get wet() { return wet; }, get wetTarget() { return wetTarget; }, refreshEnvironment, setQuality, setTimeOfDay, setMist(v) { mist = Math.max(0, Math.min(1, v || 0)); }, get mist() { return mist; }, get quality() { return qualityName; }, get chunkCount() { return chunks.size; }, get treeCellCount() { return FLAGS.trees ? foliage.treeCells : treeCells.size; }, places, treeLodU: foliage.lodU, setTreeLod(o) { Object.assign(TQ, o); }, get treeLod() { return TQ; }, sun };
+  return { scene, camera, foliage, state, update, prime, groundAt, setWeather, puddleAt, setSlowDry(v) { slowDry = !!v; }, setRoadEvo(r, d, dry, wetRuts) { evoU.value.set(r, d, dry, wetRuts); }, get roadEvo() { return evoU.value; }, get rain() { return rainU.value; }, get weather() { return weatherKind; }, get snowy() { return snowOn; }, get overcast() { return ovNow; }, setWet(v, now) { wetTarget = Math.max(0, Math.min(1, v)); if (now) wet = wetTarget; }, setOver(v, now) { overTarget = v; if (now) over = v; }, /* (15 Nov: cloud cover that drifts in or out during a rally stage) */ get wet() { return wet; }, get wetTarget() { return wetTarget; }, refreshEnvironment, setQuality, setTimeOfDay, setMist(v) { mist = Math.max(0, Math.min(1, v || 0)); }, get mist() { return mist; }, get quality() { return qualityName; }, get chunkCount() { return chunks.size; }, get treeCellCount() { return FLAGS.trees ? foliage.treeCells : treeCells.size; }, places, treeLodU: foliage.lodU, setTreeLod(o) { Object.assign(TQ, o); }, get treeLod() { return TQ; }, sun };
 }

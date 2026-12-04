@@ -31,6 +31,7 @@ import { makePaceNotes, createPaceHud, addNotes } from './pacenotes.js';
 import { createStageCare } from './stagecare.js';
 import { createBreakage } from './breakage.js';
 import { createTyres, TYRE, WHEEL_NAMES, WHEEL_SHORT } from './tyres.js';
+import { roadEvo, evoLevels, bandAt } from './roadevo.js';
 // The same source builds two games (build.mjs): the open-world one, and the rally one (__RALLY__ true): a timed stage on a real route,
 // no traffic, no police, no rear-view mirror.
 const RALLY = typeof __RALLY__ !== 'undefined' ? __RALLY__ : false;
@@ -75,6 +76,7 @@ sc.setWeather(weatherKind, wxPlan.rainK, WINTER_NOW ? { snowG: WINTER_NOW.snowG,
 // the weather of the stage as it is now (it may turn during a run: rally.js calls wxSet), and the road wetness the tyres feel: it follows the
 // rain up at once but dries slowly once the rain stops
 let wxNow = weatherKind, roadWet = sc.wet;
+if (RALLY) sc.setSlowDry(true); // (step 76: what you see dries with what the tyres feel: the drying line shows)
 function wxSet(kind, rainK, now) {
   wxNow = kind;
   if (sc.snowy) return;
@@ -581,57 +583,135 @@ function updateCamera(dt) {
 
 // ---------- effects from physics state ----------
 const DUST = [[0.8, 0.8, 0.8], [0.66, 0.6, 0.5], [0.5, 0.38, 0.25], [0.34, 0.44, 0.2], [0.28, 0.2, 0.14]];
-const acc = [0, 0, 0, 0], cAcc = [0, 0, 0, 0], sAcc = [0, 0, 0, 0];
-let engAcc = 0, exAcc = 0;
+const SNOWC = [0.93, 0.95, 0.99], MUDW = [0.56, 0.5, 0.42]; // (step 75: snow powder; the brown spray off a wet gravel road)
+const acc = [0, 0, 0, 0], cAcc = [0, 0, 0, 0], sAcc = [0, 0, 0, 0], pAcc = [0, 0, 0, 0], wAcc = [0, 0, 0, 0], dAcc = [0, 0, 0, 0], pudIn = [0, 0, 0, 0];
+let engAcc = 0, exAcc = 0, pudSnd = 0;
+// (step 75) how much snow lies on the land / on the road (weather.js WINTER): the wheels throw snow there, not grass or gravel
+const SNOW_LAND = WINTER_NOW ? WINTER_NOW.snowG : 0, SNOW_ROAD = WINTER_NOW ? WINTER_NOW.snowR : 0;
 // (step 28) a light breeze for the stage (1.5-3 m/s, its direction by chance): the gravel dust drifts off the road instead of hanging over it
 const WIND = (() => { const a = Math.random() * 6.283, v = 1.5 + Math.random() * 1.5; return [Math.cos(a) * v, Math.sin(a) * v]; })();
+// (step 76) ROAD EVOLUTION (roadevo.js): how far the road has evolved for your place in the start order (the scene draws it), and what
+// is under each wheel: on the line or off it (gravel: swept clean on the line, loose stones beside it), dirt on the asphalt, the wetness
+// (a wet road that is no longer under heavy rain dries along the line first: the cars before you dried it)
+const EVO = RALLY ? roadEvo(world) : null, evoWet = [0, 0, 0, 0], evoOut = { on: 1, dirt: 0, wet: 0, wetPlan: false };
+let evoPos = 5, evoT = 0;
+function roadEvolution(dt) {
+  if ((evoT -= dt) <= 0) { evoT = 1; if (rally) evoPos = rally.roadPos; } // (the start order: once a second is plenty)
+  const snowy = snowRoad >= 0.5, lv = evoLevels(evoPos, sc.wetTarget), dryK = roadWet > 0.02 && !snowy ? lv.dry : 0;
+  sc.setRoadEvo(lv.ruts, snowy ? 0 : lv.dirt, dryK, clamp(roadWet / 0.3, 0, 1));
+  let on = 0, dirt = 0, wsum = 0;
+  for (let i = 0; i < 4; i++) {
+    const W = car.wheels[i]; let o = 0, d = 0;
+    const r = EVO && !inQuarry ? world.nearestRoad(W.x, W.z, world.halfW + 0.3) : null;
+    if (r) { const lat = r.side * r.d, dl = lat - EVO.lineAt(r.idx, r.t); o = bandAt(dl); if (W.surf === SURF.TARMAC) d = EVO.dirtAt(r.idx, r.t, lat) * (snowy ? 0 : lv.dirt); }
+    on += o / 4; dirt += d / 4; evoWet[i] = roadWet * (1 - dryK * o); wsum += evoWet[i] / 4;
+  }
+  evoOut.on = on; evoOut.dirt = dirt; evoOut.wet = snowRoad >= 1 ? 1 : wsum; evoOut.wetPlan = roadWet > 0.3;
+  return evoOut;
+}
 function emitFx(dt) {
-  const sp = car.speed, dry = 1 - 0.85 * clamp(roadWet, 0, 1), fxQ = sc.quality === 'low' ? 0.7 : 1;
+  const sp = car.speed, dry = 1 - 0.85 * clamp(roadWet, 0, 1), fxQ = sc.quality === 'low' ? 0.7 : 1, R = Math.random;
+  const fxv = -Math.sin(car.yaw), fzv = -Math.cos(car.yaw), rxv = Math.cos(car.yaw), rzv = -Math.sin(car.yaw); // (forward, right)
+  pudSnd -= dt;
   for (let i = 0; i < 4; i++) {
     const W = car.wheels[i];
+    // (step 75) snow under this wheel: the land's snow off the road, the road's on it (a frozen / slushy stage has snow in patches)
+    const snowK = W.surf >= 3 ? SNOW_LAND : SNOW_ROAD, sn = snowK >= 0.6 || (snowK > 0.25 && R() < snowK);
     const spin = Math.abs(W.slipLong), skidI = W.grounded ? clamp((W.slip - 0.85) / 1.1, 0, 1) : 0;
     if (skidI > 0.06) {
       const vx = car.vx, vz = car.vz, l = Math.hypot(vx, vz) || 1;
-      if (!(replay && replay.playing)) fx.skid(i, W.x, W.h + 0.04, W.z, vx / l, vz / l, skidI, W.surf); // (the replay: the marks are already there)
+      if (!(replay && replay.playing)) fx.skid(i, W.x, W.h + 0.04, W.z, vx / l, vz / l, skidI, snowK >= 0.6 ? 5 : W.surf); // (the replay: the marks are already there; step 75: grey-blue in snow)
     } else fx.endSkid(i);
-    if (!W.grounded) continue;
+    if (!W.grounded) { pudIn[i] = 0; continue; }
     if (tyres && tyres.T[i].state === 'rim' && sp > 4 && W.surf === 0 && Math.random() < dt * 30) fx.spark(W.x, W.h + 0.05, W.z, car.vx * 0.5 + (Math.random() - 0.5) * 3, 0.5 + Math.random() * 2, car.vz * 0.5 + (Math.random() - 0.5) * 3); // (step 37: the rim on tarmac)
-    let rate = 0, c = DUST[W.surf], size = 1.2, alpha = 0.3;
-    if (W.surf === 0) { rate = skidI * 45; size = 1.1; alpha = 0.32 * skidI; }
+    const wetK = sn ? 0 : clamp(evoWet[i], 0, 1), loose = W.surf === 1 || W.surf === 2, sf = clamp((sp - 5) / 25, 0, 1);
+    let rate = 0, c = sn ? SNOWC : DUST[W.surf], size = 1.2, alpha = 0.3;
+    if (W.surf === 0 && !sn) { rate = skidI * 45; size = 1.1; alpha = 0.32 * skidI * (1 - 0.75 * wetK); } // (wet asphalt does not smoke)
     else {
       const base = (W.front ? 0.35 : 1) * clamp(sp / 28, 0, 1) * 16;
       rate = base + skidI * 50; size = 1.4 + skidI * 1.2; alpha = 0.18 + 0.2 * skidI;
-      if (W.surf === 3) alpha *= 0.6;
-      if (W.surf === 1 || W.surf === 2) { alpha *= 0.15 + 0.85 * dry; if (dry < 0.95) { const w = 1 - dry; c = [c[0] + (0.72 - c[0]) * w, c[1] + (0.73 - c[1]) * w, c[2] + (0.75 - c[2]) * w]; } } // (wet gravel throws a grey spray, not dust)
+      if (sn) alpha *= 1.3;
+      else if (W.surf === 3) alpha *= 0.6;
+      if (loose && !sn) { alpha *= 0.15 + 0.85 * dry; if (dry < 0.95) { const w = 1 - dry; c = [c[0] + (0.72 - c[0]) * w, c[1] + (0.73 - c[1]) * w, c[2] + (0.75 - c[2]) * w]; } } // (wet gravel throws a grey spray, not dust)
     }
     // (20 Nov) gravel / dirt at speed: a long lingering cloud from the rear wheels and stones flicked out behind the tyres
-    if ((W.surf === 1 || W.surf === 2) && sp > 5) {
-      const fxv = -Math.sin(car.yaw), fzv = -Math.cos(car.yaw), sf = clamp((sp - 5) / 25, 0, 1);
+    // (step 75) and the same in snow (powder: whiter, settles sooner), and a PLUME rising from each rear wheel: kicked up and back, it
+    // climbs and spreads; looking into a low sun the whole cloud glows (fx.js)
+    const dusty = (loose && dry > 0.3) || sn;
+    if ((loose || sn) && sp > 5) {
+      const dk = sn ? 1 : dry;
       if (!W.front) {
-        cAcc[i] += sf * 7 * dry * fxQ * dt;
+        cAcc[i] += sf * 9 * dk * fxQ * dt;
         while (cAcc[i] >= 1) {
           cAcc[i] -= 1;
-          const k = 1.06 + Math.random() * 0.08, cc = [Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k)];
-          fx.cloud(W.x - fxv * 0.6 + (Math.random() - 0.5) * 0.8, W.h + 0.35, W.z - fzv * 0.6 + (Math.random() - 0.5) * 0.8,
-            car.vx * 0.1 + WIND[0] + (Math.random() - 0.5) * 1.6, 0.25 + Math.random() * 0.45, car.vz * 0.1 + WIND[1] + (Math.random() - 0.5) * 1.6,
-            cc, 1.9 + Math.random() * 1.0, 3.4 + Math.random() * 1.8, (0.15 + 0.07 * skidI) * dry); // (step 28: less carried along with the car, drifting off with the wind)
+          const k = 1.06 + R() * 0.08, cc = sn ? SNOWC : [Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k)];
+          fx.cloud(W.x - fxv * 0.6 + (R() - 0.5) * 0.8, W.h + 0.35, W.z - fzv * 0.6 + (R() - 0.5) * 0.8,
+            car.vx * 0.1 + WIND[0] + (R() - 0.5) * 1.6, 0.3 + R() * 0.6, car.vz * 0.1 + WIND[1] + (R() - 0.5) * 1.6,
+            cc, 1.9 + R() * 1.2, (sn ? 2.2 : 3.4) + R() * 1.8, (sn ? 0.22 : 0.19 + 0.07 * skidI) * dk); // (step 28: less carried along with the car, drifting off with the wind)
+        }
+        if (dusty) {
+          pAcc[i] += sf * (11 + 10 * skidI) * fxQ * dt;
+          while (pAcc[i] >= 1) {
+            pAcc[i] -= 1;
+            const side = (R() - 0.5) * 1.4, kb = 0.78 + R() * 0.12, cc = sn ? SNOWC : [Math.min(1, c[0] * 1.08), Math.min(1, c[1] * 1.08), Math.min(1, c[2] * 1.06)];
+            fx.plume(W.x - fxv * 0.5 + rxv * side * 0.3, W.h + 0.35, W.z - fzv * 0.5 + rzv * side * 0.3,
+              car.vx * kb + WIND[0] * 0.4 + rxv * side, 1.5 + R() * 1.9 + spin * 1.5, car.vz * kb + WIND[1] * 0.4 + rzv * side,
+              cc, 1.0 + R() * 0.7 + skidI * 0.5, 1.5 + R() * 1.1, (sn ? 0.32 : 0.26 + 0.1 * skidI) * dk);
+          }
         }
       }
       sAcc[i] += ((W.front ? 2 : 7) * sf + spin * 18) * fxQ * dt;
       while (sAcc[i] >= 1) {
         sAcc[i] -= 1;
-        const kick = 1.5 + Math.random() * 3 + spin * 4, g0 = 0.3 + Math.random() * 0.12;
-        fx.stone(W.x - fxv * 0.35, W.h + 0.08, W.z - fzv * 0.35, car.vx * 0.35 - fxv * kick + (Math.random() - 0.5) * 2.2, 1.4 + Math.random() * 3.2, car.vz * 0.35 - fzv * kick + (Math.random() - 0.5) * 2.2, [g0 * 1.05, g0, g0 * 0.92]);
+        const kick = 1.5 + R() * 3 + spin * 4, g0 = 0.3 + R() * 0.12;
+        const vx = car.vx * 0.35 - fxv * kick + (R() - 0.5) * 2.2, vy = 1.4 + R() * 3.2, vz = car.vz * 0.35 - fzv * kick + (R() - 0.5) * 2.2;
+        if (sn) fx.crumb(W.x - fxv * 0.35, W.h + 0.1, W.z - fzv * 0.35, vx, vy, vz); // (step 75: lumps of snow, not stones)
+        else fx.stone(W.x - fxv * 0.35, W.h + 0.08, W.z - fzv * 0.35, vx, vy, vz, [g0 * 1.05, g0, g0 * 0.92]);
       }
     }
+    // (step 75) WET ROAD (asphalt too): a fine mist hanging behind the tyres and the drops in it, thrown up and back with the car's speed
+    if (wetK > 0.06 && sp > 6 && W.surf <= 2) {
+      const sw = clamp((sp - 6) / 24, 0, 1), mud = loose ? MUDW : null;
+      wAcc[i] += (W.front ? 6 : 18) * sw * wetK * fxQ * dt;
+      while (wAcc[i] >= 1) {
+        wAcc[i] -= 1;
+        const side = (R() - 0.5) * 1.2;
+        fx.mist(W.x - fxv * 0.45 + rxv * side * 0.4, W.h + 0.3, W.z - fzv * 0.45 + rzv * side * 0.4, car.vx * 0.55 + rxv * side, 0.5 + R() * 0.9, car.vz * 0.55 + rzv * side,
+          0.75 + R() * 0.45 + sw * 0.45, 0.7 + R() * 0.7, (0.07 + 0.07 * sw) * wetK, mud && R() < 0.5 ? [0.7, 0.67, 0.62] : null);
+      }
+      dAcc[i] += (W.front ? 9 : 24) * sw * wetK * fxQ * dt;
+      while (dAcc[i] >= 1) {
+        dAcc[i] -= 1;
+        const side = (R() - 0.5) * 2.4, back = 0.4 + R() * 1.6;
+        fx.drop(W.x - fxv * 0.3, W.h + 0.12, W.z - fzv * 0.3, car.vx * 0.62 - fxv * back + rxv * side, 1.0 + R() * 2.6, car.vz * 0.62 - fzv * back + rzv * side, mud);
+      }
+    }
+    // (step 75) PUDDLES (the same blotches the road shader draws, scene.puddleAt): a wheel going in throws a fan of water both ways, with a
+    // splash sound; while it runs through, a steady spray
+    if (!sn && W.surf <= 2 && roadWet > 0.05 && !inQuarry) {
+      const pk = sc.puddleAt(W.x, W.z, sc.wet), inP = pk > 0.3; // (the shader's uWet is the scene's wetness)
+      if (inP && sp > 3) {
+        if (!pudIn[i]) {
+          const n = Math.round((5 + Math.min(16, sp * 0.6)) * fxQ), up = 1.4 + Math.min(4, sp * 0.12);
+          for (let q = 0; q < n; q++) {
+            const side = q % 2 ? 1 : -1, out = 1.2 + R() * (1.5 + sp * 0.08);
+            fx.drop(W.x + rxv * side * 0.15, W.h + 0.08, W.z + rzv * side * 0.15, car.vx * (0.35 + R() * 0.3) + rxv * side * out, up * (0.6 + R() * 0.7), car.vz * (0.35 + R() * 0.3) + rzv * side * out, loose ? MUDW : null, 0.85);
+          }
+          for (let q = 0; q < 2; q++) fx.mist(W.x + (R() - 0.5) * 0.6, W.h + 0.2, W.z + (R() - 0.5) * 0.6, car.vx * 0.3 + (R() - 0.5) * 2, 0.8 + R(), car.vz * 0.3 + (R() - 0.5) * 2, 0.8, 0.7, 0.22 * Math.min(1, sp / 15), null);
+          if (pudSnd <= 0) { audio.splash(Math.min(0.5, 0.12 + sp / 70)); pudSnd = 0.12; }
+          dirtAmt = Math.min(1, dirtAmt + 0.01);
+        } else if (R() < dt * 30 * pk) fx.drop(W.x, W.h + 0.08, W.z, car.vx * 0.5 + rxv * (R() - 0.5) * 4, 1 + R() * 2, car.vz * 0.5 + rzv * (R() - 0.5) * 4, loose ? MUDW : null);
+      }
+      pudIn[i] = inP ? 1 : 0;
+    } else pudIn[i] = 0;
     acc[i] += rate * dt;
     while (acc[i] >= 1) {
       acc[i] -= 1;
       const back = 0.3 * clamp(sp / 20, 0, 1);
-      fx.dust(W.x + (Math.random() - 0.5) * 0.4, W.h + 0.15, W.z + (Math.random() - 0.5) * 0.4, car.vx * 0.15 + (Math.random() - 0.5) * 1.2 * (1 + back), 0.6 + Math.random() * 0.8, car.vz * 0.15 + (Math.random() - 0.5) * 1.2 * (1 + back), c, size, 1.6 + Math.random() * 0.9, alpha);
-      if ((W.surf === 4 || W.surf === 3 || W.surf === 2) && spin > 0.25 && Math.random() < 0.5) {
-        const fxv = -Math.sin(car.yaw), fzv = -Math.cos(car.yaw);
-        fx.clod(W.x, W.h + 0.2, W.z, -fxv * (2 + Math.random() * 4) + (Math.random() - 0.5) * 2, 3 + Math.random() * 4, -fzv * (2 + Math.random() * 4) + (Math.random() - 0.5) * 2, [c[0] * 0.6, c[1] * 0.6, c[2] * 0.6]);
+      fx.dust(W.x + (R() - 0.5) * 0.4, W.h + 0.15, W.z + (R() - 0.5) * 0.4, car.vx * 0.15 + (R() - 0.5) * 1.2 * (1 + back), 0.6 + R() * 0.8, car.vz * 0.15 + (R() - 0.5) * 1.2 * (1 + back), c, size, 1.6 + R() * 0.9, alpha);
+      if ((W.surf === 4 || W.surf === 3 || W.surf === 2 || sn) && spin > 0.25 && R() < 0.5) {
+        const vx = -fxv * (2 + R() * 4) + (R() - 0.5) * 2, vy = 3 + R() * 4, vz = -fzv * (2 + R() * 4) + (R() - 0.5) * 2;
+        if (sn) fx.crumb(W.x, W.h + 0.2, W.z, vx, vy, vz); else fx.clod(W.x, W.h + 0.2, W.z, vx, vy, vz, [c[0] * 0.6, c[1] * 0.6, c[2] * 0.6]);
       }
     }
   }
@@ -1144,11 +1224,16 @@ function frame(now) {
   }
   if (RALLY) { // (15 Nov) the tyre choice: grip multiplier by tyre x surface x weather; snow keeps the old base grip (like pouring rain)
     roadWet = snowRoad >= 1 ? 1 : sc.wet >= roadWet ? sc.wet : Math.max(sc.wet, roadWet - dt * 0.012);
+    const E = roadEvolution(dt); // (step 76: the line, the ruts, the dirt on the asphalt, the dried line under the wheels)
     // (28 Nov) winter's frozen and slushy roads: part snow grip (snowRoad), part dry / wet; full snow as before (base grip of pouring rain)
-    WEATHER.wet = Math.max(roadWet, snowRoad); WEATHER.gk = tyreGrip(tyreId, snowRoad, snowRoad >= 1 ? 0 : roadWet);
-    if (rally && snowRoad < 0.5) { const sw = rally.sweep; if (sw !== 1) { WEATHER.gk.Gravel *= sw; WEATHER.gk.Dirt *= sw; } } // (step 50: road sweeping / ruts by your start position)
-  } else WEATHER.wet = sc.snowy ? 1 : sc.wet;
+    WEATHER.wet = Math.max(E.wet, snowRoad); WEATHER.gk = tyreGrip(tyreId, snowRoad, snowRoad >= 1 ? 0 : E.wet);
+    if (rally && snowRoad < 0.5) { // (step 50: road sweeping / ruts by your start position; step 76: on the line; off it the swept stones lie)
+      const sw = rally.sweep, k = E.wetPlan || !(rally.state === 'run' || rally.state === 'count') ? sw : sw * E.on + Math.min(sw, 0.97) * (1 - E.on); if (k !== 1) { WEATHER.gk.Gravel *= k; WEATHER.gk.Dirt *= k; }
+      if (E.dirt > 0) WEATHER.gk.Tarmac *= 1 - (0.14 + 0.05 * Math.min(1, roadWet * 2)) * E.dirt; // (step 76: gravel and mud dragged onto the asphalt)
+    }
+  } else { WEATHER.wet = sc.snowy ? 1 : sc.wet; for (let i = 0; i < 4; i++) evoWet[i] = sc.wet; }
   { const day = 1 - sc.state.night; const k = 0.07 + 0.93 * day; fx.setLight(k * 1.0, k * 0.97, k * 0.93 + 0.02 * (1 - day)); }
+  { const st = sc.state; fx.setSun(st.sunDir, sc.sun.color, gOn ? 0 : (1 - st.night) * (1 - sc.overcast) * clamp(1.3 - st.sunDir.y * 2.2, 0, 1)); } // (step 75: dust glowing against a low sun)
   fx.update(dt, camera);
   { const st = sc.state, low = clamp(1 - st.sunDir.y * 1.8, 0.25, 1); post.setSun(st.sunDir, sc.sun.color, gOn ? 0 : (1 - st.night) * (1 - sc.overcast) * low * (sc.quality === 'high' ? 1 : 0.8)); }
   // the mirror: not in photo mode, not on the map, and not in the benchmark (unless ?mirror=1 asks for it there)

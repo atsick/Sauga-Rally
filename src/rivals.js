@@ -144,7 +144,10 @@ export function sweepGrip(pos, wet) {
   if (wet) return Math.max(0.95, 1 - 0.005 * (pos - 1));
   return Math.min(1.02, 0.95 + 0.0125 * (pos - 1));
 }
-export const sweepTime = (pos, wet, gravel) => 1 + gravel * (1 - sweepGrip(pos, wet)) * 0.6;
+// (step 76) + the dirt the cars before drag onto the asphalt (cut corners, out of the gravel): up to 0.6 % on the asphalt part
+export const sweepTime = (pos, wet, gravel) => 1 + gravel * (1 - sweepGrip(pos, wet)) * 0.6 + (1 - gravel) * 0.006 * Math.min(1, (pos - 1) / 9);
+// (step 76) the asphalt's state by the start order, for the service park / start pages ('' when there is nothing to say)
+export const evoText = (pos, tarmac) => (tarmac < 0.1 || pos < 3 ? '' : 'gravel dragged onto the asphalt corners by ' + (pos - 1) + ' cars');
 export function sweepText(pos, wet) {
   const k = sweepGrip(pos, wet), pc = Math.round((k - 1) * 100);
   if (wet) return pos <= 2 ? 'rain: the road is still smooth' : 'rain: ruts cut by the ' + (pos - 1) + ' cars before you (' + pc + ' % grip on gravel)';
