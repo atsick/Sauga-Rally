@@ -29,6 +29,19 @@ fetched in his Chrome (see tools/stagegeo/README.md).
 - 141-175 s, satellite only (no Street View): the last part runs on forest roads through dense mixed forest (spruce / birch),
   clearings and young plantations, then fields at the end by the house.
 
+## Decided by Ats (4 Dec)
+- SS5 is a NIGHT stage (after SS4's sunset).
+- The finish line is just before the start house and its gates at Kildu: the exact spot where SS1 starts.
+
+## Data without the browser (4 Dec): files Ats downloads himself and attaches
+- ETAK, two WFS links (bbox E 576 950 - 584 914, N 6 473 346 - 6 479 603, EPSG:3301, GeoJSON), saved as etak1.json / etak2.json:
+  roads, buildings, fences, power lines, water | yards, fields, open land, woods, wetland, other cover, peat.
+  gen_stage.py load_etak() splits them by the feature id prefix.
+- DTM 1 m GeoTIFF, 1:10 000 sheets 53774, 53783, 53772 (sheet numbers computed from L-EST97: check on the web map).
+- nDSM 1 m: the same sheets if the page takes 1:10 000 numbers, else the 25 1 km sheets within 350 m of the route:
+  473577 473578 474577 474578 475577 475578 475579 475580 476577 476578 476579 476580 477579 477580 477581
+  478580 478581 478582 478583 478584 479580 479581 479582 479583 479584
+
 ## To decide with the map data
 - surfaces: ETAK `teekate` along the route; Street View says asphalt only in Vastemõisa village (~0.5-0.8 km), gravel after.
 - villages for the labels: Vastemõisa (start), Lemmakõnnu, Metsküla, Ivaski, Kildu (finish).

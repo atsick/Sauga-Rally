@@ -18,13 +18,14 @@ from shapely.strtree import STRtree
 from shapely.prepared import prep
 from shapely.ops import unary_union
 
-# ---------------- ETAK names (TO CHECK against GetCapabilities on the first run) ----------------
+# ---------------- ETAK names (checked 4 Dec 2026 against GetCapabilities of gsavalik.envir.ee/geoserver/etak; field names TO CHECK) ----------------
 LAYERS = {
-    'roads': 'etak:e_501_tee_j', 'buildings': 'etak:e_401_hoone_ka', 'fences': 'etak:e_505_piire_j', 'power': 'etak:e_601_elektriliin_j',
+    'roads': 'etak:e_501_tee_j', 'buildings': 'etak:e_401_hoone_ka', 'fences': 'etak:e_405_piire_j', 'power': 'etak:e_601_elektriliin_j',
     'still_water': 'etak:e_202_seisuveekogu_a', 'streams': 'etak:e_203_vooluveekogu_j',
     'cover': {  # layer -> COVER code (stagegeo.js COVER)
-        'etak:e_303_haritav_maa_ka': 1, 'etak:e_304_lage_ka': 2, 'etak:e_302_ou_ka': 3, 'etak:e_301_muu_kolvik_ka': 9,
-        'etak:e_305_puittaimestik_ka': 5, 'etak:e_306_margala_ka': 7, 'etak:e_202_seisuveekogu_a': 8,
+        'etak:e_303_haritav_maa_a': 1, 'etak:e_304_lage_a': 2, 'etak:e_302_ou_a': 3, 'etak:e_301_muu_kolvik_a': 9,
+        'etak:e_305_puittaimestik_a': 5, 'etak:e_306_margala_a': 7, 'etak:e_307_turbavali_a': 7, 'etak:e_202_seisuveekogu_a': 8,
+        'etak:e_203_vooluveekogu_a': 8,
     },
 }
 F = {'road_surface': 'teekate', 'road_name': 'nimetus', 'road_type': 'tyyp', 'bld_type': 'tyyp', 'bld_height': 'korgus_m',
@@ -37,6 +38,20 @@ OFFS = [-25, -23, -21, -19, -17, -15, -14, -13, -12, -11, -10, -9, -8, -7, -6, -
 
 def P(d, f): return os.path.join(d, f)
 def load(d, f): return json.load(open(P(d, f), encoding='utf-8'))
+def load_etak(d):
+    """etak.json as {layer: FC}, or every etak*.json in <dir> as saved from the WFS links (one FeatureCollection each, several
+    layers mixed: the layer is the feature id's prefix)"""
+    out = {}
+    for fn in sorted(os.listdir(d)):
+        if not (fn.startswith('etak') and fn.endswith('.json')): continue
+        D = load(d, fn)
+        if D.get('type') != 'FeatureCollection':
+            for k, v in D.items(): out.setdefault(k, {'type': 'FeatureCollection', 'features': []})['features'] += v['features']
+            continue
+        for f in D['features']:
+            layer = 'etak:' + str(f.get('id', '')).split('.')[0]
+            out.setdefault(layer, {'type': 'FeatureCollection', 'features': []})['features'].append(f)
+    return out
 def feats(E, layer): return (E.get(layer) or {}).get('features', [])
 def prop(f, k, dflt=''): v = (f.get('properties') or {}).get(k); return dflt if v is None else v
 def lines_of(g):
@@ -44,7 +59,7 @@ def lines_of(g):
 
 # ---------------- step 1: the route ----------------
 def step_route(d):
-    C = load(d, 'cfg.json'); E = load(d, 'etak.json')
+    C = load(d, 'cfg.json'); E = load_etak(d)
     gpx = rt.clean_gpx(P(d, C['gpx']))
     lines = []
     for f in feats(E, LAYERS['roads']):
@@ -98,7 +113,7 @@ def rect_tuple(r, toxz):
     return cx, cz, rot, w, dd
 
 def step_build(d, root):
-    C = load(d, 'cfg.json'); E = load(d, 'etak.json'); RT = load(d, 'route.json'); DTM = load(d, 'dtm.json'); ND = load(d, 'ndsm.json')
+    C = load(d, 'cfg.json'); E = load_etak(d); RT = load(d, 'route.json'); DTM = load(d, 'dtm.json'); ND = load(d, 'ndsm.json')
     roofs = load(d, 'roofs.json') if os.path.exists(P(d, 'roofs.json')) else {}
     from pyproj import Transformer
     toLL = Transformer.from_crs(3301, 4326, always_xy=True)

@@ -27,8 +27,8 @@ field = L.buffer(250).difference(L.buffer(5))
 E = {'etak:e_501_tee_j': FC(F(L, tyyp='Kohalik tee', teekate='Kruuskate', nimetus='Test tee'), F(side, tyyp='Muu tee', teekate='Pinnas', nimetus='Kõrvaltee')),
      'etak:e_401_hoone_ka': FC(F(house, tyyp='Elamu', korgus_m=7.5), F(lshape, tyyp='Abihoone', korgus_m=4)),
      'etak:e_202_seisuveekogu_a': FC(F(pond, nimetus='Tiik'), F(lake, nimetus='Testjärv')),
-     'etak:e_505_piire_j': FC(F(fence, tyyp='Kiviaed')), 'etak:e_601_elektriliin_j': FC(F(power, tyyp='Madalpinge')),
-     'etak:e_303_haritav_maa_ka': FC(F(field, tyyp='Põld'))}
+     'etak:e_405_piire_j': FC(F(fence, tyyp='Kiviaed')), 'etak:e_601_elektriliin_j': FC(F(power, tyyp='Madalpinge')),
+     'etak:e_303_haritav_maa_a': FC(F(field, tyyp='Põld'))}
 json.dump(E, open(os.path.join(d, 'etak.json'), 'w'))
 env = dict(os.environ, GEO_OUT=os.path.join(d, 'synth5.js'))
 subprocess.check_call([sys.executable, os.path.join(here, 'gen_stage.py'), 'route', d], env=env)
