@@ -55,11 +55,11 @@ localStorage: `rally_tune_v1` (car setup), `rally_tune_mode`, `rally_handling`, 
 
 ## What the game has now (short)
 
-Four stages from real map data; 12 crews with personalities and four difficulties; weather that changes, tyres, spares, service park, repairs; damage, dents, faults, retiring only after a huge crash (step 55 lines) with **Drive on for fun** afterwards (no clock, F repairs free); pace notes; save and continue; road sweeping; hero moments; **replay** with TV cameras; 5 radio stations; posts and tape that break; spectators who jump aside; jump over trees/houses; **jump meter** with records; **hidden jumps** (2-3 per stage); **Free drive** on the main menu; **the old quarry** through a tunnel on every stage (SUUR HÜPE, VEEHÜPE, the bowl, the ash hill, the drowned prison, VÄLJAPÄÄS signs out).
+Five stages from real map data (SS5 at night); 12 crews with personalities and four difficulties; weather that changes, tyres, spares, service park, repairs; damage, dents, faults, retiring only after a huge crash (step 55 lines) with **Drive on for fun** afterwards (no clock, F repairs free); pace notes; save and continue; road sweeping; hero moments; **replay** with TV cameras; 5 radio stations; posts and tape that break; spectators who jump aside; jump over trees/houses; **jump meter** with records; **hidden jumps** (2-3 per stage); **Free drive** on the main menu; **the old quarry** through a tunnel on every stage (SUUR HÜPE, VEEHÜPE, the bowl, the ash hill, the drowned prison, VÄLJAPÄÄS signs out).
 
-## Next (as of step 64)
+## Next (as of step 71)
 
-SS5 Metsküla - Kildu from the Maa-amet data once Ats's Chrome is connected (Claude in Chrome; the sandbox cannot reach those servers): follow `tools/stagegeo/README.md`. SS5 starts where SS4 ends and finishes at SS1's start house. Then SS6 (needs his GPX + video), then two rallies with championship points, then the yellow Solar replaced by a model he downloads. Also his playtest of step 63 (breakage).
+His playtest of SS5 (the night beams, the finish at the gate) and of step 70. Then SS6 (his GPX + video; the sandbox fetches the map data itself: `tools/stagegeo/README.md` + NOTES 'Rally step 71'), then two rallies with championship points (25-17-15-12-10-8-6-4-2-1, Super Sunday 5-4-3-2-1, Power Stage 5-4-3-2-1), then the yellow Solar replaced by a model he downloads.
 
 ## (older) Next as of step 62
 
