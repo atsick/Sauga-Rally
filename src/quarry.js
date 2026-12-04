@@ -41,6 +41,7 @@ const HILL = { x: 0, z: 312, r: 92, h: 19 };
 const J1 = { z: -105, lip: 0, run: -130 }; // SUUR HÜPE: along +x
 const J2 = { x: 110, lip: -36 }; // VEEHÜPE: along +z
 const at = (a, d) => { const q = 1 + d / 200; return [AX * q * Math.cos(a), AZ * q * Math.sin(a)]; };
+const EXC = { x: -150, z: -40, rot: 0.7 }, STONES = 18;
 const radial = (a) => { const x = AX * Math.cos(a), z = AZ * Math.sin(a), l = Math.hypot(x, z); return [x / l, z / l]; }; // (d grows this way)
 // (4 Dec, step 82, Ats picked from the list: bowl laps + a drift score, and a hill climb) THE GAMES, timed by quarrygames.js (local frame):
 //   bowl: the lap line across the ring on the bowl's south side (r0-r1 from its centre);
@@ -133,9 +134,47 @@ export function createQuarry({ scene, world, breakables, noise }) {
       const dx = lx - o.x, dz = lz - o.z, rr = r + o.r, d2 = dx * dx + dz * dz;
       if (d2 < rr * rr) { const d = Math.sqrt(d2) || 1e-3, pen = rr - d; if (pen > best) { best = pen; hit.nx = dx / d; hit.nz = dz / d; hit.kind = o.tree ? 1 : 2; hit.rock = 0; } }
     }
+    if (movers && (y === undefined || y < dump.top)) { const dx = lx - dump.x, dz = lz - dump.z, rr = r + dump.r, d2 = dx * dx + dz * dz; // (step 84: the dumper, where it is now)
+      if (d2 < rr * rr) { const d = Math.sqrt(d2) || 1e-3, pen = rr - d; if (pen > best) { best = pen; hit.nx = dx / d; hit.nz = dz / d; hit.kind = 2; hit.rock = 0; } } }
     const P = polar(lx, lz); // (the edge of the world: a wall nobody gets over)
     if (P.d > 200) { const gx = lx / (AX * AX), gz = lz / (AZ * AZ), l = Math.hypot(gx, gz) || 1, pen = (P.d - 200) * 0.6 + r; if (pen > best) { best = pen; hit.nx = -gx / l; hit.nz = -gz / l; hit.kind = 2; } }
     if (best <= 0) return null; hit.pen = best; return hit;
+  }
+  // ---- (step 84) the moving machines: the dumper's round (a closed path on the first haul road), the conveyor's line ----
+  const DPATH = (() => { const R0 = RAMPS[0], P = [], rd = radial(R0.ar), tg = [-rd[1], rd[0]], L = 3.2, d0 = -62, d1 = 30;
+    const pt = (d, off) => { const [x, z] = at(R0.ar, d); return [x + tg[0] * off, z + tg[1] * off]; };
+    for (let d = d0; d <= d1; d += 2) P.push(pt(d, -L)); // up the left lane
+    for (let a = 0; a <= Math.PI; a += Math.PI / 10) { const [x, z] = at(R0.ar, d1); P.push([x + (-Math.cos(a) * tg[0] + Math.sin(a) * rd[0]) * L, z + (-Math.cos(a) * tg[1] + Math.sin(a) * rd[1]) * L]); } // round on the bench
+    for (let d = d1; d >= d0; d -= 2) P.push(pt(d, L)); // down
+    for (let a = 0; a <= Math.PI; a += Math.PI / 10) { const [x, z] = at(R0.ar, d0); P.push([x + (Math.cos(a) * tg[0] - Math.sin(a) * rd[0]) * L, z + (Math.cos(a) * tg[1] - Math.sin(a) * rd[1]) * L]); } // round on the floor
+    const S = [0]; for (let k = 1; k < P.length; k++) S.push(S[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]));
+    return { P, S, L: S[S.length - 1] }; })();
+  const dumpAt = (s) => { s = ((s % DPATH.L) + DPATH.L) % DPATH.L; let k = 1; while (k < DPATH.S.length - 1 && DPATH.S[k] < s) k++; const a = DPATH.P[k - 1], b = DPATH.P[k], t = (s - DPATH.S[k - 1]) / ((DPATH.S[k] - DPATH.S[k - 1]) || 1); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+  const CONV = (() => { const a = 2.7, [ax, az] = at(a, -6), [bx, bz] = at(a, 44); return { ax, az, bx, bz, ya: H(ax, az) + 1 + 0.3, yb: 17.5 + 0.3 }; })();
+  let movers = null, mt = 0; const dump = { x: 0, z: 0, r: 3.2, top: 4 };
+  const _m = new THREE.Matrix4(), _p = new THREE.Matrix4(), _n = new THREE.Matrix3(), _v = new THREE.Vector3(), _e = new THREE.Euler();
+  function place(P, M) { const t = P.t, src = t.pos, sn = t.nrm, o = P.o * 3; _n.getNormalMatrix(M); const e = M.elements, ne = _n.elements;
+    for (let i = 0; i < src.length; i += 3) { const x = src[i], y = src[i + 1], z = src[i + 2];
+      movers.pos[o + i] = e[0] * x + e[4] * y + e[8] * z + e[12]; movers.pos[o + i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; movers.pos[o + i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      const a = sn[i], b = sn[i + 1], c = sn[i + 2]; movers.nrm[o + i] = ne[0] * a + ne[3] * b + ne[6] * c; movers.nrm[o + i + 1] = ne[1] * a + ne[4] * b + ne[7] * c; movers.nrm[o + i + 2] = ne[2] * a + ne[5] * b + ne[8] * c; } }
+  function updateMovers(dt) {
+    if (!movers) return; mt += dt;
+    // the excavator: 16 s: dig (arm down, 0-3 s), lift and swing 1.7 rad (3-7), dump (7-9), swing back and lower (9-14), rest
+    const c = mt % 16, sm = (u) => u * u * (3 - 2 * u), seg = (a, b) => sm(Math.max(0, Math.min(1, (c - a) / (b - a))));
+    const swing = 1.7 * (seg(3, 7) - seg(9, 13)), lift = 0.5 * seg(2.5, 5) - 0.5 * seg(10, 14) - 0.22 * (seg(0, 1.5) - seg(1.5, 3)), y0 = H(EXC.x, EXC.z);
+    _m.makeRotationY(EXC.rot + swing).setPosition(EXC.x, y0, EXC.z);
+    for (const P of movers.parts) {
+      if (P.k === 'house') place(P, _m);
+      else if (P.k === 'arm') { _p.makeTranslation(0.4, 2.2, 1.6).multiply(new THREE.Matrix4().makeRotationX(-lift)).multiply(new THREE.Matrix4().makeTranslation(-0.4, -2.2, -1.6)); place(P, _p.premultiply(_m)); }
+      else if (P.k === 'dumper') {
+        const s = mt * 5, [x, z] = dumpAt(s), [x2, z2] = dumpAt(s + 2), [x0, z0] = dumpAt(s - 2), yaw = Math.atan2(x2 - x0, z2 - z0), y = H(x, z), pitch = Math.atan2(H(x2, z2) - H(x0, z0), 4);
+        _e.set(-pitch, yaw, 0, 'YXZ'); _p.makeRotationFromEuler(_e).setPosition(x, y, z); place(P, _p); dump.x = x; dump.z = z;
+      } else { // a stone on the belt
+        const u = ((mt * 1.3 / Math.hypot(CONV.bx - CONV.ax, CONV.bz - CONV.az)) + P.n / STONES) % 1;
+        _p.makeRotationY(P.n * 1.7).setPosition(CONV.ax + (CONV.bx - CONV.ax) * u, CONV.ya + (CONV.yb - CONV.ya) * u, CONV.az + (CONV.bz - CONV.az) * u); place(P, _p);
+      }
+    }
+    movers.g.attributes.position.needsUpdate = true; movers.g.attributes.normal.needsUpdate = true;
   }
   const EXIT = { x: -229, z: 0 }; // the tunnel's mouth (west end of the floor), facing east
   const api = {
@@ -144,6 +183,8 @@ export function createQuarry({ scene, world, breakables, noise }) {
     spawn: { x: X0 - 214, z: Z0, yaw: -Math.PI / 2 }, // (out of the tunnel, east)
     atExit: (x, z) => x - X0 < EXIT.x + 2.5 && Math.abs(z - Z0 - EXIT.z) < 4.5,
     get built() { return !!group; }, build, show, group: null, X0, Z0,
+    update: (dt) => { if (group && group.visible) updateMovers(dt); }, // (step 84: the machines move)
+    get dumper() { return { x: dump.x + X0, z: dump.z + Z0 }; },
   };
   // ================= the pictures =================
   let group = null;
@@ -208,8 +249,7 @@ export function createQuarry({ scene, world, breakables, noise }) {
     kicker(m, (u) => [J2.x, J2.lip + u], [1, 0], 14, 2.6, 3.9, gy);
     sign(m, J2.x + 8, J2.lip - 40, gy(J2.x + 8, J2.lip - 40), [0, -1], 4, 'big', 8);
     // machines: an excavator (by the floor's south-west), a dumper truck, a conveyor up the north-west wall, a container, a crusher
-    excavator(m, -150, -40, gy(-150, -40), 0.7); solid(-150, -40, 3.6, 7);
-    dumper(m, -110, 78, gy(-110, 78), 2.2); solid(-110, 78, 3.2, 4);
+    excavator(m, EXC.x, EXC.z, gy(EXC.x, EXC.z), EXC.rot); solid(EXC.x, EXC.z, 3.6, 7);
     { const a = 2.7, [ax, az] = at(a, -6), [bx, bz] = at(a, 44), L = Math.hypot(bx - ax, bz - az), rot = Math.atan2(bx - ax, bz - az), ya = gy(ax, az) + 1, yb = 17.5; const n = Math.round(L / 3);
       for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = ya + (yb - ya) * t; m.box(x, y, z, 1.6, 0.25, L / n + 0.05, rot, 0x6b4a32); if (k % 3 === 0) { box(x, z, gy(x, z), 0.3, Math.max(0.5, y - gy(x, z)), 0.3, rot, 0x5a3c2a); solid(x, z, 0.5, y); } } }
     box(-60, -140, gy(-60, -140), 2.5, 2.6, 6.1, 1.2, 0x2f5f7a); solid(-60, -140, 3, 2.6);
@@ -266,6 +306,21 @@ export function createQuarry({ scene, world, breakables, noise }) {
       for (const sd of [-1, 1]) numBoard(x, J.z + sd * 10.5, gy(x, J.z + sd * 10.5), -1, 0, u); } }
     { const Wt = GAMES.water; for (let u = 10; u <= 100; u += 10) for (const sd of [-1, 1]) { const x = Wt.x + sd * 7, z = Wt.lip + u; m.cone(x, Q.waterY - 0.25, z, 0.32, 0.06, 0.8, 8, 0xff6a1a); m.cone(x, Q.waterY + 0.42, z, 0.1, 0.02, 0.25, 6, 0xf4f4f0); }
       for (const u of Wt.marks) numBoard(Wt.x + 9, Wt.lip + u, Q.waterY - 0.3, 0, -1, u, 2.0); }
+    // (step 84) THE MOVING MACHINES, one mesh whose corners are moved every frame from their templates (one draw call): the excavator's
+    // house turning and its arm digging (a 16 s round: dig, swing round, dump, swing back); the dumper driving up and down the first
+    // haul road (up its left lane, round on the bench, down the other, round on the floor; 5 m/s; it is solid where it is); stones going
+    // up the conveyor's belt
+    { const tpl = (fn) => { const t = new Mesher({ uv: WHITE }); fn(t); return t; };
+      const parts = [{ t: tpl(excavatorHouse), k: 'house' }, { t: tpl(excavatorArm), k: 'arm' }, { t: tpl((t) => dumper(t, 0, 0, 0, 0)), k: 'dumper' }];
+      const stone = tpl((t) => rock(t, 0, 0, 0, 0.32, 0.22, 0.28, 0x9a958a, 5));
+      for (let k = 0; k < STONES; k++) parts.push({ t: stone, k: 'stone', n: k });
+      let nv = 0; for (const P of parts) { P.o = nv; nv += P.t.pos.length / 3; }
+      const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), col = new Float32Array(nv * 3), uvs = new Float32Array(nv * 2);
+      for (const P of parts) { col.set(P.t.col, P.o * 3); uvs.set(P.t.uv, P.o * 2); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(-150, 10, -10), 160); // (everything that moves stays inside it)
+      const mm = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: atlas, roughness: 0.75, metalness: 0.1 })); mm.castShadow = true; mm.receiveShadow = true; group.add(mm);
+      movers = { parts, g, pos, nrm }; updateMovers(0); }
     // (step 83) the hidden things: their own small mesh, one range of it each (a found one is folded to a point; one draw call)
     const im = new Mesher({ uv: WHITE }), itemRange = {};
     for (const it of GAMES.items) {
@@ -345,17 +400,30 @@ function portal(m, x, y, z, rot) { // a concrete portal 8 m wide, dark inside, l
   { const [px, pz] = P(0, -3); m.box(px, y + 3, pz, 8, 6, 5, rot + Math.PI / 2, 0x0b0b0c); } // (the dark)
   for (let k = 0; k < 9; k++) { const u = -8 + (k % 5) * 4, w = -2.5 - Math.floor(k / 5) * 3.5, [px, pz] = P(u, w), sz = 2.2 + (k % 3) * 0.7; rock(m, px, y + (k < 5 ? 7.4 : 5.5), pz, sz * 1.2, sz * 0.7, sz, k % 2 ? 0xbeb9ae : 0xa9a498, k + 3); }
 }
-function excavator(m, x, z, y, rot) {
+function excavator(m, x, z, y, rot) { // (step 84: the tracks only; the house turns and the arm digs: excavatorHouse / excavatorArm)
   const c = Math.cos(rot), s = Math.sin(rot), P = (u, w) => [x + u * c + w * s, z - u * s + w * c];
-  for (const u of [-1.5, 1.5]) { const [px, pz] = P(u, 0); m.box(px, y + 0.5, pz, 0.9, 1, 5, rot, 0x2a2622); }
-  { const [px, pz] = P(0, 0); m.box(px, y + 1.6, pz, 3.4, 1.4, 4, rot, 0xc8961e); m.box(px, y + 2.9, pz, 1.8, 1.3, 1.9, rot, 0xb8861a); }
-  { const [px, pz] = P(0, 3.2); m.box(px, y + 3.6, pz, 0.6, 0.6, 4, rot, 0xc8961e); } { const [px, pz] = P(0, 5.6); m.box(px, y + 2.2, pz, 0.5, 3, 0.5, rot, 0xc8961e); m.box(px, y + 0.7, pz, 1.6, 1, 1.2, rot, 0x3a3530); }
+  for (const u of [-1.5, 1.5]) { const [px, pz] = P(u, 0); m.box(px, y + 0.5, pz, 0.9, 1, 5, rot, 0x2a2622); for (let k = -2; k <= 2; k++) { const [qx, qz] = P(u, k * 1.05); m.box(qx, y + 1.02, qz, 0.95, 0.06, 0.3, rot, 0x1c1a18); } }
+  { const [px, pz] = P(0, 0); m.box(px, y + 1.05, pz, 1.4, 0.3, 1.4, rot, 0x2a2622); } // (the slewing ring)
 }
-function dumper(m, x, z, y, rot) {
+// (step 84) the excavator's turning house (body, cab with its window, counterweight) and its arm (boom, stick, bucket), in their own frame
+function excavatorHouse(m) {
+  m.box(0, 1.6, 0, 3.4, 1.4, 4, 0, 0xc8961e); m.box(-0.6, 2.95, 0.6, 1.8, 1.3, 1.9, 0, 0xb8861a); m.box(-0.6, 3.05, 1.56, 1.5, 0.8, 0.04, 0, 0x2a3440);
+  m.box(0, 1.8, -2.15, 3.2, 1.1, 0.5, 0, 0x8a6a1a); m.box(1.1, 2.5, -1.2, 0.18, 0.7, 0.18, 0, 0x2a2a2a);
+}
+function excavatorArm(m) { // (the boom from its pivot at (0.4, 2.2, 1.6): along +z and up; then the stick down; the bucket)
+  m.box(0.4, 3.3, 3.4, 0.6, 0.6, 4.2, 0, 0xc8961e); m.box(0.4, 2.6, 2.3, 0.25, 1.4, 0.25, 0, 0x6a6a6a); m.box(0.4, 2.2, 5.6, 0.5, 2.8, 0.5, 0, 0xc8961e);
+  m.box(0.4, 0.7, 5.9, 1.6, 1.0, 1.2, 0, 0x3a3530); for (let k = -2; k <= 2; k++) m.box(0.4 + k * 0.32, 0.18, 6.45, 0.1, 0.16, 0.18, 0, 0x777777);
+}
+function dumper(m, x, z, y, rot) { // (step 84: built in its own frame, x = z = y = rot = 0, and driven: quarry.js movers)
   const c = Math.cos(rot), s = Math.sin(rot), P = (u, w) => [x + u * c + w * s, z - u * s + w * c];
   { const [px, pz] = P(0, 2.4); m.box(px, y + 1.9, pz, 2.6, 1.8, 1.8, rot, 0x9a4a22); }
   { const [px, pz] = P(0, -0.8); m.box(px, y + 2.2, pz, 2.9, 1.6, 4.2, rot, 0x7a3a1e); }
-  for (const [u, w] of [[-1.4, 2.2], [1.4, 2.2], [-1.4, -1.4], [1.4, -1.4]]) { const [px, pz] = P(u, w); m.cone(px, y, pz, 0.6, 0.6, 0.5, 10, 0x1a1a1a); }
+  // the wheels: a tyre and its hub, standing up (a cone made upright, then laid on its side about the axle)
+  const wheel = new Mesher({ uv: m.uvW }); wheel.cone(0, -0.28, 0, 0.62, 0.62, 0.56, 12, 0x1a1a1a); wheel.cone(0, 0.29, 0, 0.32, 0.26, 0.04, 8, 0x8a5a2a); wheel.cone(0, -0.33, 0, 0.32, 0.26, 0.04, 8, 0x8a5a2a);
+  for (const [u, w] of [[-1.4, 2.2], [1.4, 2.2], [-1.4, -1.4], [1.4, -1.4]]) { const [px, pz] = P(u, w), sg = u < 0 ? -1 : 1;
+    for (let i = 0; i < wheel.pos.length; i += 3) { const x0 = wheel.pos[i], y0 = wheel.pos[i + 1], z0 = wheel.pos[i + 2], n0 = wheel.nrm[i], n1 = wheel.nrm[i + 1], n2 = wheel.nrm[i + 2];
+      m.pos.push(px + y0 * sg, y + 0.62 - sg * x0, pz + z0); m.nrm.push(n1 * sg, -sg * n0, n2); } // (a turn, not a mirror: the faces stay outward)
+    m.col.push(...wheel.col); if (m.uv) m.uv.push(...wheel.uv); }
 }
 // a sign on two posts; dir = the way its arrow points (exit) / the way it faces (big, board); tile = the atlas picture
 function sign(m, x, z, y, dir, tile, kind, rows = 4, back) {

@@ -778,7 +778,18 @@ Ats wants a WRC-style rally game on the same base: timed stages on REAL routes h
 - LOOKED AT: the landing lines and boards, the buoys, the elk, the crate. Unit tests 116 / 116 (+2: a skip over the water, finding a thing once).
 - NOT checked: the skip driven by hand (how far a car really gets: the water's drag is the step-62 splash's); every hidden thing's spot reached by car (the hilltop and the rim forest should be).
 
-## NEXT: step 84 = in the quarry: 8 (moving machines: the excavator's arm swinging, a dumper driving up and down a haul road, the conveyor's belt running). Then his list: the two rallies + points, the Tartu rally.
+## Rally step 84 DONE (4 Dec): THE QUARRY'S MACHINES MOVE - src/quarry.js (excavator split into tracks + excavatorHouse + excavatorArm; dumper with upright wheels; the movers mesh, DPATH, CONV, updateMovers; the dumper solid where it is; api.update, api.dumper), src/main.js (quarry.update), tools/quarryshot.mjs (DUMP=1)
+- HIS ASK (his pick 8): 'moving machines'.
+- THE EXCAVATOR (south-west of the floor): its house turns and its arm digs in a 16 s round: bucket down and in, lift and swing round 1.7 rad, dump, swing back and lower. The tracks stay put (and solid as before).
+- THE DUMPER: drives the first haul road all the time, 5 m/s: up its left lane to the lower bench, round, down the other lane, round on the floor (about 40 s a round), tilting with the slope; new upright wheels with hubs. It is solid where it is (a moving collider in the quarry's collide), so on MÄKITÕUS it is something to get past.
+- THE CONVEYOR: 18 stones ride up the belt to the top and start again.
+- COST: one mesh for everything that moves, its corners moved every frame from templates (about 1,500 corners: nothing to the CPU), +1 draw call inside the quarry; only while the quarry is shown. The stages are not touched. Unit tests 116 / 116.
+- LOOKED AT: the excavator with its arm out, the dumper on the haul road and close (its wheels), the climb's start with the dumper beside the car.
+- NOT checked: the dumper hitting the car hard at speed (it pushes like a wall; a crash into it damages the car like any solid thing); sounds for the machines (none yet).
+
+## NEXT: his playtest of 79-84 (the Quattro, hay bales, barn and brick house, the quarry's games and machines). Then his list: the two rallies with championship points, the Tartu rally (5 stages; his GPX + videos), speed-limit signs only from his videos or his word.
+
+## (older) NEXT after 83: step 84 = in the quarry: 8 (moving machines: the excavator's arm swinging, a dumper driving up and down a haul road, the conveyor's belt running). Then his list: the two rallies + points, the Tartu rally.
 
 ## (older) NEXT after 82: step 83 = in the quarry: 4 (distance boards 20 / 30 / 40 m and landing zones at SUUR HÜPE; skipping across the lake at VEEHÜPE: how far before the water stops the car) + 7 (about ten hidden things round the quarry, a gold elk on a high ledge, a counter). Then step 84 = 8 (moving machines: the excavator's arm, a dumper driving a haul road, the conveyor). Then his list: the two rallies + points, the Tartu rally.
 

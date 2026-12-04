@@ -1169,6 +1169,7 @@ function frame(now) {
       if (gate) { const free = !!rally && rally.state === 'free'; gate.setOpen(free); if (free && !inQuarry && !qBusy && gate.at(car.px, car.pz)) enterQuarry(); }
       if (inQuarry && !qBusy && quarry.atExit(car.px, car.pz)) leaveQuarry();
       if (qGames) qGames.update(steps * STEP, car, inQuarry && !qBusy && !!rally && rally.state === 'free'); // (step 82)
+      if (inQuarry && quarry) quarry.update(steps * STEP); // (step 84: the excavator, the dumper, the conveyor's stones)
     }
     if (traffic) traffic.update(dt, { camera, night: sc.state.night });
     if (police) police.update(dt, { camera });

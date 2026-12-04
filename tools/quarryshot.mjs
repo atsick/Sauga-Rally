@@ -18,6 +18,10 @@ const views = shots.length ? shots : [
   ['climbstart', [-199 * 0.55, 4, -110 * 0.55], [-199 * 0.8, 2, -110 * 0.8]],
   ['finish', [333 - 40, 30, 90 - 30], [333, 25, 90]],
 ];
+if (process.env.DUMP) { // (step 84) beside the dumper, wherever it is now
+  await page.evaluate(() => { const g = window.__game, d = g.quarry.dumper, y = g.quarry.heightAt(d.x, d.z); window.__camOverride = { pos: [d.x + 6, y + 3, d.z + 5], target: [d.x, y + 1.2, d.z] }; });
+  await wait(1500); await page.screenshot({ path: `/tmp/qs_${tag}_dumpnear.jpg`, type: 'jpeg', quality: 85 });
+}
 for (const [nm, pos, tgt] of views) {
   await page.evaluate((pos, tgt) => { const g = window.__game, X = 40000, Z = 40000; window.__camOverride = { pos: [pos[0] + X, pos[1] + g.quarry.heightAt(pos[0] + X, pos[2] + Z), pos[2] + Z], target: [tgt[0] + X, tgt[1] + g.quarry.heightAt(tgt[0] + X, tgt[2] + Z), tgt[2] + Z] }; }, pos, tgt);
   await wait(2500); await page.screenshot({ path: `/tmp/qs_${tag}_${nm}.jpg`, type: 'jpeg', quality: 85 });
