@@ -14,7 +14,7 @@ Read this first, then the end of `NOTES.md` (the last few `## Rally step` sectio
 1. `add_repo` with owner `atsick`, repo `Sauga-Rally`, access `push`; clone to `/home/claude/sauga-rally`; then `register_repo_root`.
 2. `cd /home/claude/sauga-rally && npm i`
 3. Build: `node build.mjs` writes `dist/gravel-road-rally.html` (the rally game) and `dist/gravel-road.html` (the older open-world game). Before committing, `cp dist/gravel-road-rally.html play/gravel-road-rally.html` (that is what Pages serves).
-4. Unit tests: `node --test test/*.test.mjs` (101 passing at step 67).
+4. Unit tests: `node --test test/*.test.mjs` (100 passing at step 67).
 5. Performance (the Low preset must not get slower): `bash tools/perf4.sh dist/gravel-road-rally.html`. Step-62 numbers (draw calls / triangles): SS1 105 / 215,686, SS2 143 / 181,057, SS3 138 / 232,471, SS4 118 / 210,207; textures ~129.6 MB. Takes ~8 min.
 6. Headless browser: puppeteer-core with `executablePath: '/usr/bin/google-chrome'`, args `--no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`. Runs ~10 fps. `tools/headless-example.mjs` is a worked example (load a stage, start, drive by stepping the physics in the page, retire, replay, screenshots). URL params: `?q=low&weather=sun&wchange=none&stage=0..3`. Set `localStorage.rally_radio = 'loop'` (no internet in the sandbox).
 7. Commit as `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit`, push with `git -c push.negotiate=true push origin HEAD:main`, and end commit messages with the attribution lines the session's system reminder gives.
