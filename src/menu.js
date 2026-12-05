@@ -3,6 +3,18 @@ import { glbCars, glbCredit } from './carglb.js';
 import { BUILD } from './version.js';
 import { figureCredit } from './figures.js';
 import { stageCredits } from './stagefx.js';
+// (5 Dec, step 87, Ats: 'add names of people who were helpful with the game building' - his family, in Estonian, his words and roles;
+// above the 3D model makers' lines)
+const FAMILY_CREDITS = (() => {
+  const L = [['Ats', 'mängu idee, katsete marsruudid ja videod'], ['Ott', 'kohalikud teadmised (tunneb iga kraavi nimepidi)'], ['Anu', 'rallitarkus (ja esimene, kes ütleb „sõida aeglasemalt!")'],
+    ['Mati', 'auto juhitavus ja seadistus (teab täpselt, kuidas üks vana auto peab kõlama)'], ['Linda Lee', 'peatestsõitja (teeb avariisid meelega, et kahjustusi testida)'],
+    ['Liis', 'autod ja värvid (valis värvid, keelas igavad ära)'], ['Tom', 'helid ja raadio (vastutab, et hääl oleks piisavalt valjult)'], ['Katri', 'tugi ja kannatlikkus (kuulis sõna „ralli" 10 000 korda)'],
+    ['Ave', 'ajajuhtimine („veel viis minutit" tähendas viit, mitte viitkümmend)'], ['Teo', 'mängulisuse juht (hoolitses, et miski liiga tõsiseks ei läheks)'],
+    ['Emili', 'hüpped ja maandumised (ametlik testija: kui kõrge on liiga kõrge)'], ['Sofi', 'mänguloogika aju'], ['Uku', 'peadirektor (kinnitas iga otsuse lõunauinakuga)']];
+  return '<div style="font-size:14px;line-height:1.55;margin:2px 0 12px"><div style="font-weight:800;letter-spacing:.12em;color:#f2c14e;margin-bottom:4px">SAUGA RALLI</div>'
+    + L.map(([n, r]) => `<div><b>${n}</b> <span style="opacity:.85">– ${r}</span></div>`).join('')
+    + '<div style="margin-top:8px;font-style:italic;opacity:.9">Aitäh kõigile, kes sõitsid, puruks sõitsid ja ikka veel tahtsid!</div></div>';
+})();
 import { treeCredit } from './treemodels.js';
 const CSS = `
 #menu{position:fixed;inset:0;z-index:50;display:none;background:radial-gradient(ellipse at 30% 40%,rgba(14,18,24,.72),rgba(6,8,11,.9));backdrop-filter:blur(6px);font-family:"Roboto Condensed","Avenir Next Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif;color:#f3efe6}
@@ -98,7 +110,7 @@ export function createMenu(api) {
       body.innerHTML = `<h3>Driving</h3><div class="keys"><div><kbd>W</kbd><kbd>↑</kbd></div><div>Throttle</div><div><kbd>S</kbd><kbd>↓</kbd></div><div>Brake / reverse</div><div><kbd>A</kbd><kbd>D</kbd></div><div>Steer</div><div><kbd>Space</kbd></div><div>Handbrake</div><div><kbd>R</kbd></div><div>Back on the road (the clock keeps running)</div><div><kbd>F</kbd></div><div>Repair the car</div></div><br>
       <h3>Menus</h3><div class="keys"><div><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></div><div>Choose</div><div><kbd>Enter</kbd></div><div>OK / next step</div><div><kbd>Backspace</kbd></div><div>Back one step</div><div><kbd>M</kbd></div><div>Map of the stage</div><div><kbd>T</kbd></div><div>Car setup</div><div><kbd>Esc</kbd></div><div>Pause and this menu</div></div><br>
       <h3>View</h3><div class="keys"><div><kbd>C</kbd></div><div>Camera distance</div><div><kbd>B</kbd> (hold)</div><div>Look behind</div><div><kbd>Q</kbd> <kbd>Z</kbd> / mouse drag</div><div>Look around the car</div><div><kbd>O</kbd></div><div>Photo mode</div><div><kbd>[</kbd><kbd>]</kbd></div><div>Time of day</div><div><kbd>1</kbd>–<kbd>4</kbd></div><div>Graphics Low / Medium / High / Ultra</div><div><kbd>N</kbd></div><div>Sound on / off</div></div><br>
-      <h3>Credits</h3><div style="opacity:.8;font-size:13px;line-height:1.6">${__RALLY__ ? glbCars().map(glbCredit).concat([figureCredit + ' (marshals, photographers and cameramen on the stages)', treeCredit, ...stageCredits()]).join('<br>') : ''}</div>`;
+      <h3>Credits</h3>${FAMILY_CREDITS}<div style="opacity:.8;font-size:13px;line-height:1.6">${__RALLY__ ? glbCars().map(glbCredit).concat([figureCredit + ' (marshals, photographers and cameramen on the stages)', treeCredit, ...stageCredits()]).join('<br>') : ''}</div>`;
     } else if (tab === 'Controls') {
       body.innerHTML = `<h3>Driving</h3><div class="keys"><div><kbd>W</kbd><kbd>↑</kbd></div><div>Throttle</div><div><kbd>S</kbd><kbd>↓</kbd></div><div>Brake / reverse</div><div><kbd>A</kbd><kbd>D</kbd></div><div>Steer</div><div><kbd>Space</kbd></div><div>Handbrake</div></div><br>
       <h3>Game</h3><div class="keys"><div><kbd>Esc</kbd></div><div>This menu</div><div><kbd>M</kbd></div><div>Full map, click to set a waypoint</div><div><kbd>R</kbd></div><div>Back on the road</div><div><kbd>F</kbd></div><div>Repair</div>${RALLY_UI ? "<div><kbd>J</kbd></div><div>Change a punctured wheel (standing still, with a spare: 30-45 s)</div>" : ""}<div><kbd>V</kbd></div><div>Next car</div><div><kbd>C</kbd></div><div>Camera distance</div><div><kbd>X</kbd></div><div>Rear-view mirror on / off</div><div><kbd>E</kbd></div><div>Rain on / off</div><div><kbd>[</kbd><kbd>]</kbd></div><div>Time of day</div><div><kbd>1</kbd>–<kbd>4</kbd></div><div>Graphics Low / Medium / High / Ultra</div><div><kbd>N</kbd></div><div>Sound on / off</div><div><kbd>T</kbd></div><div>Tuning panel</div><div><kbd>P</kbd></div><div>Pause</div></div>`;

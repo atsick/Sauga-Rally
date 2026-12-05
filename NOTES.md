@@ -798,7 +798,14 @@ Ats wants a WRC-style rally game on the same base: timed stages on REAL routes h
 - NOW: Oudi (solarN), Dubaru (sapphireN), Nitsubishi (ridgeN), Vini (cubN), Jancia (trioN), Wazda (savannaN: the Savanna was the Japanese name of the rotary-engined Mazda RX-3 / RX-7, and its engine sound is a rotary). Everywhere a car's name is shown: the car pages, the Esc menu, the rivals' list and results, the records ('Nitsubishi (old)' for the old procedural cars in old saves). The body ids (ridgeN ...) are unchanged, so saved choices still work. The blurbs are as they were. The open-world game shows the same names (they share the menu).
 - Unit tests 116 / 116; no change to what is drawn (perf as step 84).
 
-## NEXT: his playtest of 79-86. Offered on 5 Dec (his pick): championship points (+ what the second rally is), a ghost car of the best run, photo mode, stages backwards in free drive, quarry machine sounds; needing his OK: gearing at the service, rollovers; the Tartu rally (his GPX + videos, or I draft the routes from the map data).
+## Rally step 87 DONE (5 Dec): HIS FAMILY IN THE CREDITS (IN ESTONIAN) - src/menu.js (FAMILY_CREDITS)
+- HIS ASK: names of the people 'who were helpful with the game building' in the existing Credits (Esc > Controls, at the bottom; no new page), with fun jobs; he made the game himself, it is a joke for the family. He picked the roles, approved my Estonian wording: 'keep those Estonian ones and add to the game'.
+- ADDED above the 3D model makers' lines: SAUGA RALLI, then Ats (mängu idee, katsete marsruudid ja videod), Ott (kohalikud teadmised), Anu (rallitarkus), Mati (auto juhitavus ja seadistus), Linda Lee (peatestsõitja), Liis (autod ja värvid), Tom (helid ja raadio), Katri (tugi ja kannatlikkus), Ave (ajajuhtimine), Teo (mängulisuse juht), Emili (hüpped ja maandumised), Sofi (mänguloogika aju), Uku (peadirektor), each with its joke in brackets; last line 'Aitäh kõigile, kes sõitsid, puruks sõitsid ja ikka veel tahtsid!'.
+- Looked at: the Esc menu > Controls > Credits in the browser. Unit tests 116 / 116; nothing drawn in the game changed.
+
+## NEXT: his playtest of 79-87. Offered on 5 Dec (his pick): championship points (+ what the second rally is), a ghost car of the best run, photo mode, stages backwards in free drive, quarry machine sounds; needing his OK: gearing at the service, rollovers; the Tartu rally (his GPX + videos, or I draft the routes from the map data).
+
+## (older) NEXT after 86: his playtest of 79-86. Offered on 5 Dec (his pick): championship points (+ what the second rally is), a ghost car of the best run, photo mode, stages backwards in free drive, quarry machine sounds; needing his OK: gearing at the service, rollovers; the Tartu rally (his GPX + videos, or I draft the routes from the map data).
 
 ## (older) NEXT after 85: his playtest of 79-85. Offered on 5 Dec (his pick): championship points (+ what the second rally is), a ghost car of the best run, photo mode, stages backwards in free drive, quarry machine sounds; needing his OK: gearing at the service, rollovers; the Tartu rally (his GPX + videos, or I draft the routes from the map data).
 
