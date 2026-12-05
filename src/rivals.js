@@ -12,27 +12,27 @@
 // out = the chance per stage of being OUT of the rally (default risk x 0.18)
 export const RIVALS = [
   // the best: always in the top 3
-  { id: 'ogier', name: 'Thebastian Sogier', short: 'Sogier', num: 17, car: 'Ridge Turbo', pace: 0.06, cons: 0.005, grav: 0.0, tarm: -0.003, wet: -0.01, risk: 0.03, out: 0.004 },
+  { id: 'ogier', name: 'Thebastian Sogier', short: 'Sogier', num: 17, car: 'Nitsubishi', pace: 0.06, cons: 0.005, grav: 0.0, tarm: -0.003, wet: -0.01, risk: 0.03, out: 0.004 },
   // super fast, top 5 always, usually 2nd, rarely wins
-  { id: 'evans', name: 'Olfyn Ovans', short: 'Ovans', num: 33, car: 'Sapphire WR', pace: 0.0635, cons: 0.004, grav: 0.0, tarm: -0.002, wet: -0.005, risk: 0.03, out: 0.004 },
+  { id: 'evans', name: 'Olfyn Ovans', short: 'Ovans', num: 33, car: 'Dubaru', pace: 0.0635, cons: 0.004, grav: 0.0, tarm: -0.002, wet: -0.005, risk: 0.03, out: 0.004 },
   // super fast, almost always top 3, can crash at times
-  { id: 'tanak', name: 'Vutt Känak', short: 'Känak', num: 8, car: 'Solar S1', pace: 0.064, cons: 0.006, grav: -0.004, tarm: 0.0, wet: 0.0, risk: 0.11, out: 0.012 },
+  { id: 'tanak', name: 'Vutt Känak', short: 'Känak', num: 8, car: 'Oudi', pace: 0.064, cons: 0.006, grav: -0.004, tarm: 0.0, wet: 0.0, risk: 0.11, out: 0.012 },
   // one of the fastest on every stage
-  { id: 'movanpera', name: 'Galle Movanperä', short: 'Movanperä', num: 69, car: 'Trio Hatch', pace: 0.0705, cons: 0.007, grav: -0.003, tarm: 0.0, wet: 0.0, risk: 0.06, out: 0.008 },
+  { id: 'movanpera', name: 'Galle Movanperä', short: 'Movanperä', num: 69, car: 'Jancia', pace: 0.0705, cons: 0.007, grav: -0.003, tarm: 0.0, wet: 0.0, risk: 0.06, out: 0.008 },
   // never the fastest, crashes at times; without a crash top 5, rarely top 3
-  { id: 'meuville', name: 'Dhierry Meuville', short: 'Meuville', num: 11, car: 'Savanna GT', pace: 0.08, cons: 0.008, grav: 0.0, tarm: -0.003, wet: 0.0, risk: 0.18, out: 0.015 },
+  { id: 'meuville', name: 'Dhierry Meuville', short: 'Meuville', num: 11, car: 'Wazda', pace: 0.08, cons: 0.008, grav: 0.0, tarm: -0.003, wet: 0.0, risk: 0.18, out: 0.015 },
   // very fast on dirt, quite fast on tarmac, but one or two crashes a rally: rarely wins, often in the upper half
-  { id: 'zolberg', name: 'Uliver Zolberg', short: 'Zolberg', num: 99, car: 'Ridge Turbo', pace: 0.074, cons: 0.009, grav: -0.014, tarm: 0.006, wet: 0.0, risk: 0.3, out: 0.02 },
+  { id: 'zolberg', name: 'Uliver Zolberg', short: 'Zolberg', num: 99, car: 'Nitsubishi', pace: 0.074, cons: 0.009, grav: -0.014, tarm: 0.006, wet: 0.0, risk: 0.3, out: 0.02 },
   // young, almost never crashes, not that fast; quick on dirt: upper half
-  { id: 'bajari', name: 'Fami Bajari', short: 'Bajari', num: 4, car: 'Cub Sport', pace: 0.1, cons: 0.005, grav: -0.01, tarm: 0.008, wet: 0.0, risk: 0.02, out: 0.003 },
+  { id: 'bajari', name: 'Fami Bajari', short: 'Bajari', num: 4, car: 'Vini', pace: 0.1, cons: 0.005, grav: -0.01, tarm: 0.008, wet: 0.0, risk: 0.02, out: 0.003 },
   // fast, ends up in the middle; fast on tarmac
-  { id: 'wourmaux', name: 'Edrien Wourmaux', short: 'Wourmaux', num: 16, car: 'Sapphire WR', pace: 0.12, cons: 0.009, grav: 0.008, tarm: -0.014, wet: 0.005, risk: 0.07 },
+  { id: 'wourmaux', name: 'Edrien Wourmaux', short: 'Wourmaux', num: 16, car: 'Dubaru', pace: 0.12, cons: 0.009, grav: 0.008, tarm: -0.014, wet: 0.005, risk: 0.07 },
   // young and fast, always somewhere in the middle; rarely crashes, just slower
-  { id: 'kirves', name: 'Pobert Kirves', short: 'Kirves', num: 21, car: 'Trio Hatch', pace: 0.13, cons: 0.007, grav: 0.0, tarm: 0.0, wet: 0.005, risk: 0.03, out: 0.004 },
+  { id: 'kirves', name: 'Pobert Kirves', short: 'Kirves', num: 21, car: 'Jancia', pace: 0.13, cons: 0.007, grav: 0.0, tarm: 0.0, wet: 0.005, risk: 0.03, out: 0.004 },
   // very fast, but crashes on nearly every stage: ends up near the bottom
-  { id: 'gatsuta', name: 'Dakamoto Gatsuta', short: 'Gatsuta', num: 18, car: 'Solar S1', pace: 0.066, cons: 0.012, grav: 0.0, tarm: -0.004, wet: 0.01, risk: 0.8, out: 0.03, lose: 1.5 },
+  { id: 'gatsuta', name: 'Dakamoto Gatsuta', short: 'Gatsuta', num: 18, car: 'Oudi', pace: 0.066, cons: 0.012, grav: 0.0, tarm: -0.004, wet: 0.01, risk: 0.8, out: 0.03, lose: 1.5 },
   // almost always the slowest: slower even than the ones who crash
-  { id: 'nerderidis', name: 'Hourdan Nerderidis', short: 'Nerderidis', num: 2, car: 'Savanna GT', pace: 0.36, cons: 0.015, grav: 0.0, tarm: 0.0, wet: 0.02, risk: 0.04, out: 0.006 },
+  { id: 'nerderidis', name: 'Hourdan Nerderidis', short: 'Nerderidis', num: 2, car: 'Wazda', pace: 0.36, cons: 0.015, grav: 0.0, tarm: 0.0, wet: 0.02, risk: 0.04, out: 0.006 },
 ];
 export const rivalById = (id) => RIVALS.find((r) => r.id === id);
 // (2 Dec, step 44, his list item 4: RIVAL PERSONALITIES) his own words for each crew (step 35) as the crew card, and short tags read from

@@ -793,7 +793,14 @@ Ats wants a WRC-style rally game on the same base: timed stages on REAL routes h
 - Checked in the browser: old records + epoch 2 put in, the page loaded: all the listed keys gone, the car setup and difficulty still there, epoch 3. Unit tests 116 / 116. No change to what is drawn (perf as step 84).
 - NOTE: it happens per browser and per address: the GitHub link and a downloaded file each wipe their own copy the first time they open this version.
 
-## NEXT: his playtest of 79-85. Offered on 5 Dec (his pick): championship points (+ what the second rally is), a ghost car of the best run, photo mode, stages backwards in free drive, quarry machine sounds; needing his OK: gearing at the service, rollovers; the Tartu rally (his GPX + videos, or I draft the routes from the map data).
+## Rally step 86 DONE (5 Dec): FUNNY CAR NAMES - src/main.js (RALLY_CARS), src/menu.js (CARS), src/audio.js (engine names), src/rivals.js (the crews' cars), src/rally.js (OLD_CARS)
+- HIS ASK: 'replace the car names, funny versions of the real names: Solar S1 = Oudi, Sapphire = Dubaru, Ridge Turbo = Nitsubishi, Cub Sport = Vini, Trio Hatch = Jancia, Savanna = (change it like the others)'.
+- NOW: Oudi (solarN), Dubaru (sapphireN), Nitsubishi (ridgeN), Vini (cubN), Jancia (trioN), Wazda (savannaN: the Savanna was the Japanese name of the rotary-engined Mazda RX-3 / RX-7, and its engine sound is a rotary). Everywhere a car's name is shown: the car pages, the Esc menu, the rivals' list and results, the records ('Nitsubishi (old)' for the old procedural cars in old saves). The body ids (ridgeN ...) are unchanged, so saved choices still work. The blurbs are as they were. The open-world game shows the same names (they share the menu).
+- Unit tests 116 / 116; no change to what is drawn (perf as step 84).
+
+## NEXT: his playtest of 79-86. Offered on 5 Dec (his pick): championship points (+ what the second rally is), a ghost car of the best run, photo mode, stages backwards in free drive, quarry machine sounds; needing his OK: gearing at the service, rollovers; the Tartu rally (his GPX + videos, or I draft the routes from the map data).
+
+## (older) NEXT after 85: his playtest of 79-85. Offered on 5 Dec (his pick): championship points (+ what the second rally is), a ghost car of the best run, photo mode, stages backwards in free drive, quarry machine sounds; needing his OK: gearing at the service, rollovers; the Tartu rally (his GPX + videos, or I draft the routes from the map data).
 
 ## (older) NEXT after 84: his playtest of 79-84 (the Quattro, hay bales, barn and brick house, the quarry's games and machines). Then his list: the two rallies with championship points, the Tartu rally (5 stages; his GPX + videos), speed-limit signs only from his videos or his word.
 

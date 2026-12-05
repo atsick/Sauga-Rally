@@ -79,7 +79,7 @@ export function createRally(o) {
   }
   const mine = () => { const m = best[st.id] || (best[st.id] = { all: null, byCar: {} }); if (!m.runs) m.runs = []; return m; };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(best)); } catch (e) { /* private mode */ } };
-  const OLD_CARS = { ridge: 'Ridge Turbo (old)', cub: 'Cub Sport (old)', sapphire: 'Sapphire WR (old)', trio: 'Trio Hatch (old)', solar: 'Solar S1 (old)', savanna: 'Savanna GT (old)' }; // (28 Nov, step 25: saved times of the cars that left)
+  const OLD_CARS = { ridge: 'Nitsubishi (old)', cub: 'Vini (old)', sapphire: 'Dubaru (old)', trio: 'Jancia (old)', solar: 'Oudi (old)', savanna: 'Wazda (old)' }; // (28 Nov, step 25: saved times of the cars that left)
   const carLabel = (id) => (cars.find((c) => c.id === id) || { name: OLD_CARS[id] || id }).name;
 
   // ---------- panels ----------

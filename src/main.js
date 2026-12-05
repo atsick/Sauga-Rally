@@ -1280,7 +1280,7 @@ function start() {
   if (RALLY) {
     $('heat').style.display = 'none';
     hudUI.el.classList.add('rally'); // (step 28: the rally HUD - no mission box, a small damage outline that lights up only when hurt)
-    const RALLY_CARS = { ridgeN: ['Ridge Turbo', '90s four-door turbo saloon, red slash, big wing'], cubN: ['Cub Sport', 'Small 60s two-door, white roof, spotlights'], sapphireN: ['Sapphire WR', '2000s four-door turbo saloon, gold wheels, crescents'], trioN: ['Trio Hatch', 'Boxy 80s five-door hatch, lamp pod'], solarN: ['Solar S1', 'Short 80s Group B coupé, flared arches, big wing'], savannaN: ['Savanna GT', '70s GT coupé, bull bar, snorkel'] };
+    const RALLY_CARS = { ridgeN: ['Nitsubishi', '90s four-door turbo saloon, red slash, big wing'], cubN: ['Vini', 'Small 60s two-door, white roof, spotlights'], sapphireN: ['Dubaru', '2000s four-door turbo saloon, gold wheels, crescents'], trioN: ['Jancia', 'Boxy 80s five-door hatch, lamp pod'], solarN: ['Oudi', 'Short 80s Group B coupé, flared arches, big wing'], savannaN: ['Wazda', '70s GT coupé, bull bar, snorkel'] };
     rally = createRally({ world, car, hud: hudUI, stages: STAGES, stageIndex, onRestart: restartStage, onStart: () => { if (tyres) { tyres.cancelChange(); tyres.setSpares(rally.spares); } }, /* (step 37) spares go in the boot */ weather: wxLabel(weatherKind, wxPlan.rainK), wxPlan, wxSet, get wxNow() { return wxNow; }, get roadWet() { return roadWet; },
       tyre: () => tyreId, setTyre,
       cars: BODY_NAMES.map((id) => ({ id, name: (RALLY_CARS[id] || [id])[0], desc: (RALLY_CARS[id] || ['', ''])[1], credit: __RALLY__ ? glbCredit(id) : undefined })),

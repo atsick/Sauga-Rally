@@ -12,12 +12,12 @@ export const ENGINES = {
   // cyl: firing per two revs; saw/sq/sub: the voices; q: filter resonance (nasal); burble: unequal firing (boxer, rotary); rasp: intake noise
   // turbo: spool whistle; bov: blow-off on a lift (flutter: a chattering one); pops/bang: crackles and anti-lag bangs on a lift;
   // whine: straight-cut gears; rattle: an old body; drone: cabin boom at cruise (Hz); seq: sequential gearbox; lope: idle unevenness
-  ridgeN: { name: 'Ridge Turbo', cyl: 4, saw: 0.5, sq: 0.2, sub: 0.45, q: 2.4, burble: 0.05, rasp: 0.35, turbo: 1, bov: 1, flutter: 0, pops: 0.7, bang: 1, whine: 0.35, rattle: 0.15, drone: 0, seq: true, lope: 0.05 },
-  cubN: { name: 'Cub Sport', cyl: 4, pitch: 1.12, saw: 0.45, sq: 0.3, sub: 0.3, q: 3.2, burble: 0.1, rasp: 0.9, turbo: 0, bov: 0, pops: 0.45, bang: 0, whine: 1, rattle: 0.8, drone: 0, seq: false, lope: 0.15 },
-  sapphireN: { name: 'Sapphire WR', cyl: 4, saw: 0.45, sq: 0.15, sub: 0.7, q: 1.8, burble: 0.55, rasp: 0.3, turbo: 0.9, bov: 0.8, flutter: 1, pops: 0.9, bang: 0.7, whine: 0.45, rattle: 0.05, drone: 0, seq: true, lope: 0.1 },
-  trioN: { name: 'Trio Hatch', cyl: 4, pitch: 1.04, saw: 0.55, sq: 0.25, sub: 0.35, q: 4.2, burble: 0.05, rasp: 0.5, turbo: 0, bov: 0, pops: 0.35, bang: 0, whine: 0.2, rattle: 0.55, drone: 105, seq: false, lope: 0.05 },
-  solarN: { name: 'Solar S1', cyl: 6, saw: 0.55, sq: 0.22, sub: 0.3, q: 2.8, burble: 0.12, rasp: 0.7, turbo: 0.75, bov: 0.6, flutter: 0.5, pops: 1, bang: 1.2, whine: 0.5, rattle: 0.2, drone: 0, seq: false, lope: 0.08 },
-  savannaN: { name: 'Savanna GT', cyl: 4, rotary: true, saw: 0.3, sq: 0.55, sub: 0.25, q: 2.0, burble: 0.8, rasp: 0.6, turbo: 0, bov: 0, pops: 1.2, bang: 0.3, whine: 0.15, rattle: 0.45, drone: 85, seq: false, lope: 0.45 },
+  ridgeN: { name: 'Nitsubishi', cyl: 4, saw: 0.5, sq: 0.2, sub: 0.45, q: 2.4, burble: 0.05, rasp: 0.35, turbo: 1, bov: 1, flutter: 0, pops: 0.7, bang: 1, whine: 0.35, rattle: 0.15, drone: 0, seq: true, lope: 0.05 },
+  cubN: { name: 'Vini', cyl: 4, pitch: 1.12, saw: 0.45, sq: 0.3, sub: 0.3, q: 3.2, burble: 0.1, rasp: 0.9, turbo: 0, bov: 0, pops: 0.45, bang: 0, whine: 1, rattle: 0.8, drone: 0, seq: false, lope: 0.15 },
+  sapphireN: { name: 'Dubaru', cyl: 4, saw: 0.45, sq: 0.15, sub: 0.7, q: 1.8, burble: 0.55, rasp: 0.3, turbo: 0.9, bov: 0.8, flutter: 1, pops: 0.9, bang: 0.7, whine: 0.45, rattle: 0.05, drone: 0, seq: true, lope: 0.1 },
+  trioN: { name: 'Jancia', cyl: 4, pitch: 1.04, saw: 0.55, sq: 0.25, sub: 0.35, q: 4.2, burble: 0.05, rasp: 0.5, turbo: 0, bov: 0, pops: 0.35, bang: 0, whine: 0.2, rattle: 0.55, drone: 105, seq: false, lope: 0.05 },
+  solarN: { name: 'Oudi', cyl: 6, saw: 0.55, sq: 0.22, sub: 0.3, q: 2.8, burble: 0.12, rasp: 0.7, turbo: 0.75, bov: 0.6, flutter: 0.5, pops: 1, bang: 1.2, whine: 0.5, rattle: 0.2, drone: 0, seq: false, lope: 0.08 },
+  savannaN: { name: 'Wazda', cyl: 4, rotary: true, saw: 0.3, sq: 0.55, sub: 0.25, q: 2.0, burble: 0.8, rasp: 0.6, turbo: 0, bov: 0, pops: 1.2, bang: 0.3, whine: 0.15, rattle: 0.45, drone: 85, seq: false, lope: 0.45 },
 };
 const DEFAULT_ENGINE = { cyl: 4, saw: 0.5, sq: 0.18, sub: 0.5, q: 2.2, burble: 0, rasp: 0.3, turbo: 0, bov: 0, pops: 0.2, bang: 0, whine: 0.1, rattle: 0.1, drone: 0, seq: false, lope: 0 };
 
