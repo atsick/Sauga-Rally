@@ -811,7 +811,16 @@ Ats wants a WRC-style rally game on the same base: timed stages on REAL routes h
 - LOOKED AT: all six cars from in front and behind (each plate in place), the Nitsubishi from the chase camera's distance (KRAAV 1 reads).
 - NOT checked: on his Mac's fonts (Arial Black there; the sandbox falls back to bold Arial, still readable); the plates when the bumper falls off.
 
-## NEXT: his playtest of 79-88. Offered on 5 Dec (his pick): championship points (+ what the second rally is), a ghost car of the best run, photo mode, stages backwards in free drive, quarry machine sounds; needing his OK: gearing at the service, rollovers; the Tartu rally (his GPX + videos, or I draft the routes from the map data).
+## Rally step 89 DONE (5 Dec): NO MORE HIDDEN KERB WHERE A SIDE TRACK MEETS THE ROAD - src/world.js (heightAt0)
+- HIS REPORT: 'the white bollards at the first inner corner of larger turns damage the car a lot'; 'SS6, the first sharp left, cutting it with different cars, where the first bollard is'.
+- CAUSE: not the posts (they are breakables, no collider). The ground switched in one go from the road's height to a side track's height 0.6 m past the road edge (heightAt0: `if (nearestRoad(x, z, halfW + 0.6)) return b`), a hidden step of up to 0.4 m wherever a track (a farm drive, the start-house track) meets a bend. A wheel going up it counted as a bank face in car.js (step 70, wallHit > 4) -> frontal damage. The first posts of a bend stand where the inner verge is cut, so it looked like them.
+- FIX: from the road edge (halfW + 0.6) the ground now eases over 2.5 m into the side track's height. Road surface unchanged; car.js / tire.js not touched.
+- CHECKED: tools/stepscan.mjs (2 cm walks round every post): SS6 posts with a step > 5 cm 46 -> 19, largest step at the first posts 0.24 -> 0.03 m; SS3 97 -> 13 (what is left is the lake shore on SS3, on purpose). tools/cutdrive.mjs at SS6's first bends, 65 / 90 km/h across the verge: before front damage 0.33 / 0.48 at the second bend, now 0. The open world: no steps over 12 cm beside its road, loads with no errors. Unit tests 116 / 116. perf4 Low draw calls identical (SS1 105, SS2 144, SS3 137, SS4 120, SS5 96, SS6 114).
+- NOT checked: every bend of every stage driven by hand; the side-track ribbons are still drawn at their own height, so right at a junction the drawn track may sit a few cm off the eased ground.
+
+## NEXT: his playtest of 79-89. Offered on 5 Dec (his pick): championship points (+ what the second rally is), a ghost car of the best run, photo mode, stages backwards in free drive, quarry machine sounds; needing his OK: gearing at the service, rollovers; the Tartu rally (his GPX + videos, or I draft the routes from the map data).
+
+## (older) NEXT after 88: his playtest of 79-88. Offered on 5 Dec (his pick): championship points (+ what the second rally is), a ghost car of the best run, photo mode, stages backwards in free drive, quarry machine sounds; needing his OK: gearing at the service, rollovers; the Tartu rally (his GPX + videos, or I draft the routes from the map data).
 
 ## (older) NEXT after 87: his playtest of 79-87. Offered on 5 Dec (his pick): championship points (+ what the second rally is), a ghost car of the best run, photo mode, stages backwards in free drive, quarry machine sounds; needing his OK: gearing at the service, rollovers; the Tartu rally (his GPX + videos, or I draft the routes from the map data).
 

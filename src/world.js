@@ -470,11 +470,13 @@ export function createWorld(seed = 11, opt = {}) {
     const b = heightRoad(x, z);
     const tr = nearestTrack(x, z, TW + 8);
     if (!tr) return b;
-    if (nearestRoad(x, z, halfW + 0.6)) return b;
+    // (step 89) the road itself stays the road; from its edge the ground eases over 2.5 m into the side track's height -- it used to switch
+    // at halfW + 0.6 in one go, a step of up to ~0.4 m beside a bend where a track meets the road, which a car cutting the corner took as a bank face (damage)
+    const rd = nearestRoad(x, z, halfW + 3.1);
+    if (rd && rd.d <= halfW + 0.6) return b;
     const e = tr.d - TW;
-    if (e <= 0) return tr.y;
-    const t = smooth(e / 8);
-    return tr.y - 0.18 * smooth(e / 1.0) * (1 - t) + (b - tr.y) * t;
+    const ht = e <= 0 ? tr.y : tr.y - 0.18 * smooth(e / 1.0) * (1 - smooth(e / 8)) + (b - tr.y) * smooth(e / 8);
+    return rd ? b + (ht - b) * smooth((rd.d - halfW - 0.6) / 2.5) : ht;
   }
   function waterAt(x, z) { // water surface height if (x, z) is in a lake, else -1e9
     if (stageG) for (const LK of stageG.lakes) if (x > LK.box[0] - 2 && x < LK.box[1] + 2 && z > LK.box[2] - 2 && z < LK.box[3] + 2 && LK.sd(x, z) < 1.0) return LK.waterY; // (stage lakes: also the very edge, for reeds)
