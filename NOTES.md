@@ -787,7 +787,15 @@ Ats wants a WRC-style rally game on the same base: timed stages on REAL routes h
 - LOOKED AT: the excavator with its arm out, the dumper on the haul road and close (its wheels), the climb's start with the dumper beside the car.
 - NOT checked: the dumper hitting the car hard at speed (it pushes like a wall; a crash into it damages the car like any solid thing); sounds for the machines (none yet).
 
-## NEXT: his playtest of 79-84 (the Quattro, hay bales, barn and brick house, the quarry's games and machines). Then his list: the two rallies with championship points, the Tartu rally (5 stages; his GPX + videos), speed-limit signs only from his videos or his word.
+## Rally step 85 DONE (5 Dec): RECORDS WIPED ONCE FOR A FRESH START - src/rally.js (RECORDS_EPOCH 3), src/version.js
+- HIS ASK: 'refresh the game records etc so it starts from scratch after the next person drives now'.
+- RECORDS_EPOCH '2' -> '3': the first time each browser loads this version it removes, once: the stage records and rally totals (rally_stage_best_v1, rally_event_best_v1), the driver's name (rally_driver: the next person types their own), the saved rally (Continue: rally_event_save_v1) and the one in progress (sessionStorage rally_event_v1, rally_page), the jump records and hidden jumps found (rally_jumps_v1, rally_hidden_v1), the quarry's bests and hidden things found (rally_quarry_v1). KEPT (settings, not records): car setup, handling, difficulty, pace notes, season, spares, car, tyres, radio, music, mirror. The open-world game's own scores are not touched.
+- Checked in the browser: old records + epoch 2 put in, the page loaded: all the listed keys gone, the car setup and difficulty still there, epoch 3. Unit tests 116 / 116. No change to what is drawn (perf as step 84).
+- NOTE: it happens per browser and per address: the GitHub link and a downloaded file each wipe their own copy the first time they open this version.
+
+## NEXT: his playtest of 79-85. Offered on 5 Dec (his pick): championship points (+ what the second rally is), a ghost car of the best run, photo mode, stages backwards in free drive, quarry machine sounds; needing his OK: gearing at the service, rollovers; the Tartu rally (his GPX + videos, or I draft the routes from the map data).
+
+## (older) NEXT after 84: his playtest of 79-84 (the Quattro, hay bales, barn and brick house, the quarry's games and machines). Then his list: the two rallies with championship points, the Tartu rally (5 stages; his GPX + videos), speed-limit signs only from his videos or his word.
 
 ## (older) NEXT after 83: step 84 = in the quarry: 8 (moving machines: the excavator's arm swinging, a dumper driving up and down a haul road, the conveyor's belt running). Then his list: the two rallies + points, the Tartu rally.
 

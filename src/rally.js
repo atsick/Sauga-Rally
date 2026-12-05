@@ -21,9 +21,15 @@ import { WX_NAMES, TYRES, tyreById, drawTyre, forecastText, makePlan, drawOutcom
 
 const KEY = 'rally_stage_best_v1', NAME_KEY = 'rally_driver', EV_KEY = 'rally_event_v1', SAVE_KEY = 'rally_event_save_v1', EVBEST_KEY = 'rally_event_best_v1', RALLY_NAME = 'Sauga Rally';
 // RECORDS_EPOCH: raise it to wipe every saved stage record and rally total once (the stages changed too much to compare: 20 Nov
-// evening, Ats: 'remove all the records, SS1 was 2 km shorter'). The driver's name and settings stay.
-const RECORDS_EPOCH = '2';
-try { if (localStorage.getItem('rally_records_epoch') !== RECORDS_EPOCH) { localStorage.removeItem(KEY); localStorage.removeItem(EVBEST_KEY); localStorage.setItem('rally_records_epoch', RECORDS_EPOCH); } } catch (e) { /* private mode */ }
+// evening, Ats: 'remove all the records, SS1 was 2 km shorter'). Settings stay.
+// (5 Dec, epoch 3, Ats: 'refresh the game records so it starts from scratch for the next person'): ALSO the driver's name, the saved
+// rally (Continue) and the one in progress, the jump records and the hidden jumps found, the quarry's bests and hidden things found.
+// Kept: the car setup, handling, difficulty, pace notes, season, spares, car, tyres, radio, music, mirror (settings, not records).
+const RECORDS_EPOCH = '3';
+try { if (localStorage.getItem('rally_records_epoch') !== RECORDS_EPOCH) {
+  for (const k of [KEY, EVBEST_KEY, NAME_KEY, SAVE_KEY, 'rally_jumps_v1', 'rally_hidden_v1', 'rally_quarry_v1']) localStorage.removeItem(k);
+  try { sessionStorage.removeItem(EV_KEY); sessionStorage.removeItem('rally_page'); } catch (e) { /* private mode */ }
+  localStorage.setItem('rally_records_epoch', RECORDS_EPOCH); } } catch (e) { /* private mode */ }
 const fmt = (t) => { if (!(t >= 0)) return '--:--.-'; const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
 const fmtD = (d) => (d < 0 ? '-' : '+') + Math.abs(d).toFixed(1);
 const FONT = "'Roboto Condensed','Avenir Next Condensed','Arial Narrow',Arial,sans-serif"; // (single quotes: it is also used inside style="..." attributes)
