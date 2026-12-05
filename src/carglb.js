@@ -25,7 +25,7 @@ import * as CUB_MINI from './models/cubmini.js';
 // italic]; '\n' splits a long name over two lines
 const MODELS = {
   trioN: {
-    data: TRIO_ASTI, paint: '#f0efea', number: '23', band: '#1d3f8f',
+    data: TRIO_ASTI, paint: '#f0efea', number: '23', reg: '707 LOL', band: '#1d3f8f',
     blue: '#1d3f8f', red: '#b8141c', // (the Trio's linear 0.05, 0.14, 0.46 / 0.62, 0.025, 0.04 in sRGB, a touch brighter for the canvas)
     sponsors: { door: ['Mulgi Pank', '#0f5a3a', '#ffffff'], bonnet: ['Mulgi Pank', '#0f5a3a', '#ffffff'], rear: ['LÕHAVERE KRAAVIABI', null, '#b3161a', true], wing: ['RAADIO URU', null, '#1d3f8f'],
       skirt: ['Vana Kõidama Saekaater', null, '#141414'], mirror: ['SAUGA SAUN', null, '#1d3f8f'], rw: ['TOHVRI VEETORN', '#ffffff'], flap: ['Mulgi\nPank', '#0f5a3a', '#ffffff'] },
@@ -34,7 +34,7 @@ const MODELS = {
   // (step 20) the Ridge from Thunderbolt '96: the Ridge's livery (rally step 6 / 14): red slash across the doors with a black line behind
   // it, red stripe on the front wings, red outer bonnet corners, red lower bumpers; the big wing white with red end plates
   ridgeN: {
-    data: RIDGE_THUNDER, paint: '#f2f1ec', number: '7', band: '#b3161a', red: '#c41d27', black: '#1c1c1f',
+    data: RIDGE_THUNDER, paint: '#f2f1ec', number: '7', reg: 'KRAAV 1', band: '#b3161a', red: '#c41d27', black: '#1c1c1f',
     sponsors: { door: ['Raudna Oil', '#b3161a', '#ffffff', true], bonnet: ['Raudna Oil', null, '#b3161a', true], rear: ['Mulgi Pank', null, '#0f5a3a'], wing: ['SAUGA SAUN', null, '#141414'],
       skirt: ['TOHVRI VEETORN', null, '#141414'], mirror: ['Väike Kool', null, '#b3161a'], rw: ['Tiheda Kruusa Müük', '#ffffff'], flap: ['Raudna\nOil', '#b3161a', '#ffffff'] },
     sun: 'RAADIO URU', drop: 0, art: 'ridge',
@@ -42,7 +42,7 @@ const MODELS = {
   // (step 21) the Solar's livery (rally step 6 / 14): yellow lower body, nose and rear-flare band, a grey diagonal with a red line across
   // the doors; silver wheels. (step 79) the car itself is now TonyWony's Quattro S1 (its own wing and six-lamp bumper pod, painted ours)
   solarN: {
-    data: SOLAR_QUATTRO, paint: '#f2f1ec', number: '1', band: '#141414', red: '#ce1a2a', grey: '#a6aab0', yellow: '#f6d000',
+    data: SOLAR_QUATTRO, paint: '#f2f1ec', number: '1', reg: 'AUDIS 87', rRegY: .68, band: '#141414', red: '#ce1a2a', grey: '#a6aab0', yellow: '#f6d000',
     sponsors: { door: ['LÕHAVERE\nKRAAVIABI', '#e39a1c', '#141414'], bonnet: ['LÕHAVERE KRAAVIABI', null, '#141414'], rear: ['Vana Kõidama Saekaater', null, '#141414', true], wing: ['Mulgi Pank', null, '#0f5a3a'],
       skirt: ['RAADIO URU', null, '#141414'], mirror: ['Raudna Oil', null, '#c81e1e'], rw: ['SAUGA SAUN', '#f6d000'], flap: ['LÕHAVERE\nKRAAVIABI', '#e39a1c', '#141414'] },
     sun: 'Tiheda Kruusa Müük', sunBg: '#f2c230', sunFg: '#141414', drop: 0, art: 'solar', boardDU: .12, // (the board moved forward off the diagonal)
@@ -50,7 +50,7 @@ const MODELS = {
   // (step 22) the Savanna from Sanremo '70: the Savanna's livery (rally step 6 / 14): a green ribbon with a red line along the flanks, a green
   // swoosh on the rear quarters, a green bonnet panel outlined in red, green lower nose; white wheels, bull bar and snorkel (tools/glbcar.py)
   savannaN: {
-    data: SAVANNA_SANREMO, paint: '#f2f1ec', number: '14', band: '#1f7a3a', red: '#c8202c', green: '#009d6c',
+    data: SAVANNA_SANREMO, paint: '#f2f1ec', number: '14', reg: 'VRUUM', band: '#1f7a3a', red: '#c8202c', green: '#009d6c',
     sponsors: { door: ['Vana Kõidama\nSaekaater', '#1f7a3a', '#ffffff'], bonnet: ['Vana Kõidama\nSaekaater', null, '#ffffff'], rear: ['Raudna Oil', null, '#c81e1e', true], wing: ['Tiheda Kruusa Müük', null, '#141414'],
       skirt: ['Mulgi Pank', null, '#0f5a3a'], mirror: ['RAADIO URU', null, '#c8202c'], rw: ['Väike Kool', '#ffffff'], flap: ['Vana Kõidama\nSaekaater', '#1f7a3a', '#ffffff'] },
     sun: 'SAUGA SAUN', drop: 0, art: 'savanna', rearDU: .15, // (the rear quarter is short on this car)
@@ -58,7 +58,7 @@ const MODELS = {
   // (step 23) the Sapphire from mk2design's Generic Toyama XR Sedan: the Sapphire's livery (rally step 6 / 14): blue, yellow crescents on
   // the rear doors, the rear quarters, the bonnet and the boot; gold ten-spoke wheels (the model's own), the model's big wing in body colour
   sapphireN: {
-    data: SAPPHIRE_TOYAMA, paint: '#1b3d99', number: '5', band: '#1b3d99', yellow: '#f4c21c',
+    data: SAPPHIRE_TOYAMA, paint: '#1b3d99', number: '5', reg: '555 PORI', fRegY: .44, rRegY: .36, band: '#1b3d99', yellow: '#f4c21c',
     sponsors: { door: ['Tiheda Kruusa\nMüük', '#f2c230', '#1b3d99', true], bonnet: ['Tiheda Kruusa Müük', null, '#f2c230'], rear: ['RAADIO URU', null, '#f2c230'], wing: ['Väike Kool', null, '#ffffff'],
       skirt: ['Raudna Oil', null, '#ffffff'], mirror: ['TOHVRI VEETORN', null, '#f2c230'], rw: ['LÕHAVERE KRAAVIABI', '#f2c230'], flap: ['Tiheda Kruusa\nMüük', '#f2c230', '#1b3d99'] },
     sun: 'Mulgi Pank', drop: 0, art: 'sapphire', bonnetU: 1.66, rearDU: .3, // (the bonnet sticker in front of the scoop)
@@ -66,7 +66,7 @@ const MODELS = {
   // (step 24) the Cub from Ivan_WSK's Mini Cooper Mk1: the Cub's livery (rally step 6 / 14): red, white roof, two white bonnet stripes,
   // black around the arches; four driving lamps on a bar in front of the grille (tools/glbcar.py `spots`); wing mirrors stay on the body
   cubN: {
-    data: CUB_MINI, paint: '#b3161a', number: '37', band: '#141414', white: '#f0efe8', black: '#18181a',
+    data: CUB_MINI, paint: '#b3161a', number: '37', reg: 'PISI 66', band: '#141414', white: '#f0efe8', black: '#18181a',
     sponsors: { door: ['RAADIO URU', '#f4f2ea', '#b3161a', true], bonnet: ['RAADIO URU', '#f4f2ea', '#b3161a', true], rear: ['TOHVRI VEETORN', null, '#ffffff'], wing: ['LÕHAVERE KRAAVIABI', null, '#ffffff'],
       skirt: ['SAUGA SAUN', null, '#ffffff'], mirror: ['Mulgi Pank', null, '#ffffff'], rw: ['Raudna Oil', '#ffffff'], flap: ['RAADIO\nURU', '#c8102e', '#ffffff'] },
     sun: 'Väike Kool', crewDU: .15, suit: '#1f3a6a', drop: 0, art: 'cub', rearDU: .45, // (the rear sticker clear of the fuel cap)
@@ -78,6 +78,8 @@ export const isGlbCar = (name) => !!MODELS[name];
 
 const B64 = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
 const decoded = {};
+// (step 88) the registration plates' half size (m): bigger than a real one (0.52 x 0.11 m) so they read from the chase camera, his ask
+const REG = { w: .31, h: .085 };
 function decode(id) {
   if (decoded[id]) return decoded[id];
   const { H, G } = MODELS[id].data, buf = unzlibSync(B64(G)).buffer, [lo, hi] = H.q, out = {};
@@ -93,6 +95,24 @@ function decode(id) {
     for (let i = 0; i < e.nv * 2; i++) uv[i] = qu[i] / 65535;
     const idx = e.nv < 65536 ? new Uint16Array(buf, e.idx, e.ni) : new Uint32Array(buf, e.idx, e.ni);
     out[e.name] = { e, pos, nrm, uv, k: new Uint8Array(buf, e.k, e.nv), rm: new Uint8Array(buf, e.rm, e.nv * 2), idx };
+  }
+  // (step 88) the registration plates: a flat plate (two triangles, paint, so the livery's end picture shows the plate drawn there) just in
+  // front of whatever is frontmost (or rearmost) in its rectangle, on the bumper (falls off with it) or the body
+  const M0 = MODELS[id];
+  if (M0.reg) for (const front of [true, false]) {
+    const y0 = front ? (M0.fRegY || .36) : (M0.rRegY || (M0.plateY || .5) - .2), pn = out[front ? 'bumperF' : 'bumperR'] ? (front ? 'bumperF' : 'bumperR') : 'body';
+    let ze = front ? 9 : -9;
+    for (const nm in out) { if (nm === 'tyre' || nm === 'rim' || nm.endsWith('_glass')) continue; const P = out[nm].pos;
+      for (let i = 0; i < P.length; i += 3) if (Math.abs(P[i]) < REG.w + .01 && Math.abs(P[i + 1] - y0) < REG.h + .01 && (front ? P[i + 2] < 0 : P[i + 2] > 0)) ze = front ? Math.min(ze, P[i + 2]) : Math.max(ze, P[i + 2]); }
+    if (Math.abs(ze) > 8) continue;
+    const z = ze + (front ? -0.012 : 0.012), d = out[pn], nv = d.pos.length / 3, sg = front ? -1 : 1;
+    const pos = new Float32Array(d.pos.length + 12), nrm = new Float32Array(d.nrm.length + 12), uv = new Float32Array(d.uv.length + 8), k = new Uint8Array(d.k.length + 4), rm = new Uint8Array(d.rm.length + 8);
+    pos.set(d.pos); nrm.set(d.nrm); uv.set(d.uv); k.set(d.k); rm.set(d.rm);
+    const C = [[-REG.w - .005, y0 - REG.h - .005], [REG.w + .005, y0 - REG.h - .005], [REG.w + .005, y0 + REG.h + .005], [-REG.w - .005, y0 + REG.h + .005]]; let r0 = 0; for (let i = 0; i < d.k.length; i++) if (d.k[i] === 0) { r0 = i; break; }
+    C.forEach(([x, y], j) => { pos.set([x, y, z], (nv + j) * 3); nrm.set([0, 0, sg], (nv + j) * 3); uv.set([0, 0], (nv + j) * 2); k[nv + j] = 0; rm[(nv + j) * 2] = d.rm[r0 * 2]; rm[(nv + j) * 2 + 1] = d.rm[r0 * 2 + 1]; });
+    const I = d.idx, idx = new (nv + 4 < 65536 ? Uint16Array : Uint32Array)(I.length + 6); idx.set(I);
+    idx.set(front ? [nv, nv + 2, nv + 1, nv, nv + 3, nv + 2] : [nv, nv + 1, nv + 2, nv, nv + 2, nv + 3], I.length);
+    out[pn] = { ...d, e: { ...d.e, nv: nv + 4, ni: idx.length }, pos, nrm, uv, k, rm, idx };
   }
   return (decoded[id] = out);
 }
@@ -342,6 +362,19 @@ function liveryTex(id, sc = 1) {
     const x0 = eX(-.24), x1 = eX(.24), ya = eY(y0 + .07), yb = eY(y0 - .07); g.fillStyle = '#f6f5ef'; rr(x0, ya, x1 - x0, yb - ya, 4); g.fill(); g.strokeStyle = '#151517'; g.lineWidth = 1.5; g.stroke();
     g.fillStyle = M.band; g.fillRect(x0 + 2, ya + 2, x1 - x0 - 4, (yb - ya) * .3); txt('SAUGA RALLY 2026', (x0 + x1) / 2, ya + (yb - ya) * .17, (x1 - x0) * .9, `bold ${Math.round((yb - ya) * .24)}px Arial`, '#fff');
     txt(M.number, (x0 + x1) / 2, ya + (yb - ya) * .65, (x1 - x0) * .5, `900 ${Math.round((yb - ya) * .58)}px "Arial Black", Arial`, '#111'); }
+  // (5 Dec, step 88, Ats chose them) 3c. ESTONIAN REGISTRATION PLATES, front and rear bumper: white, the blue EU strip with the ring of stars
+  // and EST, the car's own personalised plate (M.reg). The front picture is seen from in front, so its letters are drawn mirrored.
+  if (M.reg) for (const front of [true, false]) {
+    const eX = (x) => (front ? 0 : W / 2) + (x / LV.xw * 0.25 + 0.25) * W, eY = (y) => LV.endY + (LV.yTop - y) / (LV.yTop - LV.yBot) * LV.endH;
+    const y0 = front ? (M.fRegY || .36) : (M.rRegY || (M.plateY || .5) - .2), x0 = eX(-REG.w), x1 = eX(REG.w), ya = eY(y0 + REG.h), yb = eY(y0 - REG.h), w = x1 - x0, h = yb - ya;
+    g.save(); g.translate((x0 + x1) / 2, (ya + yb) / 2); if (front) g.scale(-1, 1);
+    g.fillStyle = '#f7f7f2'; rr(-w / 2, -h / 2, w, h, 3); g.fill(); g.strokeStyle = '#151517'; g.lineWidth = 1.5; g.stroke();
+    const bw = w * .1; g.fillStyle = '#1b3f9c'; g.fillRect(-w / 2 + 1.5, -h / 2 + 1.5, bw, h - 3);
+    g.fillStyle = '#f2c400'; for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; g.beginPath(); g.arc(-w / 2 + 1.5 + bw / 2 + Math.cos(a) * bw * .26, -h / 2 + h * .32 + Math.sin(a) * bw * .26, Math.max(.6, bw * .045), 0, 6.283); g.fill(); }
+    g.fillStyle = '#fff'; g.font = `bold ${Math.max(5, Math.round(h * .26))}px Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('EST', -w / 2 + 1.5 + bw / 2, h * .28);
+    const t = M.reg, fs = Math.round(h * .84); g.fillStyle = '#111'; g.font = `900 ${fs}px "Arial Black", Arial`; const tw = g.measureText(t).width, room = w - bw - 8, sx = Math.min(1, room / Math.max(1, tw));
+    g.save(); g.translate(bw / 2 + 1, h * .05); g.scale(sx, 1); g.fillText(t, 0, 0); g.strokeStyle = '#111'; g.lineWidth = Math.max(1, fs * .07); g.lineJoin = 'round'; g.strokeText(t, 0, 0); g.restore(); g.restore(); // (a stroke: heavy letters that read from the chase camera)
+  }
   // 4. the strip across the top of the rear window (the glass shader draws it from the rear picture, inside rwBounds)
   const RW = rwBounds(id);
   if (RW && M.sponsors.rw) { const S = M.sponsors.rw, eX = (x) => W / 2 + (x / LV.xw * 0.25 + 0.25) * W, eY = (y) => LV.endY + (LV.yTop - y) / (LV.yTop - LV.yBot) * LV.endH;
