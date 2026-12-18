@@ -5,7 +5,8 @@ import { createCar, DEFAULTS, HANDLING_CLASSIC } from './car.js';
 import { SURF_PARAMS, WEATHER, SURF_C_OLD } from './tire.js';
 import { createScene, QUALITY, setSnowShaders } from './scene.js';
 import { createCarMesh, BODY_NAMES as ALL_BODIES, TYRE_LOOK } from './carmesh.js';
-import { createGlbCarMesh, isGlbCar, glbCredit, glbSuit } from './carglb.js';
+import { createGlbCarMesh, isGlbCar, glbCredit, glbSuit, ghostGeometry } from './carglb.js';
+import { createGhost } from './ghost.js';
 import { makePlan, tyreGrip, tyreById, wxLabel, WINTER } from './weather.js';
 import { createHud } from './hud.js';
 import { createFx } from './fx.js';
@@ -129,6 +130,10 @@ function applyHandling(m, from) {
   SURF_PARAMS.forEach((sp, i) => { sp.C = H.C[i]; });
 }
 if (RALLY) { Object.assign(P, ATS_SETUP); SURF_PARAMS.forEach((sp, i) => { sp.mu = ATS_MU[i]; }); } // (step 54: his setup under either handling)
+// (19 Dec, step 90, Ats: 'rollovers ... it has to be something significant and huge') rally only: 2.5 x the energy it takes to tip over the
+// wheels, from 45 km/h up (car.js rollMinV), or a body spinning at 2.2 rad/s in the air. Measured by tools/roll90.mjs: hard cornering on
+// tarmac or gravel never; off the road at 60-140 km/h into the ditch, sideways off at 75+, sideways into a low boulder at 60: it goes over.
+if (RALLY) { P.rollOver = 2.5; P.rollAirW = 2.2; }
 applyHandling(handling);
 let carMesh = null, bodyName = RALLY ? BODY_NAMES[0] : 'rally';
 const bodyMeshes = {}; // each body is built once and then only shown or hidden (swapping cars would otherwise build, and leak, a mesh every time)
@@ -790,11 +795,24 @@ function handleEvents() {
         for (let k = 0; k < n; k++) fx.glass(gp.x + (Math.random() - 0.5) * (big ? 0.7 : 0.2), gp.y + (Math.random() - 0.5) * 0.3, gp.z + (Math.random() - 0.5) * (big ? 0.7 : 0.2), car.vx * 0.6 + (Math.random() - 0.5) * 4, 0.6 + Math.random() * 2.6, car.vz * 0.6 + (Math.random() - 0.5) * 4); }
     }
     else if (e.type === 'repair') { carMesh.reset(); Object.assign(car.bodyCos, { front: 0, rear: 0, left: 0, right: 0 }); }
+    else if (e.type === 'rollover') { hudUI.announce('ROLLOVER', '', 'bad'); cam.shake = Math.min(0.5, cam.shake + 0.3); } // (step 90)
+    else if (e.type === 'rolled') { rolledT = 0; hudUI.announce(e.how === 'roof' ? 'ON ITS ROOF' : 'ON ITS SIDE', 'The spectators run to push it back onto its wheels · R back on the road (+10 s)', 'bad'); }
+    else if (e.type === 'rollend' && e.wheels) hudUI.announce('BACK ON ITS WHEELS', 'Drive on', 'good');
   }
   ev.length = 0;
   if (tyres) tyreEvents();
   for (const d of carMesh.debris) spawnDebris(d.mesh, car.vx * 0.7 + (Math.random() - 0.5) * 4, 2 + Math.random() * 3, car.vz * 0.7 + (Math.random() - 0.5) * 4);
   carMesh.debris.length = 0;
+}
+
+// (19 Dec, step 90) A ROLLED CAR at rest on its roof or side: as on a real stage the spectators (or the marshals) push it back onto its
+// wheels where it lies, after a few seconds (the clock runs on; R puts it back on the road at once for the usual +10 s)
+const ROLL_PUSH = 6; // seconds from coming to rest to back on the wheels
+let rolledT = 0;
+function rollCare(dt) {
+  if (!car.tumble || !car.tumble.rest) return;
+  rolledT += dt;
+  if (rolledT >= ROLL_PUSH) { car.rightUp(); hudUI.announce('BACK ON ITS WHEELS', 'Pushed over by the spectators · drive on', 'good'); }
 }
 
 // (step 37) what the tyres did this frame: announced on the HUD (and a bang for a burst); when the car stands still with a damaged tyre, a
@@ -818,11 +836,11 @@ function tyreEvents() {
   if (carMesh.setWheelChange) carMesh.setWheelChange(chg ? chg.k : -1, chg ? chg.t / chg.dur : 0);
   let key = '', html = '';
   if (chg) { key = 'c' + Math.floor(chg.t); html = `WHEEL CHANGE · ${WHEEL_NAMES[chg.k]}<div style="margin-top:6px;height:6px;border-radius:3px;background:rgba(255,255,255,.2);width:260px"><div style="height:6px;border-radius:3px;background:#f2c14e;width:${Math.round(100 * chg.t / chg.dur)}%"></div></div><div style="font-size:12px;opacity:.75;margin-top:4px">${Math.floor(chg.t)} / ${Math.round(chg.dur)} s (the clock runs on)</div>`; }
-  else if (run && car.speed < 1 && tyres.worst() >= 0) { const k = tyres.worst(); key = 'p' + k + tyres.sparesLeft; html = tyres.sparesLeft ? `${KJ}Change the ${WHEEL_NAMES[k]} wheel · about 30-45 s · ${tyres.sparesLeft} spare${tyres.sparesLeft === 1 ? '' : 's'}` : 'No spare wheel: drive on to the finish'; }
+  else if (run && car.speed < 1 && !car.tumble && tyres.worst() >= 0) { /* (step 90: not while it lies on its roof) */ const k = tyres.worst(); key = 'p' + k + tyres.sparesLeft; html = tyres.sparesLeft ? `${KJ}Change the ${WHEEL_NAMES[k]} wheel · about 30-45 s · ${tyres.sparesLeft} spare${tyres.sparesLeft === 1 ? '' : 's'}` : 'No spare wheel: drive on to the finish'; }
   if (key !== tyreMsgKey) { tyreMsgKey = key; tyreMsg.innerHTML = html; tyreMsg.style.display = html ? 'block' : 'none'; }
 }
 function changeWheel() {
-  if (!tyres || !rally || rally.state !== 'run') return;
+  if (!tyres || !rally || rally.state !== 'run' || car.tumble) return; // (step 90: not while the car is on its roof)
   if (tyres.startChange()) hudUI.announce('WHEEL CHANGE', 'Driver and co-driver out: ' + WHEEL_NAMES[tyres.change.k], 'good');
   else if (tyres.worst() >= 0 && !tyres.sparesLeft) swapSay('No spare wheel left', 1.6);
   else if (tyres.worst() >= 0 && car.speed >= 0.8) swapSay('Stop the car first', 1.4);
@@ -836,6 +854,8 @@ const stageFx = RALLY ? createStageFx(world, scene) : null;
 gate = RALLY ? buildGate(scene, world) : null; // (step 62: the tunnel to the old quarry)
 // (step 52) the replay after a stage (replay.js): recorded during the run, played on the result card with L
 let replayDirt = 0, replayDebris = null;
+// (step 90) the ghost car of the best run on this stage (ghost.js): the record holder's car, at rest height (wheel centres at wheelR)
+const ghost = RALLY ? createGhost({ scene, shapeFor: (id) => ghostGeometry(id, car.wheels, -(P.cgHeight - P.wheelR)) }) : null;
 const replay = RALLY ? createReplay({ car, world, cabin: () => (carMesh.cabin ? { body: carMesh.body, p: carMesh.cabin } : null), // (step 66: the onboard shot)
   crewHQ: (v) => { if (carMesh.setCrewHQ) carMesh.setCrewHQ(v); }, // (step 68: the detailed crew while the onboard shot is on)
   knock: { fall: (b) => knock(b, true), stand: (b) => world.breakables.unfold(b), settle: (b) => world.breakables.fold(scene, b) },
@@ -1164,6 +1184,7 @@ function frame(now) {
       if (steps === 20) accT = 0;
       if (rally) rally.update(steps * STEP); // (the stage clock runs on physics time)
       if (replay) replay.record(rally, steps * STEP);
+      if (ghost) ghost.update(rally, steps * STEP, car, world.stage, inQuarry); // (step 90)
       if (car.speed > 1.5 && (!rally || rally.state !== 'ready')) for (const b of world.breakables.hits(car)) knock(b, false); // (step 57)
       jumpMeter(steps * STEP);
       if (gate) { const free = !!rally && rally.state === 'free'; gate.setOpen(free); if (free && !inQuarry && !qBusy && gate.at(car.px, car.pz)) enterQuarry(); }
@@ -1176,6 +1197,7 @@ function frame(now) {
     if (stageFx) stageFx.update(dt, car.px, car.pz, car.vx, car.vz); // (step 58: the car's velocity: the people jump aside)
     if (rally) rally.setVisible(!photo && !hudUI.mapOpen && rally.state !== 'ready' && !(replay && replay.playing));
     handleEvents();
+    if (!(replay && replay.playing)) rollCare(dt); // (step 90)
     // The physics runs in fixed 1/240 s steps, so a frame shows 3, 4 or 5 of them and the scenery would move unevenly. Draw the car
     // where it will be at the true frame time (the part of a step that is left over), and put the real state back after drawing.
     if (FLAGS.interp && !benching && accT > 0) {
@@ -1332,7 +1354,7 @@ function teleport(frac, speedKmh, side) {
 }
 const menu = createMenu({
   bodies: BODY_NAMES,
-  state: () => ({ handling: RALLY ? handling : '', pace: paceOn, tyre: tyreId, wxNow, body: bodyName, quality: sc.quality, hour: sc.state.hour, wet: sc.wetTarget, weather: weatherKind, muted: audio.muted, music: musicOn, camMode, fps: hud.fps.textContent, mirror: mirror.enabled }),
+  state: () => ({ handling: RALLY ? handling : '', pace: paceOn, ghost: ghost ? ghost.on : undefined, tyre: tyreId, wxNow, body: bodyName, quality: sc.quality, hour: sc.state.hour, wet: sc.wetTarget, weather: weatherKind, muted: audio.muted, music: musicOn, camMode, fps: hud.fps.textContent, mirror: mirror.enabled }),
   setBody: (n) => { setBody(n); carMesh.reset(); carMesh.sync(car); },
   setQuality: (q) => applyQuality(q, true),
   setHour: (h) => { hourSet = true; sc.setTimeOfDay(h); },
@@ -1350,7 +1372,7 @@ const menu = createMenu({
   mute: () => audio.setMuted(!audio.muted),
   music: () => setMusic(!musicOn),
   radio: () => (radio ? { station: radio.station, state: radio.state, stations: radio.stations, stage: radioStage, vol: radioVol } : null),
-  setPace: (v) => setPace(v), setHandling: (m) => setHandling(m),
+  setPace: (v) => setPace(v), setHandling: (m) => setHandling(m), setGhost: (v) => { if (ghost) ghost.setOn(v); },
   setStation: (id) => { if (radio) { radio.setStation(id); if (!musicOn) setMusic(true); } }, setRadioStage, setRadioVol,
   photo: () => { photo = true; },
   openMap: () => hudUI.openMap(true),
@@ -1359,5 +1381,5 @@ const menu = createMenu({
   running: () => !!(rally && (rally.state === 'run' || rally.state === 'count')), inEvent: () => !!(rally && rally.event),
   restart: () => { if (rally) rally.restart(); }, toMain: () => { if (rally) rally.toMain(); },
 });
-window.__game = { get rally() { return rally; }, get qGames() { return qGames; }, get quarry() { return quarry; }, enterQuarry, get inQuarry() { return inQuarry; }, replay, tyres, breakage, audio, radio, paceNotes, paceHud, faults, get heroes() { return stageFx && stageFx.heroes; }, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
+window.__game = { get rally() { return rally; }, ghost, get qGames() { return qGames; }, get quarry() { return quarry; }, enterQuarry, get inQuarry() { return inQuarry; }, replay, tyres, breakage, audio, radio, paceNotes, paceHud, faults, get heroes() { return stageFx && stageFx.heroes; }, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
 setTimeout(start, 30);

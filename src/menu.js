@@ -82,7 +82,7 @@ export function createMenu(api) {
     } else if (tab === 'Settings') { // (rally game) graphics, camera, time of day and sound on one page
       body.innerHTML = `<h3>Graphics quality</h3><div class="grid">${Object.entries(QUAL).map(([k, [n, d]]) => `<button class="opt ${s.quality === k ? 'on' : ''}" data-q="${k}">${n}<small>${d}</small></button>`).join('')}</div>
       <div class="row">Frame rate: <b>${s.fps || '–'}</b></div>
-      <h3>Camera</h3><div class="grid">${['Chase', 'Far chase', 'Close'].map((n, i) => `<button class="opt ${s.camMode === i ? 'on' : ''}" data-cam="${i}">${n}</button>`).join('')}<button class="opt ${s.pace ? 'on' : ''}" data-act="pace">${s.pace ? 'Pace notes on' : 'Pace notes off'}<small>The next bends, top centre</small></button></div>
+      <h3>Camera</h3><div class="grid">${['Chase', 'Far chase', 'Close'].map((n, i) => `<button class="opt ${s.camMode === i ? 'on' : ''}" data-cam="${i}">${n}</button>`).join('')}<button class="opt ${s.pace ? 'on' : ''}" data-act="pace">${s.pace ? 'Pace notes on' : 'Pace notes off'}<small>The next bends, top centre</small></button>${s.ghost !== undefined ? `<button class="opt ${s.ghost ? 'on' : ''}" data-act="ghost">${s.ghost ? 'Ghost car on' : 'Ghost car off'}<small>Your best run on the stage, see-through</small></button>` : ''}</div>
       <h3>Time of day</h3><div class="row"><span>00</span><input id="mhour" type="range" min="0" max="24" step="0.25" value="${s.hour}"><span>24</span><b id="mhv">${fmtH(s.hour)}</b></div>
       <div class="note">The weather is not set here: every stage has its own forecast (shown before the start) and may change during the run.</div>
       <h3>Sound</h3><div class="grid"><button class="opt ${s.muted ? '' : 'on'}" data-act="mute">${s.muted ? 'Sound off' : 'Sound on'}<small>Key N does the same</small></button><button class="opt ${s.music ? 'on' : ''}" data-act="music">${s.music ? 'Music on' : 'Music off'}<small>Radio or the garage loop</small></button><button class="opt" data-t="Radio">Radio<small>Five stations · key P: next</small></button></div>`;
@@ -152,6 +152,7 @@ export function createMenu(api) {
     if (a === 'mute') api.mute();
     if (a === 'music') api.music();
     if (a === 'pace' && api.setPace) api.setPace(!api.state().pace);
+    if (a === 'ghost' && api.setGhost) api.setGhost(!api.state().ghost); // (step 90)
     if (a === 'quit') { close(); api.toMain(); return; }
     if (a === 'stay') return close();
     if (a === 'photo') { close(); api.photo(); return; }

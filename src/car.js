@@ -6,6 +6,7 @@
 //  - impact damage that dents the body, breaks parts and changes how it drives
 // Conventions: forward = (-sin yaw, -cos yaw), right = (cos yaw, -sin yaw),
 // yaw increases anticlockwise from above, pitch + = nose up, roll + = right side up.
+import { tipsOver, startTumble, stepTumble, rightUp } from './rollover.js';
 import { SURF_PARAMS, tireForce, tireOut } from './tire.js';
 
 const G = 9.81;
@@ -57,6 +58,9 @@ export const DEFAULTS = {
   rollCap: 0.65, // (0.8 from 15 Nov to 28 Nov: lower = the inner wheels keep more of their load in a fast bend)
   // damage
   damageScale: 1, impactEnergyFull: 300000,
+  // (19 Dec, step 90, Ats asked) ROLLOVERS (rollover.js): 0 = off (the open world, the tests: the car exactly as before); in the rally
+  // the margin over the energy physics asks for to tip over the wheels, and the spin (rad/s) that turns a car in the air over
+  rollOver: 0, rollAirW: 1.6, rollMinV: 12.5, // (rollMinV: m/s, 45 km/h: the speed it must have had a moment before)
 };
 
 const TORQUE = [[600, 40], [1000, 130], [2000, 190], [3000, 225], [4000, 250], [5000, 250], [6000, 235], [6800, 205], [7300, 100]];
@@ -97,12 +101,14 @@ export function createCar(world, params) {
     dmg: { front: 0, rear: 0, left: 0, right: 0 }, pullSign: 1,
     parts: {}, events: [], dents: [], smoke: { amount: 0, dark: 0 },
     odometer: 0, lastImpact: 0,
+    tumble: null, // (step 90) rolling over: the free body's state (rollover.js), else null
   };
 
   function reset(x, z, yaw) {
     car.px = x; car.pz = z; car.yaw = yaw;
     car.vx = car.vz = car.vy = 0; car.yawRate = car.pitchRate = car.rollRate = 0;
     car.pitch = car.roll = 0; car.thr = car.brk = car.str = 0; car.gear = 1; car.shiftTimer = 0;
+    car.tumble = null; // (step 90)
     car.airT = 0; car.landT = 0; car.wallCD = 0; // (step 70: time in the air; the settling time after a big landing; a bank hit's cool-down)
     car.y = world.heightAt(x, z) + P.cgHeight + 0.02;
     for (const w of wheels) { w.omega = 0; w.hPrev = null; w.N = 0; }
@@ -116,6 +122,7 @@ export function createCar(world, params) {
     car.events.push({ type: 'repair' });
   }
   car.reset = reset;
+  car.rightUp = () => rightUp(car); // (step 90: the spectators push a rolled car back onto its wheels)
   car.repair = repair;
   car.applyDamage = (...args) => applyDamage(...args); // exposed so traffic crashes use the same damage model (physics untouched)
 
@@ -166,6 +173,7 @@ export function createCar(world, params) {
   let lastN = 0;
 
   car.step = function step(dt, inp) {
+    if (car.tumble) { stepTumble(car, dt, applyDamage); return; } // (step 90: rolling over: a free body until it settles)
     const sinY = Math.sin(car.yaw), cosY = Math.cos(car.yaw);
     const fx_ = -sinY, fz_ = -cosY, rx_ = cosY, rz_ = -sinY;
     const m = P.mass + (P.extraMass || 0); // (step 37: + the spare wheels carried; 0 = exactly as before)
@@ -428,8 +436,11 @@ export function createCar(world, params) {
     // (28 Nov, step 27) the body's pitch and roll stops are solid: at the stop the speed into it is taken away. Before, it kept building up
     // while the body sat at the stop, so the car stayed pinned there (on two wheels at 34 degrees of lean) until that speed had unwound
     const pn = car.pitch + car.pitchRate * dt, rn = car.roll + car.rollRate * dt;
-    car.pitch = clamp(pn, -0.6, 0.6); if (pn !== car.pitch && pn * car.pitchRate > 0) car.pitchRate = 0;
-    car.roll = clamp(rn, -0.6, 0.6); if (rn !== car.roll && rn * car.rollRate > 0) car.rollRate = 0;
+    if (P.rollOver > 0) car.vRec = Math.max(car.speed, (car.vRec || 0) - 12 * dt); // (step 90: the speed a moment ago, falling 12 m/s a second)
+    // (step 90) unless it reaches the stop turning hard enough to go over (rollover.js tipsOver; P.rollOver 0 = never, as before)
+    const goes = P.rollOver > 0 && ((Math.abs(rn) > 0.6 && rn * car.rollRate > 0 && tipsOver(P, m, 'roll', car.rollRate, ng === 0, car.vRec)) || (Math.abs(pn) > 0.6 && pn * car.pitchRate > 0 && tipsOver(P, m, 'pitch', car.pitchRate, ng === 0, car.vRec)));
+    car.pitch = clamp(pn, -0.6, 0.6); if (!goes && pn !== car.pitch && pn * car.pitchRate > 0) car.pitchRate = 0;
+    car.roll = clamp(rn, -0.6, 0.6); if (!goes && rn !== car.roll && rn * car.rollRate > 0) car.rollRate = 0;
     car.odometer += spd * dt;
 
     // wheel render positions
@@ -456,6 +467,9 @@ export function createCar(world, params) {
         const rn = relz * nx - relx * nz;
         const j = (-(1 + e) * vn) / (1 / m + (rn * rn) / P.inertiaYaw);
         car.vx += (j * nx) / m; car.vz += (j * nz) / m; car.yawRate += (rn * j) / P.inertiaYaw;
+        // (step 90) a boulder lower than the centre of mass hit sideways pushes below it: the body is tripped into a roll (rollover.js
+        // decides at the stop whether it goes over). Trees, posts, walls push at about that height: no roll, as before.
+        if (P.rollOver > 0 && hit.rock) car.rollRate += (j * (nx * rx_ + nz * rz_) * (P.cgHeight - Math.min(P.cgHeight, 0.7 * hit.rock))) / P.inertiaRoll;
         const tx2 = -nz, tz2 = nx;
         const vt = vcx * tx2 + vcz * tz2;
         const rt = relz * tx2 - relx * tz2;
@@ -473,6 +487,8 @@ export function createCar(world, params) {
         }
       }
     }
+
+    if (goes) startTumble(car); // (step 90: from the next step on the car is a free body)
 
     // smoke from a damaged engine bay
     const df = car.dmg.front;

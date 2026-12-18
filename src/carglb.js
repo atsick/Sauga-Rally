@@ -494,6 +494,29 @@ else if (vK > 12.5) { float red = clamp((diffuseColor.r - max(diffuseColor.g, di
 }
 
 export const glbSuit = (id) => (MODELS[id] ? new THREE.Color(MODELS[id].suit || MODELS[id].band).getHex() : 0xc8102e); // (step 30: the crew's suit colour)
+// (19 Dec, step 90) THE GHOST CAR's shape (ghost.js): the whole model car in ONE geometry (one draw call): the shell, the glass, the
+// bonnet, bumpers, doors, mirrors and the four wheels where they stand at rest, positions and normals only, in the car's own frame (the
+// centre of mass at 0, as createGlbCarMesh's root). wheels: the car's wheels [{ lat, lon }]; hy: the wheel centres' height below it.
+export function ghostGeometry(id, wheels, hy) {
+  const M = MODELS[id], H = M.data.H, D = decode(id), BG = breakGroups(id), by = -0.55 - (M.drop || 0), WN = ['FL', 'FR', 'RL', 'RR'], list = [];
+  for (const d of [BG.body, BG.body_glass]) list.push([d, 0, by, 0, false]);
+  for (const nm of ['hood', 'bumperF', 'bumperR', 'trunk', 'doorL', 'doorR', 'doorL_glass', 'doorR_glass', 'mirrorL', 'mirrorR']) if (D[nm]) list.push([D[nm], 0, by, 0, false]);
+  wheels.forEach((w, n) => {
+    const sx = n % 2 === 0 ? -1 : 1, rear = n >= 2 && D.tyreR, ox = w.lat + sx * (Math.abs(H.wheelX[WN[n]]) - 0.75), oy = hy + (rear ? H.rearDY : 0);
+    for (const d of rear ? [D.tyreR, D.rimR] : [D.tyre, D.rim]) list.push([d, ox, oy, -w.lon, sx < 0]);
+  });
+  let nv = 0, ni = 0; for (const [d] of list) { nv += d.pos.length / 3; ni += d.idx.length; }
+  const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), idx = new Uint32Array(ni); let v0 = 0, i0 = 0;
+  for (const [d, ox, oy, oz, flip] of list) {
+    const n = d.pos.length / 3, f = flip ? -1 : 1; // (a left wheel is the right one turned round: x and z flipped)
+    for (let i = 0; i < n; i++) { const a = i * 3, b = (v0 + i) * 3; pos[b] = ox + f * d.pos[a]; pos[b + 1] = oy + d.pos[a + 1]; pos[b + 2] = oz + f * d.pos[a + 2]; nrm[b] = f * d.nrm[a]; nrm[b + 1] = d.nrm[a + 1]; nrm[b + 2] = f * d.nrm[a + 2]; }
+    for (let i = 0; i < d.idx.length; i++) idx[i0 + i] = v0 + d.idx[i];
+    v0 += n; i0 += d.idx.length;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
+  return g;
+}
 export function createGlbCarMesh(opts) {
   const id = opts.body, M = MODELS[id], H = M.data.H, D = decode(id), BG = breakGroups(id);
   const root = new THREE.Group(), body = new THREE.Group(); body.position.y = -0.55 - (M.drop || 0); root.add(body);

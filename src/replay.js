@@ -23,7 +23,7 @@ export const REPLAY = {
 // the car fields a sample holds (then 10 for each wheel)
 const CF = ['px', 'y', 'pz', 'vx', 'vy', 'vz', 'yaw', 'pitch', 'roll', 'yawRate', 'speed', 'u', 'rpm', 'thr', 'brk', 'str', 'gear', 'airborne'];
 const WF = ['x', 'z', 'h', 'comp', 'steer', 'spin', 'slip', 'slipLong', 'surf', 'grounded'];
-const ANG = new Set([6]); // yaw: the short way round
+const ANG = new Set([6, 7, 8]); // yaw (and, step 90, pitch and roll: a rolling car turns past +-180 deg): the short way round
 const STEPPED = new Set(['gear', 'airborne', 'surf', 'grounded']);
 const HEAD = 5; // per sample: the stage clock, the progress along the stage, the engine smoke (amount, how dark), the dirt on the car
 export const STRIDE = HEAD + CF.length + 4 * WF.length;
