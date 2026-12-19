@@ -9,16 +9,16 @@ const out = await build({
   target: 'es2020', legalComments: 'none', logLevel: 'warning', define: { __RALLY__: String(rally) },
 });
 const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const HELP = rally ? `<h2>Gravel Road Rally</h2>
+const HELP = rally ? `<h2>Sauga Rally</h2>
   <div><kbd>Enter</kbd> start the stage (and run it again after the finish) &nbsp; <kbd>V</kbd> change car at the start</div>
   <div><kbd>W</kbd><kbd>&uarr;</kbd> throttle &nbsp; <kbd>S</kbd><kbd>&darr;</kbd> brake / reverse &nbsp; <kbd>A</kbd><kbd>D</kbd> steer &nbsp; <kbd>Space</kbd> handbrake &nbsp; <kbd>R</kbd> back on the road (the clock keeps running)</div>
   <div><kbd>Esc</kbd> menu &nbsp; <kbd>M</kbd> map &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>B</kbd> look back &nbsp; <kbd>E</kbd> rain &nbsp; <kbd>[</kbd><kbd>]</kbd> time of day &nbsp; <kbd>1</kbd>&ndash;<kbd>4</kbd> graphics &nbsp; <kbd>N</kbd> sound &nbsp; <kbd>H</kbd> help</div>
-  <div class="dim">Sauga Rally: SS1 Uru (7.3 km, forest gravel and Tohvri) and SS2 K&otilde;idama (11.6 km, asphalt to Olustvere).</div>` : null;
+  <div class="dim">Sauga Rally: the Uru Rally (Viljandimaa, six stages) and Rally Tartu, with championship points.</div>` : null;
 
 const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${rally ? 'Gravel Road Rally' : 'Gravel Road'}</title>
+<title>${rally ? 'Sauga Rally' : 'Gravel Road'}</title>
 <style>
   html,body{margin:0;height:100%;background:#0b0f14;overflow:hidden;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#fff;user-select:none}
   #view{position:fixed;inset:0;width:100%;height:100%;display:block}

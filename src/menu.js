@@ -57,7 +57,7 @@ export function createMenu(api) {
   document.body.appendChild(el);
   const side = el.querySelector('.side'), body = el.querySelector('.body');
   let tab = RALLY_UI ? 'Settings' : 'Car';
-  const drawSide = () => { const T = tabsNow(); if (!T.includes(tab)) tab = RALLY_UI ? 'Settings' : 'Car'; side.innerHTML = `<h1>${RALLY_UI ? 'RALLY' : 'GRAVEL ROAD'}<small>PAUSED</small></h1>${T.map((t) => `<button class="tab" data-t="${t}">${t}</button>`).join('')}<div style="margin-top:18px;font-size:12px;opacity:.5">Version: ${BUILD}${(() => { const h = api.state().handling; return h ? ' · handling: ' + h : ''; })()}</div>`; };
+  const drawSide = () => { const T = tabsNow(); if (!T.includes(tab)) tab = RALLY_UI ? 'Settings' : 'Car'; side.innerHTML = `<h1>${RALLY_UI ? 'SAUGA RALLY' : 'GRAVEL ROAD'}<small>PAUSED</small></h1>${T.map((t) => `<button class="tab" data-t="${t}">${t}</button>`).join('')}<div style="margin-top:18px;font-size:12px;opacity:.5">Version: ${BUILD}${(() => { const h = api.state().handling; return h ? ' · handling: ' + h : ''; })()}</div>`; };
 
   const CARS = { // (rally: only the model cars since 28 Nov, step 25)
     trioN: ['Jancia', 'Boxy 80s five-door hatch, lamp pod'], ridgeN: ['Nitsubishi', '90s four-door turbo saloon, big wing'], solarN: ['Oudi', 'Short 80s Group B coupé, flared arches, big wing'], savannaN: ['Wazda', '70s GT coupé, bull bar, snorkel'], sapphireN: ['Dubaru', '2000s four-door saloon, gold wheels'], cubN: ['Vini', 'Small 60s two-door, white roof, spotlights'], 

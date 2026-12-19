@@ -10,7 +10,7 @@ import { GEO_SAUGA1 } from './geo/sauga1.js'; // (28 Nov) SS1 from open map data
 // The world (world.js createWorld(seed, { stage })) turns this into the road, the ground, the trees and the buildings at load time.
 export const STAGES = [
   {
-    id: 'sauga1', hour: 7.25, mist: 0.7, light: 'Morning mist', /* (29 Nov) time of day */ short: 'SS1', name: 'Uru', title: 'Sauga Rally SS1 - Uru', place: 'Tohvri, Viljandimaa', km: 7.12,
+    id: 'sauga1', hour: 7.25, mist: 0.7, light: 'Morning mist', /* (29 Nov) time of day */ short: 'SS1', name: 'Uru', title: 'Uru Rally SS1 - Uru', place: 'Tohvri, Viljandimaa', km: 7.12,
     desc: 'Forest gravel, Tohvri bridge, asphalt through Tohvri, gravel to the Vastemõisa road, fast asphalt to road 92',
     // (28 Nov, Ats: 'SS1 GPX and video files, so do that too' + a photo of the start house) THE ROAD AND EVERYTHING AROUND IT NOW COME FROM
     // OPEN MAP DATA (Maa- ja Ruumiamet, fetched in his browser), as SS2-SS4: the route is the ETAK centre line chained along his NEW GPX of 28 Nov
@@ -165,7 +165,7 @@ export const STAGES = [
     villages: [{ s: 1750, name: 'Tohvri', noClear: true }],
   },
   {
-    id: 'sauga2', hour: 11, light: 'Late morning', /* (29 Nov) time of day */ short: 'SS2', name: 'Kõidama', title: 'Sauga Rally SS2 - Kõidama', place: 'Kõidama - Reegoldi - Olustvere, Viljandimaa', km: 11.50,
+    id: 'sauga2', hour: 11, light: 'Late morning', /* (29 Nov) time of day */ short: 'SS2', name: 'Kõidama', title: 'Uru Rally SS2 - Kõidama', place: 'Kõidama - Reegoldi - Olustvere, Viljandimaa', km: 11.50,
     desc: 'All asphalt: Kõidama, the roundabout, north on road 57, the Navesti road through farms, hairpin at Jaska road, railway viaduct, Olustvere manor alley',
     // (28 Nov, Ats: SS2 the same as SS3 / SS4 - follow the map exactly; his GPX of 28 Nov is the same route as the 14 Nov one) THE ROAD AND
     // EVERYTHING AROUND IT NOW COME FROM OPEN MAP DATA (Maa- ja Ruumiamet, fetched in his browser): the route is the ETAK centre line chained
@@ -316,7 +316,7 @@ export const STAGES = [
     villages: [{ s: 610, name: 'Kõidama' }, { s: 6395, name: 'Reegoldi' }, { s: 9880, name: 'Olustvere' }],
   },
   {
-    id: 'sauga3', hour: 14.5, light: 'Afternoon', /* (29 Nov) time of day */ short: 'SS3', name: 'Suure-Jaani', title: 'Sauga Rally SS3 - Suure-Jaani', place: 'Kõidama - Lõhavere - Suure-Jaani, Viljandimaa', km: 5.37,
+    id: 'sauga3', hour: 14.5, light: 'Afternoon', /* (29 Nov) time of day */ short: 'SS3', name: 'Suure-Jaani', title: 'Uru Rally SS3 - Suure-Jaani', place: 'Kõidama - Lõhavere - Suure-Jaani, Viljandimaa', km: 5.37,
     desc: 'Mixed: Kõidama, the Lõhavere gravel lanes, the straight avenue of Lõhavere allee, into Suure-Jaani town past the lake, then gravel round the cemetery and the reservoir',
     // gpx.studio route from Ats (16 Nov), cleaned: 153 -> 140 points. Dropped: a doubled point at the Lõhavere tee turn, a 1 m jog at 1.2 km,
     // a doubled point at the T-junction onto the main road, a 7 m wiggle where the road 57 junction is, a click kink (two points) at the
@@ -455,7 +455,7 @@ export const STAGES = [
     villages: [{ s: 100, name: 'Kõidama', noClear: true }, { s: 1650, name: 'Lõhavere', noClear: true }, { s: 3042, name: 'Suure-Jaani', noClear: true }],
   },
   {
-    id: 'sauga4', hour: 17.2, lamps: true, light: 'Sunset · headlights on', /* (29 Nov) time of day */ short: 'SS4', name: 'Vastemõisa', title: 'Sauga Rally SS4 - Vastemõisa', place: 'Suure-Jaani - Kobruvere - Vastemõisa, Viljandimaa', km: 11.10,
+    id: 'sauga4', hour: 17.2, lamps: true, light: 'Sunset · headlights on', /* (29 Nov) time of day */ short: 'SS4', name: 'Vastemõisa', title: 'Uru Rally SS4 - Vastemõisa', place: 'Suure-Jaani - Kobruvere - Vastemõisa, Viljandimaa', km: 11.10,
     desc: 'Fast tarmac: from Suure-Jaani church on the gravel lanes round the old cemetery, a hairpin onto the Viljandi road, then 10 km of quick two-lane asphalt through fields and forest, over the Lemmjõgi at Kobruvere, to Vastemõisa',
     // (27 Nov, Ats: "follow the Street View, the satellite and the incline numbers perfectly; houses, forests, single trees exactly where
     // they are, and the houses behind the first row too") THE ROAD AND EVERYTHING AROUND IT NOW COME FROM OPEN MAP DATA (Maa- ja Ruumiamet,
@@ -615,7 +615,7 @@ export const STAGES = [
     villages: [{ s: 400, name: 'Suure-Jaani', noClear: true }, { s: 8760, name: 'Kobruvere', noClear: true }, { s: 10980, name: 'Vastemõisa', noClear: true }],
   },
   {
-    id: 'sauga5', hour: 23.25, lamps: true, light: 'Night · headlights', /* (4 Dec) his choice: a night stage after SS4's sunset */ short: 'SS5', name: 'Metsküla-Kildu', title: 'Sauga Rally SS5 - Metsküla-Kildu', place: 'Vastemõisa - Lemmakõnnu - Ivaski - Metsküla, Viljandimaa', km: 11.42,
+    id: 'sauga5', hour: 23.25, lamps: true, light: 'Night · headlights', /* (4 Dec) his choice: a night stage after SS4's sunset */ short: 'SS5', name: 'Metsküla-Kildu', title: 'Uru Rally SS5 - Metsküla-Kildu', place: 'Vastemõisa - Lemmakõnnu - Ivaski - Metsküla, Viljandimaa', km: 11.42,
     desc: 'Night stage: 3 km of narrow asphalt out of Vastemõisa past Lemmakõnnu, left onto the Metsküla - Kildu gravel through the Ivaski farms and fields, then the Poolaka - Kuura and Tohvri silla forest roads in the dark, round the Sauga ring to the finish at the gate of the start house',
     // (3-4 Dec, Ats: his GPX 'SS5 Metsküla-Kildu' + a Street View / satellite recording; night stage; 'the finish just before the house and the
     // gates, the exact place where SS1 starts') ALL FROM OPEN MAP DATA (Maa- ja Ruumiamet), fetched by the sandbox itself this time
@@ -769,7 +769,7 @@ export const STAGES = [
     villages: [{ s: 150, name: 'Vastemõisa', noClear: true }, { s: 3950, name: 'Lemmakõnnu', noClear: true }, { s: 7300, name: 'Ivaski', noClear: true }, { s: 11400, name: 'Metsküla', noClear: true }],
   },
   {
-    id: 'sauga6', hour: 10.5, light: 'Final · morning sun', /* (4 Dec) the final: the morning after SS5's night */ short: 'SS6', name: 'Kildu-Suure-Jaani', title: 'Sauga Rally SS6 - Final: Kildu-Suure-Jaani', place: 'Metsküla - Ilbaku - Kildu - Võlli - Arjadi - Ängi - Suure-Jaani, Viljandimaa', km: 28.02,
+    id: 'sauga6', hour: 10.5, light: 'Final · morning sun', /* (4 Dec) the final: the morning after SS5's night */ short: 'SS6', name: 'Kildu-Suure-Jaani', title: 'Uru Rally SS6 - Final: Kildu-Suure-Jaani', place: 'Metsküla - Ilbaku - Kildu - Võlli - Arjadi - Ängi - Suure-Jaani, Viljandimaa', km: 28.02,
     desc: 'The final, 28 km: from the start house back along the SS5 forest roads (the Sauga ring, Tohvri silla tee, Poolaka - Kuura tee), north on the Ilbaku gravel, then asphalt from Ilbaku past Kildu and 15 km of fast two-lane road through Võlli, Arjadi and Ängi into Suure-Jaani, the finish on Pärnu tänav',
     // (4 Dec, Ats: 'SS6.gpx and Final SS6, do this next now' + a satellite / Street View recording, 321 s) FROM OPEN MAP DATA fetched by the
     // sandbox (tools/stagegeo, NOTES 'Rally step 72'): the ETAK line along his GPX (318 points after one doubled point; 569 road points, mean

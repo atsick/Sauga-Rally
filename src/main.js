@@ -19,6 +19,7 @@ import { FLAGS } from './flags.js';
 import { createBench } from './bench.js';
 import { createMirror } from './mirror.js';
 import { STAGES } from './stages.js';
+import { rallyIdOf, rallyStages } from './rallies.js'; // (step 91) two rallies: a rally's legs count within its own stages
 import { createStageFx } from './stagefx.js';
 import { createRally } from './rally.js';
 import { createGarage, GARAGE_LAYER } from './garage.js';
@@ -66,7 +67,7 @@ const wxPlan = (() => {
   if (params.get('rain')) { f.start = 'rain'; f.rainK = Number(params.get('rain')) || 1; }
   // (a rally in progress wins over the URL switches: the URL keeps them from stage to stage, the forecast shown at the service park must hold)
   // (28 Nov) also before SS1: the plan made for the season chosen on the rally page
-  try { const ev = JSON.parse(sessionStorage.getItem('rally_event_v1') || 'null'); if (ev && ev.wx && ev.wxFor === stageIndex && ev.next === stageIndex && ev.legs && (ev.legs.length || ev.season)) return ev.wx; } catch (e) { /* no session storage */ }
+  try { const ev = JSON.parse(sessionStorage.getItem('rally_event_v1') || 'null'); const li = rallyStages(STAGES, rallyIdOf(STAGES[stageIndex])).indexOf(STAGES[stageIndex]); if (ev && ev.wx && ev.wxFor === li && ev.next === li && (ev.rally || 'uru') === rallyIdOf(STAGES[stageIndex]) && ev.legs && (ev.legs.length || ev.season)) return ev.wx; } catch (e) { /* no session storage */ }
   return makePlan(f);
 })();
 const weatherKind = wxPlan.start, WINTER_NOW = WINTER[weatherKind]; // (28 Nov) a winter stage: snow / frozen / slush

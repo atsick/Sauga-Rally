@@ -213,7 +213,7 @@ export function createGarage(eventName) {
   // banners on the walls
   const bn = (tex, w, h, x, y, z, ry) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex })); p.position.set(x, y, z); p.rotation.y = ry; group.add(p); return p; };
   bn(bannerTex([eventName.toUpperCase(), 'SERVICE PARK'], '#141a22', '#f2c14e', '#c8352a'), 8, 2, 0, 5.6, -D / 2 + 0.3, 0);
-  bn(bannerTex(['GRAVEL ROAD', 'RALLY TEAM'], '#c8352a', '#ffffff'), 6, 1.5, W / 2 - 0.25, 3.6, -2, -Math.PI / 2);
+  bn(bannerTex(['SAUGA RALLY', 'TEAM'], '#c8352a', '#ffffff'), 6, 1.5, W / 2 - 0.25, 3.6, -2, -Math.PI / 2);
   bn(bannerTex(['ESTONIA', 'REAL ROADS · AGAINST THE CLOCK'], '#f2f0ea', '#1b232d', '#2f6ad0'), 6, 1.5, -W / 2 + 0.25, 3.6, 2, Math.PI / 2);
   // (28 Nov) the sponsors' vinyl banners and wall signs (adverts.js): all of them in one picture and one mesh, so one draw call
   const SP = { rehvivahetus: [0, 0, 1024], pank: [1024, 0, 1024], kraaviabiG: [0, 256, 1024], podrakindlustusG: [1024, 256, 1024], lembituG: [0, 512, 512], vastemoisaG: [512, 512, 512], saeveskiG: [1024, 512, 512], saunG: [1536, 512, 512] };
