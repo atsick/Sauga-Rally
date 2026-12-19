@@ -150,6 +150,12 @@ def step_build(d, root):
     G['grid'] = gp.pack_grid(g['E0'], g['N0'], g['cs'], {(j, i): dm / 10 for j, i, dm in g['cells']})
     # forest cover 16 m
     ca = ND['can']; byj = {}
+    # (step 92) the height-above-ground model includes the roofs: a 16 m cell whose centre is on a building is not forest (ERM at Raadi,
+    # 22 600 m2, grew a wood on its roof; the town's big blocks would too)
+    _bt = STRtree([shape(f['geometry']) for f in feats(E, LAYERS['buildings'])])
+    def _roof(J, I):
+        p = Point(I * 16 + 8, J * 16 + 8); return any(_bt.geometries[k].contains(p) for k in _bt.query(p))
+    ca['cells'] = [c for c in ca['cells'] if not _roof(c[0], c[1])]
     for J, I, cov, h in ca['cells']: byj.setdefault(J, {})[I] = gp.can_char(cov, h)
     rows = []
     for J in sorted(byj):
@@ -189,6 +195,7 @@ def step_build(d, root):
         t = str(prop(f, F['bld_type'])).lower()
         kind = 'ruin' if 'vare' in t or 'vundament' in t else 'shelter' if 'katusealune' in t else 'house' if any(w in t for w in HOUSE_WORDS) else 'out'
         hgt = float(prop(f, F['bld_height'], 0) or 0); fid = str(f.get('id', ''))
+        if fid in C.get('drop', []): continue  # (step 92) a landmark drawn by the game itself (cfg 'drop': ETAK ids), e.g. ERM on Tartu SS1
         roof = int(roofs.get(fid, -1)) if fid in roofs else 0x7a6a5e
         parts = list(g2.geoms) if isinstance(g2, MultiPolygon) else [g2]
         for part in parts:

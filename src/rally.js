@@ -300,7 +300,7 @@ export function createRally(o) {
   const totKm = stages.reduce((a, S) => a + (S.km || 0), 0);
   // (step 91) one line per rally of the championship: the rally of the loaded stage starts here, another one loads its first stage first
   const rallyLine = (R) => { const S = rallyStages(allStages, R.id), km = S.reduce((a, x) => a + (x.km || 0), 0);
-    return S.length ? [R.id === RALLY.id ? 'rally' : 'rally:' + R.id, R.name, `${R.place}: ${S.length} stages, ${km.toFixed(1)} km · one car, a service park before every stage`]
+    return S.length ? [R.id === RALLY.id ? 'rally' : 'rally:' + R.id, R.name, `${R.place}: ${S.length} stage${S.length === 1 ? "" : "s"}, ${km.toFixed(1)} km · one car, a service park before every stage`]
       : ['soon:' + R.id, R.name, `${R.place}: ${R.planned.length} stages (${R.planned.join(', ')}) · being built, not open yet`]; };
   const MAIN0 = RALLIES.map(rallyLine).concat([['champ', 'Championship', `${CHAMP_NAME}: points from ${RALLIES.map((R) => R.name).join(' and ')}`]]).concat([
     ['stage', 'Single stage', 'Practise one stage against the clock'], ['free', 'Free drive', 'Any stage, no clock: the hidden jumps, jump records, the old quarry'], ['garage', 'Garage', 'The cars: choose yours, car setup'],

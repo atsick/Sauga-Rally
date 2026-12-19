@@ -290,3 +290,27 @@ test('stage 6 (SS6 the final, Kildu-Suure-Jaani; 4 Dec: from open map data, 28 k
   for (let i = 0; i < W6.M; i++) for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) { const cx = Math.floor(R6.rx[i] / W6.TC) + a, cz = Math.floor(R6.rz[i] / W6.TC) + b, key = cx + ',' + cz; if (seen.has(key)) continue; seen.add(key); nt += W6.treesInCell(cx, cz).length; }
   assert.ok(nt > 3000, 'trees within ~35 m: ' + nt);
 });
+
+test('Rally Tartu SS1 Raadi (step 92, from open map data): from his Raadi pin across the airfield to ERM, the runway concrete drives as tarmac with no road ribbon over it, ERM in place and solid, every building off the road', () => {
+  const S = STAGES.find((q) => q.id === 'tartu1'), WT = createWorld(11, { stage: S }), RT = WT.road;
+  assert.equal(S.id, 'tartu1'); assert.equal(WT.closed, false);
+  assert.ok(Math.hypot((S.pts[0][0] - 58.4076111) * 111320, (S.pts[0][1] - 26.7536667) * 58400) < 60, 'starts at his Raadi pin');
+  assert.ok(Math.abs(S.km - WT.stage.finishS / 1000) < 0.01 && WT.L - WT.stage.finishS > 200, 'finish ' + WT.stage.finishS + ', road ' + WT.L.toFixed(0) + ' (the stop on the old runway, before ERM)');
+  assert.ok(S.splits.length === 2 && S.splits.every((s, k) => s > (k ? S.splits[k - 1] : 0) && s < S.finishS));
+  // the runway: paved either side of the road, tarmac to drive on well off the road (40 m out)
+  let onRunway = 0;
+  for (let i = Math.round(1700 / WT.DS); i < Math.round(2500 / WT.DS); i += 10) { const nx = -RT.tz[i], nz = RT.tx[i];
+    for (const off of [8, 25, 45]) { // (driven down the north lane: the runway is to the right, its heaps are gravel)
+      const x = RT.rx[i] + nx * off, z = RT.rz[i] + nz * off, p = WT.pavedAt(x, z), h = WT.sandAt(x, z); assert.ok(p || h, 'runway ' + off + ' m right of the road at ' + i * WT.DS); if (!WT.nearestTrack(x, z, WT.TW)) assert.equal(WT.surfaceAt(x, z), p ? SURF.TARMAC : SURF.GRAVEL); onRunway += p ? 1 : 0; } }
+  assert.ok(onRunway > 10);
+  assert.ok(!WT.pavedAt(RT.rx[Math.round(200 / WT.DS)] + 30, RT.rz[Math.round(200 / WT.DS)]), 'no concrete in the Raadi streets');
+  for (const [s, nm] of [[100, 'TARMAC'], [2000, 'TARMAC'], [4400, 'GRAVEL'], [5200, 'TARMAC']]) assert.equal(WT.roadSurfAt(s), SURF[nm], 'surface at ' + s);
+  // ERM: from the map, its low end by the old runway; solid
+  const E = WT.stage.erm; assert.ok(E && E.w === 71 && E.h === 15);
+  const [lE, lN] = geoDecode(S.geo).enOf(E.lx, E.lz); assert.ok(Math.hypot(lE - 660711.5, lN - 6476181) < 0.5);
+  for (const h of WT.houses) { const c = Math.cos(h.rot), sn = Math.sin(h.rot);
+    for (let i = 0; i < WT.M; i += 2) { const dx = RT.rx[i] - h.x, dz = RT.rz[i] - h.z; if (dx * dx + dz * dz > 6400) continue; const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      assert.ok(Math.hypot(Math.max(0, Math.abs(lx) - h.w / 2), Math.max(0, Math.abs(lz) - h.d / 2)) > WT.halfW, h.kind + ' on the road at s ' + i * WT.DS); } }
+  let g = 0; for (let i = 10; i < WT.M - 10; i++) g = Math.max(g, Math.abs(RT.ry[i + 10] - RT.ry[i - 10]) / 60);
+  assert.ok(g < 0.08, 'steepest grade ' + (g * 100).toFixed(1) + ' %');
+});

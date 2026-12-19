@@ -8,3 +8,9 @@ stages/*/data/*.tif
 stages/*/data/*.zip
 stages/*/data/dtm.json
 stages/*/data/ndsm.json
+# (step 91) Tartu stage work folders: the downloads and samples are refetched by tools/stagegeo/fetch_stage.py
+stages/t*/etak*.json
+stages/t*/tif/
+stages/t*/dtm.json
+stages/t*/ndsm.json
+stages/t*/villages.json

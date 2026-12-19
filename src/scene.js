@@ -391,7 +391,10 @@ export function createScene(world, renderer) {
     if (cv === 7) return [mix(WET, HAY, 0.3 * n), 0];
     return [mix(mix(GRASS_A, GRASS_B, n), HAY, smooth((N.n2(x / 130 + 40, z / 130 + 10) - 0.15) / 0.4) * 0.55), 0];
   }
+  const PAVED_C = lin(0x8d8b86), SAND_C = [lin(0xc9b48a), lin(0xa58f68)];
   function terrainColor(x, z, ny, mud, forest) {
+    if (world.pavedAt && world.pavedAt(x, z)) return [PAVED_C[0], PAVED_C[1], PAVED_C[2], 0]; // (step 92) the runway's concrete (the slabs on top: stagefx.js)
+    if (world.sandAt && world.sandAt(x, z)) { const c = SAND_C[(Math.floor(x * 0.3) + Math.floor(z * 0.37)) & 1]; return [c[0], c[1], c[2], 0]; } // its sand and gravel heaps
     let fieldAmt = 0;
     let c = mix(GRASS_A, GRASS_B, N.n2(x / 37 + 5, z / 37 - 9) * 0.5 + 0.5);
     const cv = world.coverAt ? world.coverAt(x, z) : -1;
@@ -697,6 +700,7 @@ export function createScene(world, renderer) {
   // ---------- road ribbon ----------
   const roadGroup = new THREE.Group();
   scene.add(roadGroup);
+  const PAVED = world.pavedAt || null; // (step 92) Tartu SS1's runway concrete (stagefx.js draws it)
   (function buildRoad() {
     const { rx, rz, ry, tx, tz } = world.road;
     const M = world.M, DS = world.DS, hw = world.halfW * ROAD_WIDTH_FACTOR;
@@ -727,7 +731,8 @@ export function createScene(world, renderer) {
         pos.set([rx[i] - nx * hw, y, rz[i] - nz * hw, rx[i] + nx * hw, y, rz[i] + nz * hw], k * 6);
         nrm.set([0, 1, 0, 0, 1, 0], k * 6);
         uv.set([0, v, 1, v], k * 4);
-        if (k < cnt - 1) { const p = k * 2; idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2); }
+        const j = (i + 1) % M, onSlab = PAVED && PAVED(rx[i], rz[i]) && PAVED(rx[j], rz[j]); // (step 92) over the runway concrete the slab is the road: no ribbon
+        if (k < cnt - 1 && !onSlab) { const p = k * 2; idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2); }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -862,7 +867,7 @@ export function createScene(world, renderer) {
         nrm.set([0, 1, 0, 0, 1, 0], k * 6);
         const v = k * world.DS / ROAD_TILE;
         uv.set([0.08, v, 0.92, v], k * 4);
-        if (k < n - 1 && k >= k0) { const p = k * 2; idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2); }
+        if (k < n - 1 && k >= k0 && !(PAVED && PAVED(T.x[k], T.z[k]) && PAVED(T.x[k + 1], T.z[k + 1]))) { const p = k * 2; idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2); }
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));

@@ -5,7 +5,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 mkdirSync('dist', { recursive: true });
 for (const rally of [false, true]) {
 const out = await build({
-  entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false,
+  entryPoints: ['src/main.js'], bundle: true, minify: !process.env.NOMIN, format: 'iife', write: false,
   target: 'es2020', legalComments: 'none', logLevel: 'warning', define: { __RALLY__: String(rally) },
 });
 const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');

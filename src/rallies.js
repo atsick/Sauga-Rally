@@ -7,7 +7,7 @@
 const URU = ['sauga1', 'sauga2', 'sauga3', 'sauga4', 'sauga5', 'sauga6'];
 export const RALLIES = [
   { id: 'uru', name: 'Uru Rally', place: 'Viljandimaa', sundayN: 2, planned: [] },
-  { id: 'tartu', name: 'Rally Tartu', place: 'Tartu', sundayN: 2, planned: ['Tartu (in town)', 'Raadi', 'Kõrveküla', 'Vahi', 'Lähte'] },
+  { id: 'tartu', name: 'Rally Tartu', place: 'Tartu', sundayN: 2, planned: ['Raadi', 'Vahi', 'Kõrveküla', 'Lähte', 'Tõravere', 'Tartu (in town)'] }, // (step 92: the six drafted routes, stages/tartu_plan)
 ];
 export const CHAMP_NAME = 'Sauga Rally';
 export const rallyIdOf = (S) => (S && S.rally) || (S && URU.includes(S.id) ? 'uru' : 'tartu');

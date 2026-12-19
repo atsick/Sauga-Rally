@@ -166,6 +166,31 @@ export function createWorld(seed = 11, opt = {}) {
   }
   const roadYAt = (idx, t) => ry[idx] + (ry[idx + 1 === M ? (open ? idx : 0) : idx + 1] - ry[idx]) * t;
   if (ST) stageG = stageGround({ rx, rz, ry, tx, tz, M, DS, ST, N, halfW });
+  // (step 92) wide paved ground beside the stage road (Tartu SS1: the Raadi runway, the old runway, the taxiways; ST.paved = [E0, N0,
+  // then triangles in half-metre map offsets]): drives as tarmac, grows no grass, drawn as concrete by stagefx.js. pavedAt = a 2 m grid.
+  let pavedTri = null, pavedAt = null, sandAt = null;
+  if (ST && ST.paved && ST.geo) {
+    const D = geoDecode(ST.geo);
+    const toXZ = (P) => { const n = (P.length - 2) / 2, T = new Float32Array(n * 2); for (let k = 0; k < n; k++) { const [x, z] = D.xzOf(P[0] + P[2 + k * 2] / 2, P[1] + P[3 + k * 2] / 2); T[k * 2] = x; T[k * 2 + 1] = z; } return T; };
+    pavedTri = toXZ(ST.paved); const sandTri = ST.pavedSand ? toXZ(ST.pavedSand) : new Float32Array(0);
+    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+    for (const T of [pavedTri, sandTri]) for (let k = 0; k < T.length; k += 2) { x0 = Math.min(x0, T[k]); x1 = Math.max(x1, T[k]); z0 = Math.min(z0, T[k + 1]); z1 = Math.max(z1, T[k + 1]); }
+    const PC = 2, nx = Math.ceil((x1 - x0) / PC) + 1, nz = Math.ceil((z1 - z0) / PC) + 1, G = new Uint8Array(nx * nz);
+    const mark = (T, val) => { for (let k = 0; k < T.length / 2; k += 3) { // each triangle: mark the cells whose centre is inside it (1 concrete, 2 a heap)
+      const ax = T[k * 2], az = T[k * 2 + 1], bx = T[k * 2 + 2], bz = T[k * 2 + 3], cx = T[k * 2 + 4], cz = T[k * 2 + 5];
+      const i0 = Math.floor((Math.min(ax, bx, cx) - x0) / PC), i1 = Math.floor((Math.max(ax, bx, cx) - x0) / PC), j0 = Math.floor((Math.min(az, bz, cz) - z0) / PC), j1 = Math.floor((Math.max(az, bz, cz) - z0) / PC);
+      const s0 = Math.sign((bx - ax) * (cz - az) - (bz - az) * (cx - ax)) || 1;
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const px = x0 + (i + 0.5) * PC, pz = z0 + (j + 0.5) * PC;
+        const e1 = (bx - ax) * (pz - az) - (bz - az) * (px - ax), e2 = (cx - bx) * (pz - bz) - (cz - bz) * (px - bx), e3 = (ax - cx) * (pz - cz) - (az - cz) * (px - cx);
+        if (e1 * s0 >= -0.5 && e2 * s0 >= -0.5 && e3 * s0 >= -0.5) G[i * nz + j] = val;
+      }
+    } };
+    mark(pavedTri, 1); mark(sandTri, 2);
+    const at = (x, z) => { const i = Math.floor((x - x0) / PC), j = Math.floor((z - z0) / PC); return i >= 0 && j >= 0 && i < nx && j < nz ? G[i * nz + j] : 0; };
+    pavedAt = (x, z) => at(x, z) === 1; sandAt = (x, z) => at(x, z) === 2;
+  }
+
   const rivers = stageG && stageG.river ? [stageG.river] : [];
   const ponds = stageG ? stageG.ponds : [];
   // (stage: land farther than this from the road is not built at all: no terrain chunks, no trees)
@@ -513,6 +538,7 @@ export function createWorld(seed = 11, opt = {}) {
       if (f.kind === 'quarry' && d < f.R * 1.05) return SURF.GRAVEL;
       if (f.kind === 'lake' && d < f.R * 1.1 && heightAt(x, z) < f.waterY + 0.25) return SURF.MUD;
     }
+    if (pavedAt) { const v = pavedAt(x, z) ? SURF.TARMAC : sandAt(x, z) ? SURF.GRAVEL : -1; if (v >= 0) return v; } // (step 92) the runway's concrete; its sand heaps
     if (GEO) return stageG.coverAt(x, z) === 7 ? SURF.MUD : SURF.GRASS; // (map data: only the wetlands are soft)
     if (N.n2(x / 35 + 300, z / 35 + 300) > 0.58) return SURF.MUD;
     return SURF.GRASS;
@@ -701,7 +727,7 @@ export function createWorld(seed = 11, opt = {}) {
   const inHouse = (x, z, m) => { const a = ogrid.get(key(Math.floor(x / OG), Math.floor(z / OG))); if (a) for (const o of a) { const h = o.house; if (!h) continue; const c = Math.cos(h.rot), sn = Math.sin(h.rot), dx = x - h.x, dz = z - h.z, lx = dx * c - dz * sn, lz = dx * sn + dz * c; if (Math.abs(lx) < h.w / 2 + m && Math.abs(lz) < h.d / 2 + m) return true; } return false; };
   function geoTreeCells() {
     geoTrees = new Map();
-    for (const [x, z, h] of stageG.geo.trees) { if (h < 2.5) continue; const k = key(Math.floor(x / TC), Math.floor(z / TC)); let a = geoTrees.get(k); if (!a) geoTrees.set(k, (a = [])); a.push([x, z, h]); }
+    for (const [x, z, h] of stageG.geo.trees) { if (h < 2.5 || (pavedAt && (pavedAt(x, z) || sandAt(x, z)))) continue; /* (step 92: none on the runway concrete) */ const k = key(Math.floor(x / TC), Math.floor(z / TC)); let a = geoTrees.get(k); if (!a) geoTrees.set(k, (a = [])); a.push([x, z, h]); }
   }
   function treesInCell(cx, cz) {
     const k = key(cx, cz);
@@ -886,6 +912,8 @@ export function createWorld(seed = 11, opt = {}) {
   }
   // (step 73) a church spire given in map coordinates ([E, N, h], SS6: Suure-Jaani church, the spot SS4 has it)
   if (stageInfo && ST.spireEN && ST.geo) { const [x, z] = geoDecode(ST.geo).xzOf(ST.spireEN[0], ST.spireEN[1]); stageInfo.spire = { x, z, h: ST.spireEN[2] }; }
+  // (step 92) ERM at Raadi (Tartu SS1): [E, N of the low end, E, N of the high end, width, height] -> stagefx.js draws it
+  if (stageInfo && ST.ermEN && ST.geo) { const D = geoDecode(ST.geo), [E1, N1, E2, N2, w, h] = ST.ermEN, [lx, lz] = D.xzOf(E1, N1), [hx, hz] = D.xzOf(E2, N2); stageInfo.erm = { lx, lz, hx, hz, w, h }; }
   // (step 73) a gate given in map coordinates ([E, N, dirE, dirN], SS6): its place and facing in this stage's frame
   if (stageInfo && ST.gateEN && ST.geo) { const D = geoDecode(ST.geo), [E, N, dE, dN] = ST.gateEN, [x, z] = D.xzOf(E, N), [x2, z2] = D.xzOf(E + dE * 5, N + dN * 5), l = Math.hypot(x2 - x, z2 - z) || 1; stageInfo.gateXZ = { x, z, tx: (x2 - x) / l, tz: (z2 - z) / l, y: heightAt(x, z) }; }
   const W = { // (step 36: named, so collideCircle can see W.hitLog)
@@ -894,7 +922,7 @@ export function createWorld(seed = 11, opt = {}) {
     spawn, villages, houses, poles,
     baseH, heightAt, surfaceAt, roadSurfAt, nearestRoad, roadYAt,
     tracks, TW, nearestTrack, openTrack, HIDE_IN, features, featureMask, waterAt, pois, crates, bumps, hiddenJumps, quarryGate,
-    treesInCell, TC, inHouse, collideCircle, addCollider, addWall, get extraColliders() { return extraCount; }, forestAt,
+    treesInCell, TC, inHouse, collideCircle, addCollider, addWall, get extraColliders() { return extraCount; }, forestAt, pavedTri, pavedAt, sandAt,
     N,
   };
   return W;

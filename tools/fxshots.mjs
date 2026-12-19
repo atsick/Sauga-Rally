@@ -11,7 +11,7 @@ const page = await browser.newPage(); await page.setViewport({ width: +(process.
 const logs = []; page.on('pageerror', (e) => logs.push('PAGEERROR ' + e.message)); page.on('console', (m) => { if (m.type() === 'error') logs.push('CONSOLE ' + m.text()); });
 await page.evaluateOnNewDocument(() => { try { localStorage.setItem('rally_radio', 'loop'); localStorage.setItem('rally_driver', 'Ats'); } catch (e) {} });
 const wq = wx === 'rain' ? 'weather=rain&rain=0.8' : 'weather=' + wx;
-await page.goto('file://' + html + '?q=low&' + wq + '&wchange=none&stage=' + st);
+await page.goto('file://' + html + '?q=low&' + wq + '&wchange=none&stage=' + st + (process.env.Q ? '&' + process.env.Q : ''));
 await page.waitForFunction(() => window.__game && window.__game.rally && document.getElementById('loading').classList.contains('hide'), { timeout: 900000, polling: 1000 });
 await wait(800);
 if (process.env.CAR) { await page.evaluate((n) => window.__game.setBody(n), process.env.CAR); await wait(500); } // (step 79: CAR=solarN)

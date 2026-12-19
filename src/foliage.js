@@ -753,7 +753,7 @@ export function createFoliage(world, colorAt, renderer) {
         if (world.nearestRoad(x, z, hw + 1.6)) continue;
         let near = false;
         for (const v of world.villages) if (Math.hypot(v.x - x, v.z - z) < 40) near = true;
-        if (near || world.waterAt(x, z) > -1e8) continue; // (not in a lake)
+        if (near || world.waterAt(x, z) > -1e8 || (world.pavedAt && (world.pavedAt(x, z) || world.sandAt(x, z)))) continue; // (not in a lake; step 92: not on the runway)
         const y = world.heightAt(x, z);
         if (r < 0.36) { // bush cluster
           const n = 4 + Math.floor(rnd() * 4), sz = 0.8 + rnd() * 1.0, tone = 0.7 + rnd() * 0.5;

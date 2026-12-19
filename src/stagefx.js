@@ -9,6 +9,7 @@ import { createHay, BALE, hayCredit } from './hay.js';
 import * as BARN from './models/barnold.js';
 import * as BRICK from './models/brickhouse.js';
 import { propGeometries, propTexture } from './propglb.js';
+import { mulberry32 } from './noise.js';
 
 // (step 80 / 81) the credit lines of the downloaded models on the stages (CC BY: shown in the menu's Credits)
 export const stageCredits = () => ((typeof __RALLY__ === 'undefined' || __RALLY__) ? [hayCredit + ' (the hay bales)', BARN.H.credit + ' (on SS2)', BRICK.H.credit + ' (on SS4)'] : []);
@@ -757,6 +758,13 @@ export function createStageFx(world, scene) {
       const side = b.dir > 0 ? 1 : -1, g = b.maxK > 1 / 22 ? squareWall(s - 2, side, 4 + Math.floor(hr() * 2)) : roundRow(s, side, 4 + Math.floor(hr() * 3));
       if (g.length >= 2) { groups.push(...g); used.push(s); sites++; }
     }
+    // (step 92) across the runway concrete the course is marked out with round bales either side, staggered every 40 m (as the real
+    // airfield super specials use bales and barriers): the road ribbon is not drawn on the slab, so the bales are the only edge
+    if (world.pavedAt) for (let s = startI * DS + 60; s < finI * DS - 30; s += 40) {
+      const c = posAt(s, 1, 0); if (!world.pavedAt(c.x, c.z)) continue;
+      for (const side of [-1, 1]) { const p = posAt(s + (side > 0 ? 20 : 0), side, hw + 1.6 + BALE.round.r); if (!world.pavedAt(p.x, p.z)) continue;
+        items.push({ type: 'round', x: p.x, y: world.heightAt(p.x, p.z) - 0.04, z: p.z, rot: p.rot + (hr() - 0.5) * 0.1 }); groups.push([items.length - 1]); }
+    }
     if (items.length && (typeof __RALLY__ === 'undefined' || __RALLY__)) { // (the open-world build leaves the hay model out)
       hay = createHay(group, items); hay.sites = sites; hay.dbg = DBG;
       if (world.breakables) for (const col of groups) { const it = items[col[0]];
@@ -766,6 +774,63 @@ export function createStageFx(world, scene) {
     function fixPiece(p, col) { // the top bale of a column rides along with the bottom one (its own place relative to it)
       const b0 = items[col[0]]; for (let n = 1; n < col.length; n++) { const c = p.children[p.children.length - col.length + n], it = items[col[n]];
         const dx = it.x - b0.x, dz = it.z - b0.z, cr = Math.cos(-b0.rot), sr = Math.sin(-b0.rot); c.position.set(dx * cr + dz * sr, it.y - b0.y, -dx * sr + dz * cr); c.rotation.set(0, it.rot - b0.rot, 0); } return p; }
+  }
+  // ---------- (step 92) wide concrete beside the road: Tartu SS1's runway (80 m), old runway (70 m) and taxiways (world.pavedTri) ----------
+  // Cast-in-place slabs 7.5 m square with dark joints, tyre marks and patches; one mesh, drawn over the ground and the road ribbon
+  // (polygonOffset -6 beats the ribbon's -4: the runway is one surface, the road is only the line the stage takes across it).
+  if (world.pavedTri) {
+    const T = world.pavedTri, n = T.length / 2, pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), nrm = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) { const x = T[k * 2], z = T[k * 2 + 1]; pos[k * 3] = x; pos[k * 3 + 1] = world.heightAt(x, z) + 0.025; pos[k * 3 + 2] = z; uv[k * 2] = x / 15; uv[k * 2 + 1] = z / 15; nrm[k * 3 + 1] = 1; }
+    for (let k = 0; k < n; k += 3) { // (wind every triangle face-up)
+      const ax = pos[k * 3], az = pos[k * 3 + 2], bx = pos[k * 3 + 3], bz = pos[k * 3 + 5], cx = pos[k * 3 + 6], cz = pos[k * 3 + 8];
+      if ((bx - ax) * (cz - az) - (bz - az) * (cx - ax) > 0) for (const a of [pos, uv]) { const w = a === pos ? 3 : 2; for (let c = 0; c < w; c++) { const t = a[(k + 1) * w + c]; a[(k + 1) * w + c] = a[(k + 2) * w + c]; a[(k + 2) * w + c] = t; } }
+    }
+    const cv = document.createElement('canvas'); cv.width = cv.height = 512; const g = cv.getContext('2d'), pr = mulberry32(91);
+    g.fillStyle = '#9a9790'; g.fillRect(0, 0, 512, 512);
+    for (let k = 0; k < 9000; k++) { const v = 120 + Math.floor(pr() * 60); g.fillStyle = `rgba(${v},${v - 2},${v - 6},${0.05 + pr() * 0.08})`; g.fillRect(pr() * 512, pr() * 512, 1 + pr() * 3, 1 + pr() * 3); } // grit
+    for (let k = 0; k < 4; k++) { const sx = (k % 2) * 256, sy = (k >> 1) * 256, v = -8 + pr() * 16; g.fillStyle = `rgba(${v > 0 ? 255 : 0},${v > 0 ? 255 : 0},${v > 0 ? 250 : 0},${Math.abs(v) / 120})`; g.fillRect(sx, sy, 256, 256); } // each slab its own shade
+    for (let k = 0; k < 40; k++) { g.fillStyle = `rgba(40,38,34,${0.03 + pr() * 0.06})`; g.beginPath(); g.ellipse(pr() * 512, pr() * 512, 8 + pr() * 40, 4 + pr() * 20, pr() * 3, 0, 6.283); g.fill(); } // oil and water stains
+    g.strokeStyle = 'rgba(30,28,25,0.22)'; g.lineWidth = 7; for (let k = 0; k < 3; k++) { g.beginPath(); const y0 = 120 + pr() * 280; g.moveTo(0, y0); g.bezierCurveTo(170, y0 + (pr() - 0.5) * 60, 340, y0 + (pr() - 0.5) * 60, 512, y0); g.stroke(); } // old tyre marks
+    g.strokeStyle = 'rgba(25,24,22,0.75)'; g.lineWidth = 3; for (const o of [1.5, 256, 510.5]) { g.beginPath(); g.moveTo(o, 0); g.lineTo(o, 512); g.moveTo(0, o); g.lineTo(512, o); g.stroke(); } // the joints (tar-filled)
+    g.strokeStyle = 'rgba(35,33,30,0.35)'; g.lineWidth = 1; for (let k = 0; k < 6; k++) { g.beginPath(); let x = pr() * 512, y = pr() * 512; g.moveTo(x, y); for (let j = 0; j < 6; j++) { x += (pr() - 0.5) * 40; y += (pr() - 0.5) * 40; g.lineTo(x, y); } g.stroke(); } // hairline cracks
+    const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const gm = new THREE.BufferGeometry(); gm.setAttribute('position', new THREE.BufferAttribute(pos, 3)); gm.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); gm.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); gm.computeBoundingSphere();
+    const slab = new THREE.Mesh(gm, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.93, metalness: 0, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
+    slab.receiveShadow = true; slab.name = 'paved'; group.add(slab);
+  }
+  // ---------- (step 92) the Estonian National Museum (ERM) at Raadi, at the finish of Tartu SS1 (world.stage.erm, from `ermEN`) ----------
+  // 356 x 71 m: the roof is the old runway rising out of the ground, from its low end (where the runway meets it) to 15 m over the glass
+  // front at the far end, with a canopy over it; long glass sides printed with a pale pattern, a dark metal roof. ETAK's footprint (the
+  // generic house is dropped, cfg 'drop'); solid along its outline.
+  if (st && st.erm) {
+    const E = st.erm, ux = E.hx - E.lx, uz = E.hz - E.lz, L = Math.hypot(ux, uz), ax = ux / L, az = uz / L, nx = -az, nz = ax, hw2 = E.w / 2;
+    let y0 = 1e9; for (const f of [0, 0.5, 1]) for (const sd of [-1, 1]) y0 = Math.min(y0, world.heightAt(E.lx + ux * f + nx * hw2 * sd, E.lz + uz * f + nz * hw2 * sd));
+    const H = (f) => 0.4 + (E.h - 0.4) * Math.pow(f, 0.85), SEG = 12, over = 7;
+    const mk = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+    const glassT = mk(256, 256, (g) => { const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#8fa3ad'); gr.addColorStop(1, '#4e5f69'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+      g.fillStyle = 'rgba(235,240,240,0.16)'; for (let y = 8; y < 256; y += 16) for (let x = (y / 16 % 2) * 8; x < 256; x += 16) g.fillRect(x, y, 5, 5); // the printed pattern on the glass
+      g.fillStyle = '#c9cdcf'; for (let x = 0; x < 256; x += 64) g.fillRect(x, 0, 4, 256); g.fillRect(0, 0, 256, 5); g.fillRect(0, 128, 256, 4); }); // mullions every 1.5 m, transoms
+    const roofT = mk(256, 256, (g) => { g.fillStyle = '#80868a'; g.fillRect(0, 0, 256, 256); for (let x = 0; x < 256; x += 16) { g.fillStyle = 'rgba(20,22,24,0.45)'; g.fillRect(x, 0, 2, 256); g.fillStyle = 'rgba(190,195,198,0.12)'; g.fillRect(x + 2, 0, 1, 256); } // standing seams
+      g.fillStyle = 'rgba(160,185,200,0.55)'; g.fillRect(96, 0, 40, 256); }); // a skylight strip along the roof
+    const gp = [], guv = [], rp = [], ruv = [];
+    const gy = (f) => Math.max(world.heightAt(E.lx + ux * f + nx * hw2, E.lz + uz * f + nz * hw2), world.heightAt(E.lx + ux * f - nx * hw2, E.lz + uz * f - nz * hw2), world.heightAt(E.lx + ux * f, E.lz + uz * f));
+    const P = (f, sd, h) => [E.lx + ux * f + nx * hw2 * sd, (h < 0 ? y0 : gy(Math.min(1, f))) + h, E.lz + uz * f + nz * hw2 * sd]; // (the roof rises from the ground under it; the walls go down to the lowest ground)
+    const quad = (A, B, C, D, arr, uvs, u0, v0, u1, v1) => { arr.push(...A, ...B, ...C, ...A, ...C, ...D); uvs.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1); };
+    for (let k = 0; k < SEG; k++) {
+      const f0 = k / SEG, f1 = (k + 1) / SEG, d0 = f0 * L / 6, d1 = f1 * L / 6;
+      quad(P(f0, -1, -1), P(f1, -1, -1), P(f1, -1, H(f1)), P(f0, -1, H(f0)), gp, guv, d0, -1 / 6, d1, H(f1) / 6); // the glass sides (6 m a texture tile)
+      quad(P(f1, 1, -1), P(f0, 1, -1), P(f0, 1, H(f0)), P(f1, 1, H(f1)), gp, guv, d1, -1 / 6, d0, H(f0) / 6);
+      quad(P(f0, -1, H(f0) + 0.4), P(f1, -1, H(f1) + 0.4), P(f1, 1, H(f1) + 0.4), P(f0, 1, H(f0) + 0.4), rp, ruv, 0, d0 * 6 / 16, E.w / 16, d1 * 6 / 16); // the roof
+    }
+    const fe = 1 + over / L; // the canopy past the glass front, and the front itself
+    quad(P(1, -1, H(1) + 0.4), P(fe, -1, H(1) + 0.8), P(fe, 1, H(1) + 0.8), P(1, 1, H(1) + 0.4), rp, ruv, 0, 0, E.w / 16, over / 16);
+    quad(P(1, -1, -1), P(1, 1, -1), P(1, 1, H(1)), P(1, -1, H(1)), gp, guv, 0, -1 / 6, E.w / 6, H(1) / 6);
+    quad(P(1, -1, H(1)), P(1, 1, H(1)), P(1, 1, H(1) + 0.4), P(1, -1, H(1) + 0.4), rp, ruv, 0, 0, E.w / 16, 0.03); // (the roof's edge)
+    const mesh = (arr, uvs, mt) => { const gm = new THREE.BufferGeometry(); gm.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); gm.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); gm.computeVertexNormals(); const m = new THREE.Mesh(gm, mt); m.castShadow = m.receiveShadow = true; group.add(m); return m; };
+    mesh(gp, guv, new THREE.MeshStandardMaterial({ map: glassT, roughness: 0.18, metalness: 0.35, envMapIntensity: 1.4, side: THREE.DoubleSide }));
+    mesh(rp, ruv, new THREE.MeshStandardMaterial({ map: roofT, roughness: 0.55, metalness: 0.5, side: THREE.DoubleSide }));
+    const C = [P(0, -1, 0), P(1, -1, 0), P(1, 1, 0), P(0, 1, 0)];
+    if (world.addWall) for (let k = 0; k < 4; k++) { const a = C[k], b = C[(k + 1) % 4]; world.addWall(a[0], a[2], b[0], b[2], 0.6); }
   }
   return { group, startLights, crowdSpots, heroes, hay, landmarks, get furniture() { return furniture; }, update(dt, cx, cz, vx, vz) { if (hay && cx !== undefined) hay.update(cx, cz); if (cx !== undefined) for (const m of landmarks) m.visible = Math.hypot(m.position.x - cx, m.position.z - cz) < 700; uT.value += dt; hu.uTime.value += dt; if (cx !== undefined) hu.uCar.value.set(cx, 0, cz); if (vx !== undefined) hu.uCarV.value.set(vx, 0, vz); } };
 }
