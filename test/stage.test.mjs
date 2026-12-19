@@ -314,3 +314,19 @@ test('Rally Tartu SS1 Raadi (step 92, from open map data): from his Raadi pin ac
   let g = 0; for (let i = 10; i < WT.M - 10; i++) g = Math.max(g, Math.abs(RT.ry[i + 10] - RT.ry[i - 10]) / 60);
   assert.ok(g < 0.08, 'steepest grade ' + (g * 100).toFixed(1) + ' %');
 });
+test('Rally Tartu SS2 Vahi (step 93): from his Vahi pin to Kõrveküla school, tarmac - gravel - tarmac, the 4-storey blocks are library models with their colliders, the map signs, every building off the road', () => {
+  const S = STAGES.find((q) => q.id === 'tartu2'), WT = createWorld(11, { stage: S }), RT = WT.road;
+  assert.equal(WT.closed, false);
+  assert.ok(Math.hypot((S.pts[0][0] - 58.41365) * 111320, (S.pts[0][1] - 26.701577) * 58400) < 60, 'starts at his Vahi pin');
+  const L = S.pts[S.pts.length - 1]; assert.ok(Math.hypot((L[0] - 58.4240093) * 111320, (L[1] - 26.7634715) * 58400) < 120, 'ends at Kõrveküla school');
+  assert.ok(Math.abs(S.km - WT.stage.finishS / 1000) < 0.01 && WT.L - WT.stage.finishS > 150, 'finish ' + WT.stage.finishS + ', road ' + WT.L.toFixed(0));
+  for (const [s, nm] of [[600, 'TARMAC'], [3000, 'GRAVEL'], [7000, 'GRAVEL'], [8600, 'TARMAC']]) assert.equal(WT.roadSurfAt(s), SURF[nm], 'surface at ' + s);
+  const lib = WT.houses.filter((h) => h.lib); assert.ok(lib.length >= 2 && lib.length <= 12, lib.length + ' library blocks');
+  for (const h of lib) { assert.ok(h.lib.L >= 30 && h.lib.D <= 16 && h.lib.Ht >= 11); assert.ok(WT.collideCircle(h.x, h.z, 1.0), 'block solid'); }
+  assert.ok(WT.stage.shelters && WT.stage.signs.some((g) => g[2] === 'asula' && g[3] === 'Kõrveküla'), 'Kõrveküla town sign'); // (the school's bus stop lies past the finish)
+  for (const h of WT.houses) { const c = Math.cos(h.rot), sn = Math.sin(h.rot);
+    for (let i = 0; i < WT.M; i += 2) { const dx = RT.rx[i] - h.x, dz = RT.rz[i] - h.z; if (dx * dx + dz * dz > 6400) continue; const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      assert.ok(Math.hypot(Math.max(0, Math.abs(lx) - h.w / 2), Math.max(0, Math.abs(lz) - h.d / 2)) > WT.halfW, h.kind + ' on the road at s ' + i * WT.DS); } }
+  let g = 0; for (let i = 10; i < WT.M - 10; i++) g = Math.max(g, Math.abs(RT.ry[i + 10] - RT.ry[i - 10]) / 60);
+  assert.ok(g < 0.1, 'steepest grade ' + (g * 100).toFixed(1) + ' %');
+});

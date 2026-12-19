@@ -36,7 +36,7 @@ export function createWorld(seed = 11, opt = {}) {
   if (ST) {
     const sr = stageRoad(ST, DS, N);
     M = sr.M; L = sr.L; rx = sr.rx; rz = sr.rz; stageRy = sr.ry;
-    stageInfo = { lines: ST.lines || [], id: ST.id, name: ST.name, short: ST.short, place: ST.place, finishS: sr.finishS, splits: ST.splits.slice(), startS: ST.startS, gate: ST.gate, tower: ST.tower || null, chimney: ST.chimney || null, spire: ST.spire || null, houseCell: ST.houseCell || 0, geo: !!ST.geo, crowds: ST.crowds || [], ads: ST.ads || [], hour: ST.hour, mist: ST.mist || 0, lamps: !!ST.lamps, light: ST.light || '', marshals: ST.marshals || [], walls: ST.walls || [], railx: ST.railx || 0, gateXZ: null, signs: ST.signs || [], title: ST.title || (ST.short + ' ' + ST.name) };
+    stageInfo = { lines: ST.lines || [], id: ST.id, name: ST.name, short: ST.short, place: ST.place, finishS: sr.finishS, splits: ST.splits.slice(), startS: ST.startS, gate: ST.gate, tower: ST.tower || null, chimney: ST.chimney || null, spire: ST.spire || null, houseCell: ST.houseCell || 0, geo: !!ST.geo, crowds: ST.crowds || [], ads: ST.ads || [], hour: ST.hour, mist: ST.mist || 0, lamps: !!ST.lamps, shelters: !!ST.shelters, light: ST.light || '', marshals: ST.marshals || [], walls: ST.walls || [], railx: ST.railx || 0, gateXZ: null, signs: ST.signs || [], title: ST.title || (ST.short + ' ' + ST.name) };
   } else {
   const ph = [], harm = [[2, 0.2], [3, 0.11], [5, 0.06], [8, 0.03], [34, 11], [58, 4.5], [89, 1.6]];
   for (let i = 0; i < harm.length; i++) ph.push(rnd() * Math.PI * 2);

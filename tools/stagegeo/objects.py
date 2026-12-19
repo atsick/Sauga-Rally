@@ -43,6 +43,12 @@ for S in ST:
     for a, b, nm in crossings(wfs(['baasandmed:ehak_asustus'], bb)):
         nm = nm.replace(' küla', '').replace(' linn', '').replace(' alevik', '').replace(' alev', '')
         if a > 30 and not any(abs(a - d[0]) < 80 for d in dense): signs.append([round(a + 8)] + [-1, 'village', nm])
+    # (step 93) one town limit where the road runs along its edge: pieces of the same place closer than 150 m are one stretch, a corner clipped under 60 m none
+    mg = []
+    for a, b, nm in dense:
+        if mg and mg[-1][2] == nm and a - mg[-1][1] < 150: mg[-1][1] = max(mg[-1][1], b)
+        else: mg.append([a, b, nm])
+    dense = [tuple(m) for m in mg if m[1] - m[0] >= 60]
     for a, b, nm in dense:
         nm = nm.replace(' linn', '').replace(' alevik', '').replace(' alev', '').replace(' küla', '')
         if a > 30: signs.append([round(a + 4), -1, 'asula', nm])

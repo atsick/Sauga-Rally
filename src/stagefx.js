@@ -10,9 +10,12 @@ import * as BARN from './models/barnold.js';
 import * as BRICK from './models/brickhouse.js';
 import { propGeometries, propTexture } from './propglb.js';
 import { mulberry32 } from './noise.js';
+import { libInstances, libCut } from './libmodel.js';
+import * as PANEL5 from './models/lib/panel5.js';
+import * as BUSSTOP from './models/lib/busstop.js';
 
 // (step 80 / 81) the credit lines of the downloaded models on the stages (CC BY: shown in the menu's Credits)
-export const stageCredits = () => ((typeof __RALLY__ === 'undefined' || __RALLY__) ? [hayCredit + ' (the hay bales)', BARN.H.credit + ' (on SS2)', BRICK.H.credit + ' (on SS4)'] : []);
+export const stageCredits = () => ((typeof __RALLY__ === 'undefined' || __RALLY__) ? [hayCredit + ' (the hay bales)', BARN.H.credit + ' (on SS2)', BRICK.H.credit + ' (on SS4)', BUSSTOP.H.credit + ' (the bus shelters, Rally Tartu)', PANEL5.H.credit + ' (the five-storey blocks, Rally Tartu)'] : []);
 export function createStageFx(world, scene) {
   const R = world.road, DS = world.DS, M = world.M, hw = world.halfW;
   const at = (s) => Math.max(0, Math.min(M - 1, Math.round(s / DS)));
@@ -293,15 +296,27 @@ export function createStageFx(world, scene) {
     }
     fm.box(x + tx * 0.05 * away, y + top / 2, z + tz * 0.05 * away, 0.07, top, 0.07, 0, 0x8a8a8a); signCount++;
   };
+  // (step 93, Rally Tartu: stage `shelters`) the town's bus shelter beside the stop sign, 5 m on, open side to the road (his Sketchfab model, libmodel.js)
+  const shelters = [];
+  const shelterAt = (i, side) => {
+    const j = Math.min(M - 3, i + Math.round(5 / DS)), [lx, lz] = L(j), off = hw + 3.4;
+    let x = R.rx[j] + lx * side * off, z = R.rz[j] + lz * side * off;
+    for (let k = 0; k < 4 && world.nearestRoad(x, z, hw + 1.6); k++) { x += lx * side * 0.8; z += lz * side * 0.8; }
+    const rot = Math.atan2(-lx * side, -lz * side), c = Math.cos(rot), sn = Math.sin(rot), w = 1.3, b = -0.45; // (back wall: 0.45 m behind the centre)
+    shelters.push({ x, y: world.heightAt(x, z) - 0.05, z, rot });
+    world.addWall(x - c * w + sn * b, z + sn * w + c * b, x + c * w + sn * b, z - sn * w + c * b, 0.12);
+  };
   for (const [s, side0, kind, text] of RS) {
     const i = at(s); if (i < 2 || i > M - 3 || nearArch(i)) continue;
     const side = side0 > 0 ? 1 : -1, pr = plateRect[kind + '|' + text];
     const nw = Math.min(2.0, 0.5 + 0.085 * text.length);
     if (kind === 'bus') roadSign(i, side, hw + 2.2, [[0.6, 0.6, 2.15, rect(0, 1280, 128, 128)]].concat(pr ? [[Math.min(1.2, nw * 0.6), 0.22, 1.7, pr]] : []));
+    if (kind === 'bus' && world.stage.shelters) shelterAt(i, side);
     else if (kind === 'giveway') roadSign(i, side, hw + 2.0, [[0.8, 0.8, 1.9, rect(128, 1280, 128, 128)]]);
     else if (kind === 'keepright') roadSign(i, side, hw + 1.4, [[0.5, 0.5, 1.2, rect(0, 1408, 128, 128)]]);
     else if (pr) roadSign(i, side, hw + 2.3, [[nw, 0.5, 2.0, pr]]);
   }
+  if (shelters.length && (typeof __RALLY__ === 'undefined' || __RALLY__)) libInstances(BUSSTOP, shelters, group);
   // ---------- advert boards (stage note `ads`: [s, side, key], side +1 left / -1 right) ----------
   // Real ones stand well off the road, past the ditch, square to the oncoming traffic and turned a little towards the road so they can be
   // read. Each kind is built the way that kind is in the country: old painted plank boards on two wooden posts, a plywood sign wired to a
@@ -724,6 +739,18 @@ export function createStageFx(world, scene) {
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t.map, alphaMap: t.alphaMap, alphaTest: t.alphaMap ? 0.5 : 0, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }));
     m.position.set(h.x, h.y - 0.05, h.z); m.rotation.y = h.rot; m.castShadow = true; m.receiveShadow = true; m.name = 'landmark_' + h.glb; m.visible = false;
     group.add(m); landmarks.push(m);
+  }
+  // ---------- (step 93, Rally Tartu) the Soviet panel blocks (houses with `lib`, stagegeo.js): his Sketchfab 5-storey block cut to each one's
+  // length and storeys (libCut: sections and floors taken out), as many InstancedMeshes as there are different cuts x the model's 4 parts
+  if (typeof __RALLY__ === 'undefined' || __RALLY__) {
+    const byCut = new Map();
+    for (const h of world.houses) {
+      if (!h.lib) continue;
+      const m = libCut(PANEL5, h.lib.L, 13.4, 0, h.lib.Ht, 2.4, 7.4);
+      if (!byCut.has(m)) byCut.set(m, []);
+      byCut.get(m).push({ x: h.x, y: h.y - 0.3, z: h.z, rot: h.lib.rot, s: [h.lib.D / PANEL5.H.size[0], 1, 1] });
+    }
+    for (const [m, items] of byCut) libInstances(m, items, group);
   }
   // ---------- (4 Dec, step 80) HAY BALES where a real rally puts them: on the OUTSIDE of the bends you come into fast (a straight-ish run of
   // 80 m, nothing under R 80, before a bend under R 90 turning at least 23 degrees), along the exit from the apex on, a row of 4-6 big round bales lying on their sides, their flat ends
