@@ -122,6 +122,39 @@ function stoneTexture() {
   });
 }
 
+// (step 97, town stages) lime plaster: soft mottled render with a faint trowel grain, white-ish so the vertex colour carries the paint
+function plasterTexture() {
+  return canvasTex(256, 256, (g) => {
+    const r = rngFor(97);
+    g.fillStyle = 'rgb(228,226,220)'; g.fillRect(0, 0, 256, 256);
+    for (let k = 0; k < 260; k++) {
+      const x = r() * 256, y = r() * 256, rr = 6 + r() * 26, t = 0.9 + r() * 0.12;
+      for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) { g.fillStyle = `rgba(${Math.round(236 * t)},${Math.round(232 * t)},${Math.round(224 * t)},0.18)`; g.beginPath(); g.arc(x + dx, y + dy, rr, 0, 6.2832); g.fill(); }
+    }
+    const img = g.getImageData(0, 0, 256, 256), d = img.data;
+    for (let i = 0; i < d.length; i += 4) { const n = 0.93 + r() * 0.1; d[i] *= n; d[i + 1] *= n; d[i + 2] *= n; }
+    g.putImageData(img, 0, 0);
+  });
+}
+
+// (step 97) a town building's row of windows: one bay per tile (a tall two-sash window with a white frame, a moulded lintel and a sill),
+// transparent between them, so ONE quad per floor and wall carries all its windows (u repeats along the wall); emissive twin for night
+function windowStripTextures() {
+  const mk = (night) => canvasTex(256, 256, (g) => {
+    g.clearRect(0, 0, 256, 256);
+    const x0 = 70, x1 = 186, y0 = 30, y1 = 214, r = rngFor(night ? 7 : 8);
+    if (night) { const gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, 'rgb(255,214,150)'); gr.addColorStop(1, 'rgb(190,130,70)'); g.fillStyle = gr; g.fillRect(x0, y0, x1 - x0, y1 - y0); return; }
+    g.fillStyle = 'rgb(236,233,226)'; g.fillRect(x0 - 14, y0 - 22, x1 - x0 + 28, 14); g.fillRect(x0 - 10, y1 + 2, x1 - x0 + 20, 10); // lintel moulding, sill
+    g.fillStyle = 'rgb(238,236,230)'; g.fillRect(x0 - 9, y0 - 8, x1 - x0 + 18, y1 - y0 + 12); // frame
+    const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, 'rgb(58,70,82)'); gr.addColorStop(0.55, 'rgb(30,36,44)'); gr.addColorStop(1, 'rgb(70,82,92)');
+    g.fillStyle = gr; g.fillRect(x0, y0, x1 - x0, y1 - y0); // glass with the sky's reflection
+    g.fillStyle = 'rgba(200,215,230,0.16)'; g.beginPath(); g.moveTo(x0, y0 + 40); g.lineTo(x0 + 50, y0); g.lineTo(x0 + 80, y0); g.lineTo(x0, y0 + 90); g.fill();
+    if (r() < 2) { g.fillStyle = 'rgba(232,226,210,0.55)'; g.fillRect(x0 + 4, y0 + 4, 22, y1 - y0 - 8); g.fillRect(x1 - 26, y0 + 4, 22, y1 - y0 - 8); } // curtains
+    g.fillStyle = 'rgb(238,236,230)'; g.fillRect((x0 + x1) / 2 - 4, y0, 8, y1 - y0); g.fillRect(x0, y0 + 58, x1 - x0, 7); // mullion + transom
+  });
+  return { color: mk(false), emissive: mk(true) };
+}
+
 // window atlas, 4 tiles of 256: 0 plain, 1 curtains, 2 warm interior, 3 door. Emissive twin lights the interiors at night.
 function windowTextures() {
   const T = 256;
@@ -204,19 +237,22 @@ const TILE_ROOFS = [0x3f3c3c, 0x8b3a2a, 0x5a4a3a];
 const METAL_ROOFS = [0x6a3a2c, 0x4a5058, 0x32373b, 0x5a6b50];
 
 export function createHouses(world) {
-  const plank = plankTexture(), roofT = roofTileTexture(), roofM = roofMetalTexture(), stone = stoneTexture(), win = windowTextures();
+  const strip = windowStripTextures(), plaster = plasterTexture(), plank = plankTexture(), roofT = roofTileTexture(), roofM = roofMetalTexture(), stone = stoneTexture(), win = windowTextures();
   const std = (map, extra) => new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.88, metalness: 0, side: THREE.DoubleSide, ...extra });
   const wallMat = std(plank, { bumpMap: plank, bumpScale: 1.6 });
   const tileMat = std(roofT, { bumpMap: roofT, bumpScale: 2.2, roughness: 0.8 });
   const metalMat = std(roofM, { roughness: 0.42, metalness: 0.35 });
   const stoneMat = std(stone, { bumpMap: stone, bumpScale: 2.0, roughness: 0.95 });
+  const plasterMat = std(plaster, { bumpMap: plaster, bumpScale: 0.6, roughness: 0.92 });
+  for (const t of [strip.color, strip.emissive]) { t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; }
+  const stripMat = std(strip.color, { roughness: 0.35, alphaTest: 0.5, emissiveMap: strip.emissive, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const winMat = std(win.color, { roughness: 0.3, emissiveMap: win.emissive, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
-  const wallB = new MB(), tileB = new MB(), metalB = new MB(), stoneB = new MB(), winB = new MB();
+  const wallB = new MB(), tileB = new MB(), metalB = new MB(), stoneB = new MB(), winB = new MB(), plasterB = new MB(), stripB = new MB();
   // (27 Nov) a map-data stage has a thousand buildings: the small parts (trim boards, porch, chimney cap, attic windows, mailbox, firewood)
   // go into their own builders, so the pieces far from the camera can be drawn without them (scene.js swaps a piece's full / plain copy at LOD_D)
   const lod = !!(world.stage && world.stage.geo);
-  const wallD = lod ? new MB() : wallB, tileD = lod ? new MB() : tileB, metalD = lod ? new MB() : metalB, stoneD = lod ? new MB() : stoneB, winD = lod ? new MB() : winB;
+  const wallD = lod ? new MB() : wallB, tileD = lod ? new MB() : tileB, metalD = lod ? new MB() : metalB, stoneD = lod ? new MB() : stoneB, winD = lod ? new MB() : winB, plasterD = lod ? new MB() : plasterB;
 
   for (const h of world.houses) {
     if (h.glb || h.lib) continue; // (step 93: h.lib = a library block, drawn by stagefx.js) // (step 81: his downloaded barn / brick house: drawn by stagefx.js from the models)
@@ -228,13 +264,16 @@ export function createHouses(world) {
     const paintIdx = h.barn || hp < 0.45 ? 1 : (h.style + (hp > 0.75 ? 3 : 0)) % WALLS.length; // Falu red is the most common farm colour
     const jit = () => 0.94 + rnd() * 0.12;
     // (rally stages: h.kind 'start' = the start house, 'flats' = two-storey brick apartment block, 'shed' = a plain woodshed; h.paint / h.roof override colours)
-    const K = h.kind || 'house', flats = K === 'flats', startH = K === 'start';
-    const paint = lin(h.paint !== undefined ? h.paint : flats ? 0x8e4632 : startH ? 0xd6b65a : K === 'shed' ? 0x6a4a38 : WALLS[paintIdx]).map((v) => v * jit());
+    // (step 97) 'town' = a plastered town building (Rally Tartu SS6): h.floors storeys of 3.2 m, low hip roof, windows on every wall and floor,
+    // a string course over the ground floor, the door flush in the wall; Tartu's pastel render colours
+    const K = h.kind || 'house', flats = K === 'flats', startH = K === 'start', town = K === 'town', hip = flats || town;
+    const TOWNC = [0xe6d49a, 0xd9be80, 0xebe6da, 0xdcb7a2, 0xbcc6c8, 0xcfd5b4, 0xd8a878, 0xe4dcc6, 0xc9b9a0];
+    const paint = lin(h.paint !== undefined ? h.paint : town ? TOWNC[Math.floor(hp * 997) % TOWNC.length] : flats ? 0x8e4632 : startH ? 0xd6b65a : K === 'shed' ? 0x6a4a38 : WALLS[paintIdx]).map((v) => v * jit());
     const trim = lin(0xefece4);
     const dirt = (k) => paint.map((v) => v * k);
     const metalRoof = h.barn || h.style >= 2;
-    const roofHex = h.roof !== undefined ? h.roof : startH ? 0x8a5546 : flats ? 0x9a5a4c : null;
-    const metalR = startH ? true : flats ? true : metalRoof;
+    const roofHex = h.roof !== undefined ? h.roof : startH ? 0x8a5546 : flats ? 0x9a5a4c : town ? 0x4a4e52 : null;
+    const metalR = startH ? true : hip ? true : metalRoof;
     const roofCol = (roofHex !== null ? lin(roofHex) : metalR ? lin(METAL_ROOFS[h.barn ? 2 : h.style - 2 + (rnd() < 0.5 ? 0 : 1)]) : lin(TILE_ROOFS[h.style % 3])).map((v) => v * jit());
     const RB = metalR ? metalB : tileB, RBD = metalR ? metalD : tileD, rt = metalR ? 1.5 : 1.4;
 
@@ -245,8 +284,8 @@ export function createHouses(world) {
     const front = dxr * s + dzr * c >= 0 ? 1 : -1;
 
     const floors = h.floors || 1;
-    const base = 0.5, w = h.w, d = h.d, hw = w / 2, hd = d / 2, wallH = flats ? floors * 2.9 : h.h;
-    const o = 0.4, hx = hw + o, hz = hd + o, rh = startH ? d * 0.8 : flats ? 1.2 + d * 0.16 : 1.4 + d * 0.28;
+    const base = 0.5, w = h.w, d = h.d, hw = w / 2, hd = d / 2, wallH = town ? floors * 3.2 + 0.5 : flats ? floors * 2.9 : h.h;
+    const o = town ? 0.3 : 0.4, hx = hw + o, hz = hd + o, rh = startH ? d * 0.8 : town ? 0.9 + Math.min(d, 16) * 0.13 : flats ? 1.2 + d * 0.16 : 1.4 + d * 0.28;
     const yEdge = rh * o / hz;
     const top = base + wallH + yEdge;
 
@@ -279,9 +318,10 @@ export function createHouses(world) {
 
     // walls: darker toward the ground (splash and dirt)
     const cLow = dirt(0.62), cMid = dirt(0.9), cHi = paint;
+    const WB = town ? plasterB : wallB, wt = town ? 3.0 : 1.2;
     const wallPanel = (x0, z0, x1, z1, n, uOff) => {
-      panel(wallB, x0, z0, x1, z1, base, base + 1.0, n, cLow, cMid, 1.2, uOff);
-      panel(wallB, x0, z0, x1, z1, base + 1.0, top, n, cMid, cHi, 1.2, uOff);
+      panel(WB, x0, z0, x1, z1, base, base + 1.0, n, town ? dirt(0.78) : cLow, cMid, wt, uOff);
+      panel(WB, x0, z0, x1, z1, base + 1.0, top, n, cMid, cHi, wt, uOff);
     };
     wallPanel(-hw, hd, hw, hd, [0, 0, 1], 0);
     wallPanel(hw, -hd, -hw, -hd, [0, 0, -1], 0);
@@ -289,12 +329,12 @@ export function createHouses(world) {
     for (const sx of [1, -1]) {
       const nw = NR(sx, 0, 0), x = sx * hw;
       const cs = [cLow, cMid];
-      const q0 = wallB.v(W(x, base, -hd * sx), nw, 0, base / 1.2, cs[0]), q1 = wallB.v(W(x, base, hd * sx), nw, d / 1.2, base / 1.2, cs[0]);
-      const q2 = wallB.v(W(x, top, hd * sx), nw, d / 1.2, top / 1.2, cHi), q3 = wallB.v(W(x, top, -hd * sx), nw, 0, top / 1.2, cHi);
-      wallB.quad(q0, q1, q2, q3);
+      const q0 = WB.v(W(x, base, -hd * sx), nw, 0, base / wt, cs[0]), q1 = WB.v(W(x, base, hd * sx), nw, d / wt, base / wt, cs[0]);
+      const q2 = WB.v(W(x, top, hd * sx), nw, d / wt, top / wt, cHi), q3 = WB.v(W(x, top, -hd * sx), nw, 0, top / wt, cHi);
+      WB.quad(q0, q1, q2, q3);
       const cG = startH ? lin(0x4a3426) : cHi; // the start house: dark brown boards in the gables over the yellow plaster
       const t0 = wallB.v(W(x, top, -hd * sx), nw, 0, top / 1.2, cG), t1 = wallB.v(W(x, top, hd * sx), nw, d / 1.2, top / 1.2, cG), t2 = wallB.v(W(x, base + wallH + rh, 0), nw, d / 2.4, (base + wallH + rh) / 1.2, cG);
-      if (!flats) wallB.tri(t0, t1, t2); // (the brick blocks have hip roofs: no gable)
+      if (!hip) wallB.tri(t0, t1, t2); // (the brick blocks and town buildings have hip roofs: no gable)
     }
 
     // roof: two slopes, white fascia boards and rake boards
@@ -304,37 +344,37 @@ export function createHouses(world) {
       const nw = NR(n[0], n[1], n[2]);
       const cE = roofCol.map((v) => v * 0.92), cR = roofCol;
       const a = RB.v(W(-hx, y0, sz * hz), nw, 0, 0, cE), b = RB.v(W(hx, y0, sz * hz), nw, (2 * hx) / rt, 0, cE);
-      const rx2 = flats ? Math.max(0.3, hx - hz) : hx; // hip roof: the ridge is shorter by the roof's depth at each end
+      const rx2 = hip ? Math.max(0.3, hx - hz) : hx; // hip roof: the ridge is shorter by the roof's depth at each end
       const cc = RB.v(W(rx2, y0 + rh, 0), nw, (hx + rx2) / rt, slope / rt, cR), dd = RB.v(W(-rx2, y0 + rh, 0), nw, (hx - rx2) / rt, slope / rt, cR);
       RB.quad(a, b, cc, dd);
       // fascia along the eave
       panel(wallD, -hx, sz * hz, hx, sz * hz, y0 - 0.14, y0 + 0.04, [0, 0, sz], trim, trim, 1.2);
       // rake boards on both gable ends (follow the slope)
-      if (!flats) for (const sx of [1, -1]) {
+      if (!hip) for (const sx of [1, -1]) {
         const nr = NR(sx, 0, 0);
         const r0 = wallD.v(W(sx * hx, y0, sz * hz), nr, 0, 0, trim), r1 = wallD.v(W(sx * hx, y0 + rh, 0), nr, slope / 1.2, 0, trim);
         const r2 = wallD.v(W(sx * hx, y0 + rh - 0.16, 0), nr, slope / 1.2, 0.13, trim), r3 = wallD.v(W(sx * hx, y0 - 0.16, sz * hz), nr, 0, 0.13, trim);
         wallD.quad(r0, r1, r2, r3);
       }
     }
-    if (flats) for (const sx of [1, -1]) { // the two hipped ends
+    if (hip) for (const sx of [1, -1]) { // the two hipped ends
       const y0 = base + wallH, rx2 = Math.max(0.3, hx - hz), n = [sx * rh, hx - rx2, 0], l = Math.hypot(n[0], n[1]), nw = NR(n[0] / l, n[1] / l, 0);
       const a = RB.v(W(sx * hx, y0, -sx * hz), nw, 0, 0, roofCol), b = RB.v(W(sx * hx, y0, sx * hz), nw, (2 * hz) / rt, 0, roofCol), cc = RB.v(W(sx * rx2, y0 + rh, 0), nw, hz / rt, Math.hypot(hx - rx2, rh) / rt, roofCol);
       RB.tri(a, b, cc);
       panel(wallD, sx * hx, -sx * hz, sx * hx, sx * hz, y0 - 0.14, y0 + 0.04, [sx, 0, 0], trim, trim, 1.2);
     }
     // ridge cap
-    box(RBD, 0, base + wallH + rh - 0.04, 0, flats ? 2 * Math.max(0.3, hx - hz) + 0.3 : w + 2 * o + 0.1, 0.12, 0.34, roofCol.map((v) => v * 0.8), 1.4);
+    box(RBD, 0, base + wallH + rh - 0.04, 0, hip ? 2 * Math.max(0.3, hx - hz) + 0.3 : w + 2 * o + 0.1, 0.12, 0.34, roofCol.map((v) => v * 0.8), 1.4);
 
     // chimney
-    if (!h.barn && !flats) {
+    if (!h.barn && !hip) {
       const cx = -hw * 0.5, cy0 = base + wallH + rh * 0.35;
       box(stoneB, cx, cy0, 0, 0.8, rh * 0.65 + 1.5, 0.8, lin(0xa4553d), 1.0);
       box(stoneD, cx, cy0 + rh * 0.65 + 1.5, 0, 1.0, 0.14, 1.0, lin(0x6a6660), 1.0);
     }
 
     // windows
-    const wy = base + 0.9 + wallH * 0.16;
+    const wy = town ? base + 1.0 : base + 0.9 + wallH * 0.16;
     const winQuad = (lx, lz, nz, ww, wh, y, variant, col) => {
       const nw = NR(0, 0, nz), z = lz + nz * 0.025;
       const u0 = variant / 4 + 0.001, u1 = (variant + 1) / 4 - 0.001;
@@ -343,7 +383,27 @@ export function createHouses(world) {
       winB.quad(a, b, cc, dd);
     };
     const white = [1, 1, 1];
-    if (!h.barn) {
+    if (town) { // (step 97) every wall, every floor; a string course over the ground floor and a cornice band under the eaves
+      const band = paint.map((v) => Math.min(1, v * 1.12)), dx = w * 0.3;
+      // one quad per floor and wall (stripB: the window row texture repeats along u, a bay of ~3.1 m per tile); around the street door on the ground floor
+      const stripQ = (alongX, side, fixed, t0, t1, y, hgt, uPer) => {
+        const n = alongX ? NR(0, 0, side) : NR(side, 0, 0), P = (t, yy) => alongX ? W(side > 0 ? t : -t, yy, side * (fixed + 0.03)) : W(side * (fixed + 0.03), yy, side > 0 ? -t : t);
+        const ua = (t0 + uPer.off) / uPer.bay, ub = (t1 + uPer.off) / uPer.bay, q0 = stripB.v(P(t0, y), n, ua, 0, white), q1 = stripB.v(P(t1, y), n, ub, 0, white);
+        const q2 = stripB.v(P(t1, y + hgt), n, ub, 1, white), q3 = stripB.v(P(t0, y + hgt), n, ua, 1, white); stripB.quad(q0, q1, q2, q3);
+      };
+      for (const [len, fixed, alongX] of [[w, hd, true], [d, hw, false]]) {
+        const nW = Math.max(1, Math.round(len / 3.1)), uPer = { bay: len / nW, off: len / 2 };
+        for (let fl = 0; fl < floors; fl++) for (const side of [1, -1]) {
+          const y = base + fl * 3.2 + (fl === 0 ? 0.55 : 0.75), hgt = fl === 0 ? 2.25 : 1.95;
+          const dl = side > 0 ? dx : -dx; // (the door's position along this wall as stripQ counts it)
+          if (fl === 0 && alongX && side === front) { if (dl - 1.2 > -len / 2) stripQ(true, side, fixed, -len / 2, dl - 1.2, y, hgt, uPer); if (dl + 1.2 < len / 2) stripQ(true, side, fixed, dl + 1.2, len / 2, y, hgt, uPer); }
+          else stripQ(alongX, side, fixed, -len / 2, len / 2, y, hgt, uPer);
+        }
+      }
+      for (const yb of floors > 1 ? [base + 3.35, base + wallH - 0.35] : [base + wallH - 0.35]) box(plasterD, 0, yb, 0, w + 0.16, 0.22, d + 0.16, band, 3.0);
+      winQuad(dx, front * hd, front, 1.3, 2.3, base, 3, white); // the street door, flush
+      box(stoneD, dx, 0, front * (hd + 0.35), 1.9, base, 0.7, lin(0x8a847a), 1.0);
+    } else if (!h.barn) {
       const nWin = Math.max(2, Math.round(w / (flats ? 2.4 : 3)));
       for (let fl = 0; fl < floors; fl++) for (const side of [1, -1]) {
         for (let k = 0; k < nWin; k++) {
@@ -386,19 +446,19 @@ export function createHouses(world) {
     }
 
     // white corner boards (classic on red farmhouses)
-    if (!flats && !startH) for (const cx of [-hw, hw]) for (const cz of [-hd, hd]) box(wallD, cx, base, cz, 0.14, wallH + yEdge, 0.14, trim);
+    if (!hip && !startH) for (const cx of [-hw, hw]) for (const cz of [-hd, hd]) box(wallD, cx, base, cz, 0.14, wallH + yEdge, 0.14, trim);
     // (27 Nov) a stage from map data (h.geo): the real fences are drawn from the data, so no made-up farm fence; mailbox and firewood only
     // at the houses by the road (h.near), so the hundreds of houses behind the first row stay light
     const extras = !h.geo || h.near;
     // mailbox on a post by the gate
-    if (!h.barn && !flats && extras) {
+    if (!h.barn && !hip && extras) {
       const mx = w * 0.3 + 1.3, mz = front * (hd + 3.1), mc = lin([0x2f5d8a, 0x8a2a22, 0x3b6b3a, 0x6a6a64][Math.floor(rnd() * 4)]);
       box(wallD, mx, -0.3, mz, 0.09, 1.35, 0.09, lin(0x6a5a48));
       box(metalD, mx, 1.02, mz, 0.42, 0.24, 0.26, mc, 1.5);
       box(metalD, mx, 1.26, mz, 0.42, 0.05, 0.3, mc.map((v) => v * 0.8), 1.5);
     }
     // firewood stack against a gable wall, under a little lean-to
-    if (!flats && rnd() < (h.geo ? 0.35 : 0.6) && extras) {
+    if (!hip && rnd() < (h.geo ? 0.35 : 0.6) && extras) {
       const sx = (rnd() < 0.5 ? -1 : 1), x0 = sx * (hw + 0.45), len = Math.min(d * 0.7, 4.2), log = lin(0x9a7650), end = lin(0xc8a876);
       const nk = Math.round(len / 0.24);
       for (let row = 0; row < 4; row++) for (let k = 0; k < nk; k++) {
@@ -410,7 +470,7 @@ export function createHouses(world) {
       sheet(RBD, sx * hw, base + 1.5, -len / 2 - 0.2, 0, 0, len + 0.4, sx * 0.85, -0.25, 0, [sx * 0.3, 0.95, 0], roofCol, [0, 0, (len + 0.4) / rt, 0.9 / rt]);
     }
     // farm fence along the road side
-    if (!h.barn && !flats && !startH && !h.geo && hash2(Math.floor(h.x), Math.floor(h.z), 9) > 0.35) {
+    if (!h.barn && !hip && !startH && !h.geo && hash2(Math.floor(h.x), Math.floor(h.z), 9) > 0.35) {
       const fzz = front * (hd + 2.4), post = lin(0x7a6a58).map((v) => v * jit()), dx = w * 0.3;
       const x0 = -hw - 2.5, x1 = hw + 2.5, seg = 2.0, n = Math.ceil((x1 - x0) / seg);
       for (let k = 0; k <= n; k++) {
@@ -547,10 +607,10 @@ export function createHouses(world) {
   const add = (B, mat, cast) => { if (B.empty) return; const m = new THREE.Mesh(B.build(), mat); m.castShadow = cast; m.receiveShadow = true; group.add(m); };
   for (const m of signGroup) { m.castShadow = true; group.add(m); }
   let lite = null;
-  if (!lod) { add(wallB, wallMat, true); add(tileB, tileMat, true); add(metalB, metalMat, true); add(stoneB, stoneMat, true); add(winB, winMat, false); }
+  if (!lod) { add(wallB, wallMat, true); add(tileB, tileMat, true); add(metalB, metalMat, true); add(stoneB, stoneMat, true); add(winB, winMat, false); add(plasterB, plasterMat, true); add(stripB, stripMat, false); }
   else { // full = plain + small parts (near the camera), lite = plain only (far); both share the plain geometry
     lite = new THREE.Group();
-    for (const [B, D, mat, cast] of [[wallB, wallD, wallMat, true], [tileB, tileD, tileMat, true], [metalB, metalD, metalMat, true], [stoneB, stoneD, stoneMat, true], [winB, winD, winMat, false]]) {
+    for (const [B, D, mat, cast] of [[wallB, wallD, wallMat, true], [tileB, tileD, tileMat, true], [metalB, metalD, metalMat, true], [stoneB, stoneD, stoneMat, true], [winB, winD, winMat, false], [plasterB, plasterD, plasterMat, true], [stripB, stripB, stripMat, false]]) {
       const gb = B.empty ? null : B.build(), gd = D.empty ? null : D.build(), full = gb && gd ? joinGeometries([gb, gd]) : gb || gd;
       if (full) { const m = new THREE.Mesh(full, mat); m.castShadow = cast; m.receiveShadow = true; group.add(m); }
       if (gb) { const m = new THREE.Mesh(gb, mat); m.castShadow = cast; m.receiveShadow = true; lite.add(m); }
@@ -559,7 +619,7 @@ export function createHouses(world) {
 
   return {
     group, lite,
-    mats: [wallMat, tileMat, metalMat, stoneMat, winMat],
-    setNight(night) { winMat.emissiveIntensity = Math.max(0, night - 0.25) * 2.4; },
+    mats: [wallMat, tileMat, metalMat, stoneMat, winMat, plasterMat, stripMat],
+    setNight(night) { winMat.emissiveIntensity = stripMat.emissiveIntensity = Math.max(0, night - 0.25) * 2.4; },
   };
 }

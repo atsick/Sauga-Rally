@@ -14,9 +14,11 @@ import { libInstances, libCut } from './libmodel.js';
 import * as PANEL5 from './models/lib/panel5.js';
 import * as OBSERVATORY from './models/lib/observatory.js';
 import * as BUSSTOP from './models/lib/busstop.js';
+import * as BUSMODERN from './models/lib/busmodern.js';
+import * as LAMP from './models/lib/lamp.js';
 
 // (step 80 / 81) the credit lines of the downloaded models on the stages (CC BY: shown in the menu's Credits)
-export const stageCredits = () => ((typeof __RALLY__ === 'undefined' || __RALLY__) ? [hayCredit + ' (the hay bales)', BARN.H.credit + ' (on SS2)', BRICK.H.credit + ' (on SS4)', BUSSTOP.H.credit + ' (the bus shelters, Rally Tartu)', PANEL5.H.credit + ' (the five-storey blocks, Rally Tartu)', OBSERVATORY.H.credit + ' (Tõravere observatory, Rally Tartu SS5)'] : []);
+export const stageCredits = () => ((typeof __RALLY__ === 'undefined' || __RALLY__) ? [hayCredit + ' (the hay bales)', BARN.H.credit + ' (on SS2)', BRICK.H.credit + ' (on SS4)', BUSSTOP.H.credit + ' (the bus shelters, Rally Tartu)', PANEL5.H.credit + ' (the five-storey blocks, Rally Tartu)', OBSERVATORY.H.credit + ' (Tõravere observatory, Rally Tartu SS5)', BUSMODERN.H.credit + ' (the town bus shelters, Rally Tartu SS6)', LAMP.H.credit + ' (the street lamps, Rally Tartu SS6)'] : []);
 export function createStageFx(world, scene) {
   const R = world.road, DS = world.DS, M = world.M, hw = world.halfW;
   const at = (s) => Math.max(0, Math.min(M - 1, Math.round(s / DS)));
@@ -317,7 +319,21 @@ export function createStageFx(world, scene) {
     else if (kind === 'keepright') roadSign(i, side, hw + 1.4, [[0.5, 0.5, 1.2, rect(0, 1408, 128, 128)]]);
     else if (pr) roadSign(i, side, hw + 2.3, [[nw, 0.5, 2.0, pr]]);
   }
-  if (shelters.length && (typeof __RALLY__ === 'undefined' || __RALLY__)) libInstances(BUSSTOP, shelters, group);
+  if (shelters.length && (typeof __RALLY__ === 'undefined' || __RALLY__)) for (let k = 0; k < shelters.length; k += 3) libInstances(world.stage.shelters === 'busmodern' ? BUSMODERN : BUSSTOP, shelters.slice(k, k + 3), group); // (in threes along the road: the far ones are not drawn)
+  // (step 97, stage `streetLamps`: spacing m) the old cast-iron street lamp (his Sketchfab model) along a town stage, both sides in turn,
+  // 1.6 m past the road edge, not on a side road's mouth or a bridge; a thin collider each (a post you can hit)
+  if (world.stage.streetLamps && (typeof __RALLY__ === 'undefined' || __RALLY__)) {
+    const lamps = [], sp = world.stage.streetLamps; let side = 1;
+    for (let s = 20; s < world.L - 20; s += sp, side = -side) {
+      const i = at(s); if (i < 2 || i > M - 3 || nearArch(i)) continue;
+      const [lx, lz] = L(i), off = hw + 1.6, x = R.rx[i] + lx * side * off, z = R.rz[i] + lz * side * off;
+      if (world.nearestTrack(x, z, 4) || world.nearestRoad(x, z, hw + 0.9)) continue; // (a side street's mouth, or the stage road coming back past)
+      if (world.collideCircle(x, z, 0.6)) continue; // (a wall or a house there)
+      lamps.push({ x, y: world.heightAt(x, z) - 0.05, z, rot: Math.atan2(-lx * side, -lz * side) });
+      world.addWall(x - 0.12, z, x + 0.12, z, 0.14);
+    }
+    for (let k = 0; k < lamps.length; k += 8) libInstances(LAMP, lamps.slice(k, k + 8), group); // (in runs of 8, ~300 m: only the runs in view are drawn)
+  }
   // ---------- advert boards (stage note `ads`: [s, side, key], side +1 left / -1 right) ----------
   // Real ones stand well off the road, past the ditch, square to the oncoming traffic and turned a little towards the road so they can be
   // read. Each kind is built the way that kind is in the country: old painted plank boards on two wooden posts, a plywood sign wired to a
@@ -808,7 +824,7 @@ export function createStageFx(world, scene) {
     }
     // (step 92) across the runway concrete the course is marked out with round bales either side, staggered every 40 m (as the real
     // airfield super specials use bales and barriers): the road ribbon is not drawn on the slab, so the bales are the only edge
-    if (world.pavedAt) for (let s = startI * DS + 60; s < finI * DS - 30; s += 40) {
+    if (world.pavedAt && world.stage.pavedStyle !== 'street') for (let s = startI * DS + 60; s < finI * DS - 30; s += 40) {
       const c = posAt(s, 1, 0); if (!world.pavedAt(c.x, c.z)) continue;
       for (const side of [-1, 1]) { const p = posAt(s + (side > 0 ? 20 : 0), side, hw + 1.6 + BALE.round.r); if (!world.pavedAt(p.x, p.z)) continue;
         items.push({ type: 'round', x: p.x, y: world.heightAt(p.x, p.z) - 0.04, z: p.z, rot: p.rot + (hr() - 0.5) * 0.1 }); groups.push([items.length - 1]); }
@@ -826,7 +842,7 @@ export function createStageFx(world, scene) {
   // ---------- (step 92) wide concrete beside the road: Tartu SS1's runway (80 m), old runway (70 m) and taxiways (world.pavedTri) ----------
   // Cast-in-place slabs 7.5 m square with dark joints, tyre marks and patches; one mesh, drawn over the ground and the road ribbon
   // (polygonOffset -6 beats the ribbon's -4: the runway is one surface, the road is only the line the stage takes across it).
-  if (world.pavedTri) {
+  if (world.pavedTri && world.stage.pavedStyle !== 'street') { // (step 97: a town's paved streets: no slabs)
     const T = world.pavedTri, n = T.length / 2, pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), nrm = new Float32Array(n * 3);
     for (let k = 0; k < n; k++) { const x = T[k * 2], z = T[k * 2 + 1]; pos[k * 3] = x; pos[k * 3 + 1] = world.heightAt(x, z) + 0.025; pos[k * 3 + 2] = z; uv[k * 2] = x / 15; uv[k * 2 + 1] = z / 15; nrm[k * 3 + 1] = 1; }
     for (let k = 0; k < n; k += 3) { // (wind every triangle face-up)

@@ -7,6 +7,7 @@ import { STAGES } from '../src/stages.js';
 
 test('hidden paths: grass at the road, dirt further in, no trees on the way', () => {
   for (let si = 0; si < STAGES.length; si++) {
+    if (STAGES[si].town) continue; // (step 97: a town stage, Rally Tartu SS6, has no hidden dirt paths: houses and yards all along)
     const W = createWorld(11, { stage: STAGES[si] }), H = W.tracks.filter((T) => T.hidden);
     assert.ok(H.length >= 2, 'SS' + (si + 1) + ' has hidden paths');
     for (const T of H) {

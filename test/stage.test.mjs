@@ -375,3 +375,17 @@ test('Rally Tartu SS5 Tõravere (step 96): Vellavere to the Tartu Observatory, t
   let g = 0; for (let i = 10; i < WT.M - 10; i++) g = Math.max(g, Math.abs(RT.ry[i + 10] - RT.ry[i - 10]) / 60);
   assert.ok(g < 0.11, 'steepest grade ' + (g * 100).toFixed(1) + ' %'); // (10.7 %: the smooth descent into the Elva valley at 5.8 km, real; the old bridge at 4.0 km is lifted, the bank at 4.2 km eased (cfg bridges / ease))
 });
+test('Rally Tartu SS6 Tartu (step 97): Maaülikool through Toome and Raekoja plats to Karlova, tarmac, street lamps and town bus shelters with colliders, every building off the road', () => {
+  const S = STAGES.find((q) => q.id === 'tartu6'), WT = createWorld(11, { stage: S }), RT = WT.road;
+  assert.equal(WT.closed, false);
+  assert.ok(Math.abs(S.km - (WT.stage.finishS - WT.stage.startS) / 1000) < 0.02 && WT.L - WT.stage.finishS > 150, 'finish ' + WT.stage.finishS + ', road ' + WT.L.toFixed(0));
+  const near = (la, lo, m) => S.pts.some((p) => Math.hypot((p[0] - la) * 111320, (p[1] - lo) * 58400) < m);
+  assert.ok(near(58.3803, 26.7223, 80), 'through Raekoja plats'); assert.ok(near(58.3889, 26.6930, 250), 'from Maaülikool');
+  for (const s of [500, 2600, 3100, 4500]) assert.equal(WT.roadSurfAt(s), SURF.TARMAC, 'surface at ' + s);
+  assert.equal(WT.stage.shelters, 'busmodern'); assert.ok(WT.stage.streetLamps > 0 && WT.stage.signs.filter((g) => g[2] === 'bus').length >= 10);
+  for (const h of WT.houses) { const c = Math.cos(h.rot), sn = Math.sin(h.rot);
+    for (let i = 0; i < WT.M; i += 2) { const dx = RT.rx[i] - h.x, dz = RT.rz[i] - h.z; if (dx * dx + dz * dz > 6400) continue; const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      assert.ok(Math.hypot(Math.max(0, Math.abs(lx) - h.w / 2), Math.max(0, Math.abs(lz) - h.d / 2)) > WT.halfW, h.kind + ' on the road at s ' + i * WT.DS); } }
+  let g = 0; for (let i = 10; i < WT.M - 10; i++) g = Math.max(g, Math.abs(RT.ry[i + 10] - RT.ry[i - 10]) / 60);
+  assert.ok(g < 0.12, 'steepest grade ' + (g * 100).toFixed(1) + ' %'); // (11.2 %: Baeri tänav down into the Kassitoome hollow at 1.9 km, smooth and real; Lossi off Toome 9.8 %)
+});

@@ -21,7 +21,7 @@ CFG = {
   'khrush':   dict(s=1.0, tris=4000, tex=1024),
   'stalinka': dict(h=18.0, tris=16000, tex=1024),
   'busstop':  dict(s=1.0, tris=3600, tex=512),
-  'busmodern': dict(s=1.0, tris=4900, tex=512),
+  'busmodern': dict(s=1.0, tris=1600, tex=512),  # (step 97: 4900 -> 1600, many in town)
   'woodhouse': dict(h=9.0, tris=16000, tex=1024),
   'woodyellow': dict(h=7.2, tris=14000, tex=1024),
   'bridge':   dict(s=0.004, tris=700, tex=512),
@@ -35,7 +35,7 @@ CFG = {
   'woodtown': dict(s=1.0, tris=60000, tex=2048, cut=2.4),
   'estate':   dict(s=1.0, tris=30000, tex=2048, cut=1.0),
   'store':    dict(h=8.0, tris=13500, tex=1024, cut=0.35),
-  'lamp':     dict(h=5.2, tris=2900, tex=512),
+  'lamp':     dict(h=5.2, tris=700, tex=512),  # (step 97: 2900 -> 700: ~160 along SS6)
   'tlight':   dict(s=1.0, tris=2200, tex=512),
   'tlightarm': dict(s=1.0, tris=6800, tex=512),
   'barn2':    dict(s=1.0, tris=24000, tex=1024, cut=1.0),

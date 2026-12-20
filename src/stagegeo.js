@@ -344,7 +344,12 @@ export function stageBuildings(o, rnd) {
       for (let k = 0; k < M && !onRoad; k++) { const dx = rx[k] - x, dz = rz[k] - z; if (dx * dx + dz * dz > 6400) continue; const lx = dx * c - dz * sn, lz = dx * sn + dz * c; if (Math.hypot(Math.max(0, Math.abs(lx) - w / 2), Math.max(0, Math.abs(lz) - d / 2)) < halfW + 0.4) onRoad = true; }
       if (onRoad) continue;
       let dr = 1e9, kr = 0; for (let k = 0; k < M; k += 3) { const dx = rx[k] - x, dz = rz[k] - z; if (Math.abs(dx) < 60 && Math.abs(dz) < 60 && Math.hypot(dx, dz) < dr) { dr = Math.hypot(dx, dz); kr = k; } }
-      const out = kind !== 'house', big = out && area > 110, K = oldKind === 'flats' || oldKind === 'start' ? oldKind : big ? 'barn' : out ? 'shed' : 'house';
+      const out = kind !== 'house', big = out && area > 110;
+      let K = oldKind === 'flats' || oldKind === 'start' ? oldKind : big ? 'barn' : out ? 'shed' : 'house';
+      // (step 97, stage `town`: Rally Tartu SS6) in town no barns: a building over 60 m2 or 7.5 m high (nDSM) is a plastered town building of
+      // as many 3.2 m storeys as its height gives (1-8); the small wooden houses (Karlova, Tähtvere) stay houses, painted in town colours
+      let floorsT = 0;
+      if (ST.town && K !== 'start' && (area > 60 || Ht > 7.5) && Math.min(w, d) > 5) { K = 'town'; floorsT = clamp(Math.round((Ht > 0 ? Ht - 1.6 : 7) / 3.2), 1, 8); }
       const rh = 1.4 + d * 0.28, wallH = Ht > 0 ? clamp(Ht - 0.5 - rh, out ? 2.0 : 2.4, 12) : out ? 2.6 + rnd() : 3 + rnd() * 1.5;
       // (step 93, stage `blocks`: Rally Tartu) a Soviet 4-5 storey block (11-17.5 m high, 9.5-16 m deep, 30 m or longer) is his Sketchfab
       // panel block cut to its length and storeys (libmodel.js libCut), the entrances and balconies towards the stage road; collider as before
@@ -353,7 +358,7 @@ export function stageBuildings(o, rnd) {
         let r2 = w > d ? rot + Math.PI / 2 : rot; if (Math.cos(r2) * (rx[kr] - x) - Math.sin(r2) * (rz[kr] - z) < 0) r2 += Math.PI; // (the model's front is its +x side)
         lib = { m: 'panel5', L: Math.max(w, d), D: Math.min(w, d), Ht, rot: r2 };
       }
-      houses.push({ x, z, rot, w, d, h: wallH, style: Math.floor(rnd() * 4), barn: K === 'barn' || K === 'shed', kind: K, floors: K === 'flats' ? Math.max(2, Math.round(wallH / 2.9)) : wallH > 5.4 ? 2 : 1, paint: paint >= 0 ? paint : undefined, roof, geo: true, near: dr < 40, lib });
+      houses.push({ x, z, rot, w, d, h: wallH, style: Math.floor(rnd() * 4), barn: K === 'barn' || K === 'shed', kind: K, floors: K === 'town' ? floorsT : K === 'flats' ? Math.max(2, Math.round(wallH / 2.9)) : wallH > 5.4 ? 2 : 1, paint: K === 'town' ? undefined : paint >= 0 ? paint : ST.town && K === 'house' ? [0xdcc57a, 0x86a0ae, 0xe2d8c0, 0x7f9a6a, 0xd9b48a, 0xece8de, 0xa8b4a0][Math.floor(rnd() * 7)] : undefined, roof, geo: true, near: dr < 40, lib });
     }
     let first = true;
     for (const run of ST.geo.poles || []) { for (let k = 0; k < run.length; k += 2) { poles.push({ x: run[k], z: run[k + 1], r: 0.18, brk: k === 0 && !first }); } first = false; }

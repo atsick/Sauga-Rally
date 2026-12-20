@@ -36,7 +36,7 @@ export function createWorld(seed = 11, opt = {}) {
   if (ST) {
     const sr = stageRoad(ST, DS, N);
     M = sr.M; L = sr.L; rx = sr.rx; rz = sr.rz; stageRy = sr.ry;
-    stageInfo = { lines: ST.lines || [], id: ST.id, name: ST.name, short: ST.short, place: ST.place, finishS: sr.finishS, splits: ST.splits.slice(), startS: ST.startS, gate: ST.gate, tower: ST.tower || null, chimney: ST.chimney || null, spire: ST.spire || null, houseCell: ST.houseCell || 0, geo: !!ST.geo, crowds: ST.crowds || [], ads: ST.ads || [], hour: ST.hour, mist: ST.mist || 0, lamps: !!ST.lamps, shelters: !!ST.shelters, light: ST.light || '', marshals: ST.marshals || [], walls: ST.walls || [], railx: ST.railx || 0, gateXZ: null, signs: ST.signs || [], title: ST.title || (ST.short + ' ' + ST.name) };
+    stageInfo = { lines: ST.lines || [], id: ST.id, name: ST.name, short: ST.short, place: ST.place, finishS: sr.finishS, splits: ST.splits.slice(), startS: ST.startS, gate: ST.gate, tower: ST.tower || null, chimney: ST.chimney || null, spire: ST.spire || null, houseCell: ST.houseCell || 0, geo: !!ST.geo, crowds: ST.crowds || [], ads: ST.ads || [], hour: ST.hour, mist: ST.mist || 0, lamps: !!ST.lamps, shelters: ST.shelters || false, pavedStyle: ST.pavedStyle || '', town: !!ST.town, streetLamps: ST.streetLamps || 0, light: ST.light || '', marshals: ST.marshals || [], walls: ST.walls || [], railx: ST.railx || 0, gateXZ: null, signs: ST.signs || [], title: ST.title || (ST.short + ' ' + ST.name) };
   } else {
   const ph = [], harm = [[2, 0.2], [3, 0.11], [5, 0.06], [8, 0.03], [34, 11], [58, 4.5], [89, 1.6]];
   for (let i = 0; i < harm.length; i++) ph.push(rnd() * Math.PI * 2);
@@ -366,7 +366,7 @@ export function createWorld(seed = 11, opt = {}) {
   }
   // (27 Nov) map data: every other road near the stage road (streets, farm roads, field tracks) as a side track, so the junctions are there
   if (GEO) {
-    const SF = { 'Püsikate': SURF.TARMAC, 'Kruuskate': SURF.GRAVEL, 'Pinnas': SURF.DIRT };
+    const SF = { 'Püsikate': SURF.TARMAC, 'Kruuskate': SURF.GRAVEL, 'Pinnas': SURF.DIRT, ...(ST.town ? { 'Kivikate': SURF.TARMAC } : {}) }; // (step 97: in town the cobbled streets are paved, not gravel)
     // (step 32) JUNCTIONS: the map's side roads stopped at or short of the stage road's edge (up to ~10 m off where the map line and the
     // game road differ), leaving a gap or a square end with a triangle of grass. Now an end within 20 m of the stage road (a crossroads node at the apex of a corner the game road rounds off) that comes
     // towards it is carried on to 1 m inside the road's edge (under the road ribbon, which is drawn over the side roads), and its last
