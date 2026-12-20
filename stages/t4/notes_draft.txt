@@ -1,0 +1,54 @@
+zones (25):
+      [0, 50, 'Y', 'V'],
+      [50, 100, 'F', 'V'],
+      [100, 400, 'V', 'V'],
+      [400, 450, 'O', 'O'],
+      [450, 500, 'O', 'V'],
+      [500, 600, 'O', 'Y'],
+      [600, 1200, 'O', 'O'],
+      [1200, 1250, 'O', 'Y'],
+      [1250, 1300, 'Y', 'Y'],
+      [1300, 1350, 'Y', 'V'],
+      [1350, 1400, 'V', 'V'],
+      [1400, 1450, 'O', 'V'],
+      [1450, 1750, 'O', 'O'],
+      [1750, 1800, 'O', 'V'],
+      [1800, 2450, 'O', 'O'],
+      [2450, 2550, 'F', 'O'],
+      [2550, 2900, 'F', 'F'],
+      [2900, 2950, 'O', 'O'],
+      [2950, 3100, 'O', 'V'],
+      [3100, 3150, 'V', 'O'],
+      [3150, 4600, 'O', 'O'],
+      [4600, 4650, 'Y', 'V'],
+      [4650, 5250, 'O', 'O'],
+      [5250, 5400, 'O', 'V'],
+      [5400, 1e9, 'V', 'V']
+junctions (s, side +1 left, type, surface, name):
+   (0, -1, 'Muu tee', 'Kruuskate', '')
+   (0, 1, 'Rada', 'Kivikate', '')
+   (83, -1, 'Muu tee', 'Kruuskate', '')
+   (95, 1, 'Rada', 'Kivikate', '')
+   (151, 1, 'Rada', 'Kivikate', '')
+   (210, -1, 'Tänav', 'Püsikate', 'Kase põik')
+   (221, 1, 'Tänav', 'Püsikate', 'Kase tänav')
+   (343, 1, 'Muu tee', 'Pinnas', '')
+   (390, 1, 'Muu tee', 'Kruuskate', '')
+   (424, 1, 'Kõrvalmaantee', 'Püsikate', 'Lammiku-Lähte tee')
+   (474, -1, 'Kõrvalmaantee', 'Püsikate', 'Lammiku-Lähte tee')
+   (1018, 1, 'Muu tee', 'Püsikate', 'Kastli tee')
+   (1225, -1, 'Muu tee', 'Kruuskate', 'Jakobi')
+   (1453, -1, 'Muu tee', 'Püsikate', 'Kastli tee')
+   (1749, -1, 'Muu tee', 'Kruuskate', 'Miku tee')
+   (2461, 1, 'Kõrvalmaantee', 'Püsikate', 'Lammiku-Lähte tee')
+   (2740, -1, 'Rada', 'Pinnas', '')
+   (2920, 1, 'Muu tee', 'Kruuskate', 'Ääremetsa tee')
+   (2992, -1, 'Muu tee', 'Pinnas', '')
+   (3259, -1, 'Kõrvalmaantee', 'Püsikate', 'Lammiku-Lähte tee')
+   (4049, -1, 'Muu tee', 'Kruuskate', '')
+   (4334, -1, 'Muu tee', 'Kruuskate', 'Hundi - Kuivasilla')
+   (4647, -1, 'Muu tee', 'Püsikate', 'Eralamäe tee')
+   (5247, -1, 'Muu tee', 'Pinnas', 'Ääremetsa tee')
+   (5401, -1, 'Muu tee', 'Pinnas', '')
+   (5401, 1, 'Muu tee', 'Kruuskate', 'Ääremetsa tee')
+buildings within 80 m (s, count): [(0, 12), (25, 8), (50, 10), (75, 11), (100, 12), (125, 11), (150, 12), (175, 12), (200, 21), (225, 19), (250, 19), (275, 19), (300, 22), (325, 18), (350, 17), (375, 11), (400, 11), (425, 7), (450, 6), (475, 5), (500, 4), (525, 3), (1300, 6), (1325, 7), (1350, 7), (1375, 10), (1400, 10), (1425, 6), (1450, 5), (1475, 3), (2925, 3), (2950, 5), (2975, 7), (3000, 7), (3025, 7), (3050, 7), (3075, 7), (3100, 4), (3125, 4), (3150, 3), (4600, 3), (4625, 3), (4650, 3), (5225, 3), (5250, 5), (5275, 6), (5300, 7), (5325, 8), (5350, 8), (5375, 8), (5400, 13), (5425, 15)]

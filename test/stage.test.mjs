@@ -346,3 +346,17 @@ test('Rally Tartu SS3 Kärkna (step 94): Kõrveküla school to Lähte, tarmac - 
   let g = 0; for (let i = 10; i < WT.M - 10; i++) g = Math.max(g, Math.abs(RT.ry[i + 10] - RT.ry[i - 10]) / 60);
   assert.ok(g < 0.1, 'steepest grade ' + (g * 100).toFixed(1) + ' %');
 });
+test('Rally Tartu SS4 Lähte (step 95): from his Lähte pin round the orchards and fields, gravel and tarmac stretches, the Lähte blocks are library models, every building off the road', () => {
+  const S = STAGES.find((q) => q.id === 'tartu4'), WT = createWorld(11, { stage: S }), RT = WT.road;
+  assert.equal(WT.closed, false);
+  assert.ok(Math.hypot((S.pts[0][0] - 58.493902) * 111320, (S.pts[0][1] - 26.680366) * 58400) < 60, 'starts at his Lähte pin');
+  assert.ok(Math.abs(S.km - (WT.stage.finishS - WT.stage.startS) / 1000) < 0.02 && WT.L - WT.stage.finishS > 150, 'finish ' + WT.stage.finishS + ', road ' + WT.L.toFixed(0));
+  for (const [s, nm] of [[50, 'GRAVEL'], [300, 'TARMAC'], [700, 'GRAVEL'], [1100, 'TARMAC'], [2000, 'GRAVEL'], [2800, 'TARMAC'], [4500, 'GRAVEL']]) assert.equal(WT.roadSurfAt(s), SURF[nm], 'surface at ' + s);
+  const lib = WT.houses.filter((h) => h.lib); assert.ok(lib.length >= 1 && lib.length <= 8, lib.length + ' library blocks');
+  for (const h of lib) assert.ok(WT.collideCircle(h.x, h.z, 1.0), 'block solid');
+  for (const h of WT.houses) { const c = Math.cos(h.rot), sn = Math.sin(h.rot);
+    for (let i = 0; i < WT.M; i += 2) { const dx = RT.rx[i] - h.x, dz = RT.rz[i] - h.z; if (dx * dx + dz * dz > 6400) continue; const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      assert.ok(Math.hypot(Math.max(0, Math.abs(lx) - h.w / 2), Math.max(0, Math.abs(lz) - h.d / 2)) > WT.halfW, h.kind + ' on the road at s ' + i * WT.DS); } }
+  let g = 0; for (let i = 10; i < WT.M - 10; i++) g = Math.max(g, Math.abs(RT.ry[i + 10] - RT.ry[i - 10]) / 60);
+  assert.ok(g < 0.1, 'steepest grade ' + (g * 100).toFixed(1) + ' %');
+});
