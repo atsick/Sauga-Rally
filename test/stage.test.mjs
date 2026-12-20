@@ -360,3 +360,18 @@ test('Rally Tartu SS4 Lähte (step 95): from his Lähte pin round the orchards a
   let g = 0; for (let i = 10; i < WT.M - 10; i++) g = Math.max(g, Math.abs(RT.ry[i + 10] - RT.ry[i - 10]) / 60);
   assert.ok(g < 0.1, 'steepest grade ' + (g * 100).toFixed(1) + ' %');
 });
+test('Rally Tartu SS5 Tõravere (step 96): Vellavere to the Tartu Observatory, the observatory wing and its five domes are library models with colliders, gravel and tarmac stretches, every building off the road', () => {
+  const S = STAGES.find((q) => q.id === 'tartu5'), WT = createWorld(11, { stage: S }), RT = WT.road;
+  assert.equal(WT.closed, false);
+  assert.ok(Math.abs(S.km - (WT.stage.finishS - WT.stage.startS) / 1000) < 0.02 && WT.L - WT.stage.finishS > 150, 'finish ' + WT.stage.finishS + ', road ' + WT.L.toFixed(0));
+  for (const [s, nm] of [[50, 'GRAVEL'], [500, 'TARMAC'], [1500, 'GRAVEL'], [3200, 'TARMAC'], [6000, 'GRAVEL'], [11000, 'TARMAC']]) assert.equal(WT.roadSurfAt(s), SURF[nm], 'surface at ' + s);
+  const ob = WT.houses.filter((h) => h.lib && h.lib.m === 'observatory'), dm = WT.houses.filter((h) => h.lib && h.lib.m === 'dome');
+  assert.equal(ob.length, 1); assert.equal(dm.length, 5);
+  for (const h of ob.concat(dm)) assert.ok(WT.collideCircle(h.x, h.z, 1.0), 'solid');
+  const fi = Math.round(WT.stage.finishS / WT.DS); assert.ok(Math.hypot(RT.rx[fi] - ob[0].x, RT.rz[fi] - ob[0].z) < 200, 'the finish in sight of the observatory (177 m: past Torni tn only footpaths)');
+  for (const h of WT.houses) { const c = Math.cos(h.rot), sn = Math.sin(h.rot);
+    for (let i = 0; i < WT.M; i += 2) { const dx = RT.rx[i] - h.x, dz = RT.rz[i] - h.z; if (dx * dx + dz * dz > 6400) continue; const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+      assert.ok(Math.hypot(Math.max(0, Math.abs(lx) - h.w / 2), Math.max(0, Math.abs(lz) - h.d / 2)) > WT.halfW, h.kind + ' on the road at s ' + i * WT.DS); } }
+  let g = 0; for (let i = 10; i < WT.M - 10; i++) g = Math.max(g, Math.abs(RT.ry[i + 10] - RT.ry[i - 10]) / 60);
+  assert.ok(g < 0.11, 'steepest grade ' + (g * 100).toFixed(1) + ' %'); // (10.7 %: the smooth descent into the Elva valley at 5.8 km, real; the old bridge at 4.0 km is lifted, the bank at 4.2 km eased (cfg bridges / ease))
+});

@@ -12,10 +12,11 @@ import { propGeometries, propTexture } from './propglb.js';
 import { mulberry32 } from './noise.js';
 import { libInstances, libCut } from './libmodel.js';
 import * as PANEL5 from './models/lib/panel5.js';
+import * as OBSERVATORY from './models/lib/observatory.js';
 import * as BUSSTOP from './models/lib/busstop.js';
 
 // (step 80 / 81) the credit lines of the downloaded models on the stages (CC BY: shown in the menu's Credits)
-export const stageCredits = () => ((typeof __RALLY__ === 'undefined' || __RALLY__) ? [hayCredit + ' (the hay bales)', BARN.H.credit + ' (on SS2)', BRICK.H.credit + ' (on SS4)', BUSSTOP.H.credit + ' (the bus shelters, Rally Tartu)', PANEL5.H.credit + ' (the five-storey blocks, Rally Tartu)'] : []);
+export const stageCredits = () => ((typeof __RALLY__ === 'undefined' || __RALLY__) ? [hayCredit + ' (the hay bales)', BARN.H.credit + ' (on SS2)', BRICK.H.credit + ' (on SS4)', BUSSTOP.H.credit + ' (the bus shelters, Rally Tartu)', PANEL5.H.credit + ' (the five-storey blocks, Rally Tartu)', OBSERVATORY.H.credit + ' (Tõravere observatory, Rally Tartu SS5)'] : []);
 export function createStageFx(world, scene) {
   const R = world.road, DS = world.DS, M = world.M, hw = world.halfW;
   const at = (s) => Math.max(0, Math.min(M - 1, Math.round(s / DS)));
@@ -744,13 +745,33 @@ export function createStageFx(world, scene) {
   // length and storeys (libCut: sections and floors taken out), as many InstancedMeshes as there are different cuts x the model's 4 parts
   if (typeof __RALLY__ === 'undefined' || __RALLY__) {
     const byCut = new Map();
+    const obs = [], domes = [];
     for (const h of world.houses) {
       if (!h.lib) continue;
+      if (h.lib.m === 'observatory') { obs.push({ x: h.x, y: h.y - 0.2, z: h.z, rot: h.lib.rot, s: 1.15 }); continue; } // (29.5 x 25.3 m model on the 38 x 25 m wing)
+      if (h.lib.m === 'dome') { domes.push(h); continue; }
       const m = libCut(PANEL5, h.lib.L, 13.4, 0, h.lib.Ht, 2.4, 7.4);
       if (!byCut.has(m)) byCut.set(m, []);
       byCut.get(m).push({ x: h.x, y: h.y - 0.3, z: h.z, rot: h.lib.rot, s: [h.lib.D / PANEL5.H.size[0], 1, 1] });
     }
     for (const [m, items] of byCut) libInstances(m, items, group);
+    if (obs.length) libInstances(OBSERVATORY, obs, group);
+    // the small telescope domes of Tõravere (ETAK huts of ~30 m2): a white drum with a silver hemisphere and its dark slit, ONE mesh for all
+    if (domes.length) {
+      const parts = [];
+      for (const h of domes) {
+        const r = Math.max(2.2, Math.min(3.4, Math.sqrt(h.w * h.d / Math.PI))), y = h.y - 0.1;
+        const drum = new THREE.CylinderGeometry(r, r, 2.6, 24, 1, true); drum.translate(h.x, y + 1.3, h.z); parts.push([drum, 0]);
+        const top = new THREE.SphereGeometry(r * 1.02, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2); top.translate(h.x, y + 2.6, h.z); parts.push([top, 1]);
+        const slit = new THREE.BoxGeometry(0.7, r * 0.9, r * 1.06); slit.rotateZ(-0.6); slit.rotateY(h.rot); slit.translate(h.x + Math.sin(h.rot) * r * 0.45, y + 2.6 + r * 0.55, h.z + Math.cos(h.rot) * r * 0.45); parts.push([slit, 2]);
+      }
+      const mats = [new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.8 }), new THREE.MeshStandardMaterial({ color: 0xc9ccd0, roughness: 0.35, metalness: 0.6 }), new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.7 })];
+      for (let k = 0; k < 3; k++) { const gs = parts.filter((p) => p[1] === k).map((p) => p[0].toNonIndexed()); if (!gs.length) continue;
+        let n = 0; for (const g of gs) n += g.attributes.position.count; const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3); let o = 0;
+        for (const g of gs) { pos.set(g.attributes.position.array, o * 3); nrm.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.computeBoundingSphere();
+        const mesh = new THREE.Mesh(g, mats[k]); mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh); }
+    }
   }
   // ---------- (4 Dec, step 80) HAY BALES where a real rally puts them: on the OUTSIDE of the bends you come into fast (a straight-ish run of
   // 80 m, nothing under R 80, before a bend under R 90 turning at least 23 degrees), along the exit from the apex on, a row of 4-6 big round bales lying on their sides, their flat ends

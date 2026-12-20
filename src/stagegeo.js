@@ -364,6 +364,16 @@ export function stageBuildings(o, rnd) {
       place({ s, side: rnd() < 0.5 ? 1 : -1, off: halfW + 11 + rnd() * 11, kind: big ? 'barn' : 'house', w: big ? 11 + rnd() * 5 : undefined, d: big ? 7 + rnd() * 2 : undefined });
     }
   }
+  // (step 96, stage `libAt`: [E, N, model]) the ETAK building nearest that spot (within 15 m) is drawn as one of his library models
+  // ('observatory': the Tõravere observatory's dome wing; 'dome': a small telescope dome), stagefx.js; houses.js leaves it out, its collider stays
+  if (ST.geo && ST.libAt) {
+    const D = geoDecode(ST.geo);
+    for (const [E, N, m] of ST.libAt) {
+      const [x, z] = D.xzOf(E, N); let best = null, bd = 15;
+      for (const h of houses) { const d = Math.hypot(h.x - x, h.z - z); if (d < bd && !h.lib) { bd = d; best = h; } }
+      if (best) best.lib = { m, rot: best.rot };
+    }
+  }
   for (const v of ST.villages || []) { const i = at(v.s); villages.push({ x: rx[i], z: rz[i], s: i * DS, name: v.name, noMill: true, noClear: !!v.noClear }); }
   for (const [s0, s1, side] of ST.poles || []) {
     for (let i = at(s0); i < at(s1); i += 14) {

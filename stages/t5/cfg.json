@@ -1,1 +1,1 @@
-{"id": "tartu5", "const": "GEO_TARTU5", "gpx": "t5.gpx", "title": "SS5 Toravere"}
+{"id": "tartu5", "const": "GEO_TARTU5", "gpx": "t5.gpx", "title": "SS5 Toravere", "bridges": true, "ease": [[4170, 4300]]}

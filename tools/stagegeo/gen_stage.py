@@ -112,6 +112,43 @@ def rect_tuple(r, toxz):
     rot = math.atan2(-e1[1], e1[0])                              # houses.js: local x along (cos rot, -sin rot)
     return cx, cz, rot, w, dd
 
+def road_fixes(C, E, EN, rh, prof, offs, step):
+    """(step 96, Rally Tartu) cfg 'bridges': true -> where a stream or river (ETAK e_203) crosses the route, the 1 m ground model has no
+    bridge deck, only the bed: the road is lifted onto a straight line between the highest ground within 30 m either side (lift only).
+    cfg 'ease': [[s0, s1], ...] -> a bank too steep to drive (a LiDAR line cutting across a slope) is spread smoothly over s0..s1.
+    The ground within 8 m of the centre moves with the road (a causeway / a cut ramp); further out it keeps its height."""
+    rh = list(rh); n = len(rh); orig = list(rh)
+    R = LineString(EN)
+    if C.get('bridges'):
+        xs = set()
+        for lay in ('etak:e_203_vooluveekogu_j', 'etak:e_203_vooluveekogu_a'):
+            for f in feats(E, lay):
+                g = shape(f['geometry'])
+                if not g.intersects(R): continue
+                x = g.intersection(R)
+                for p in getattr(x, 'geoms', [x]): xs.add(round(R.project(p.centroid)))
+        for sc in sorted(xs):
+            a0, a1 = max(0, sc - 30), min(n - 1, sc + 30)
+            if a1 - a0 < 10: continue
+            la = max(range(a0, sc + 1), key=lambda k: rh[k]); lb = max(range(sc, a1 + 1), key=lambda k: rh[k])
+            if lb <= la: continue
+            lift = 0
+            for k in range(la, lb + 1):
+                line = rh[la] + (rh[lb] - rh[la]) * (k - la) / (lb - la)
+                if line > rh[k]: lift = max(lift, line - rh[k]); rh[k] = round(line)
+            if lift > 80: print('  bridge at %d m: road lifted up to %.1f m (%d..%d)' % (sc, lift / 100, la, lb))
+    for s0, s1 in C.get('ease', []):
+        a, b = rh[s0], rh[s1]
+        for k in range(s0, s1 + 1):
+            t = (k - s0) / (s1 - s0); rh[k] = round(a + (b - a) * t * t * (3 - 2 * t))
+        print('  eased %d..%d m: %.1f -> %.1f m' % (s0, s1, a / 100, b / 100))
+    for r, row in enumerate(prof): # (prof: 5 cm steps relative to the road height at that 5 m row)
+        k = min(n - 1, r * step); d = (rh[k] - orig[k]) / 5
+        if abs(d) < 0.5: continue
+        for j, o in enumerate(offs):
+            if abs(o) > 8: row[j] = round(row[j] - d)
+    return rh
+
 def step_build(d, root):
     C = load(d, 'cfg.json'); E = load_etak(d); RT = load(d, 'route.json'); DTM = load(d, 'dtm.json'); ND = load(d, 'ndsm.json')
     roofs = load(d, 'roofs.json') if os.path.exists(P(d, 'roofs.json')) else {}
@@ -141,6 +178,7 @@ def step_build(d, root):
         x, z = toxz(e, n); rxz += [round(x, 2), round(z, 2)]
     # heights at the route points for stages.js pts (from rh, per metre of the national grid)
     rh = DTM['rh']; acc = 0
+    if C.get('bridges') or C.get('ease'): rh = road_fixes(C, E, EN, rh, DTM['prof'], RT['offs'], RT['step'])
     for k, (e, n) in enumerate(EN):
         if k: acc += math.dist(EN[k - 1], EN[k])
         lo, la = toLL.transform(e, n); h = rh[min(len(rh) - 1, round(acc))] / 100
