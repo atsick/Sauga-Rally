@@ -227,6 +227,7 @@ export function createWorld(seed = 11, opt = {}) {
   const ditchAt = (idx, t, side) => (ditchA ? lerpA(ditchA, idx, t, 2, side > 0 ? 0 : 1) : 0);
 
   const GEO = !!(ST && ST.geo); // (27 Nov: a stage built from map data; the ground beside the road is the LiDAR ground, ditches and all)
+  const VMAX = GEO && ST.geo.vergeMax ? ST.geo.vergeMax : 0;
   function heightRoad(x, z) {
     const b = baseH(x, z) + featureDelta(x, z);
     const r = nearestRoad(x, z, halfW + 0.4 + 3.5 + shoulder);
@@ -237,6 +238,7 @@ export function createWorld(seed = 11, opt = {}) {
     const jb = jumps.length ? jumpAt(r.s) * (1 - smooth(e / (3.5 + shoulder))) : 0; // (the ground swells with a jump)
     if (GEO) {
       for (let k = 0; k < bridges.length; k++) if (r.s > bridges[k].s0 - 4 && r.s < bridges[k].s1 + 4) return y + (b - y) * smooth(e / 1.4);
+      if (VMAX) { const d = b + jb - y; return y + d * smooth(e / Math.max(1.6, Math.abs(d) * 1.5 / VMAX)); } // (step 98, Rally Tartu: off the road edge no steeper than vergeMax, however far the ground falls)
       return y + (b + jb - y) * smooth(e / 1.6); // (from the road edge straight onto the measured ground)
     }
     // on a bridge the ground falls away right at the edge of the deck (under the rails) instead of a bank, so the river runs underneath

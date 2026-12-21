@@ -361,7 +361,10 @@ export function stageBuildings(o, rnd) {
       houses.push({ x, z, rot, w, d, h: wallH, style: Math.floor(rnd() * 4), barn: K === 'barn' || K === 'shed', kind: K, floors: K === 'town' ? floorsT : K === 'flats' ? Math.max(2, Math.round(wallH / 2.9)) : wallH > 5.4 ? 2 : 1, paint: K === 'town' ? undefined : paint >= 0 ? paint : ST.town && K === 'house' ? [0xdcc57a, 0x86a0ae, 0xe2d8c0, 0x7f9a6a, 0xd9b48a, 0xece8de, 0xa8b4a0][Math.floor(rnd() * 7)] : undefined, roof, geo: true, near: dr < 40, lib });
     }
     let first = true;
-    for (const run of ST.geo.poles || []) { for (let k = 0; k < run.length; k += 2) { poles.push({ x: run[k], z: run[k + 1], r: 0.18, brk: k === 0 && !first }); } first = false; }
+    // (step 98, Ats on Tartu SS3: 'several electric fences in the middle of the road') a power line's pole that the map puts on the stage road
+    // or its verge (within halfW + 2.2 m of the centre) is left out: the wire runs on to the next pole and crosses the road overhead, as real lines do
+    const onRoad = (x, z) => { for (let k = 0; k < M; k += 2) { const dx = rx[k] - x, dz = rz[k] - z; if (Math.abs(dx) < 8 && Math.abs(dz) < 8 && dx * dx + dz * dz < (halfW + 2.2) ** 2) return true; } return false; };
+    for (const run of ST.geo.poles || []) { let brk = !first; for (let k = 0; k < run.length; k += 2) { if (onRoad(run[k], run[k + 1])) continue; poles.push({ x: run[k], z: run[k + 1], r: 0.18, brk }); brk = false; } first = false; }
   } else for (const b of ST.buildings) place(b);
   for (const [s0, s1] of ST.geo ? [] : ST.villageFill || []) {
     for (let s = s0 + 10; s < s1; s += 26 + rnd() * 30) {
@@ -436,6 +439,19 @@ export function geoDecode(G) {
     const s = r * PR.step / KS, [x, z] = ptAtS(s), [x0, z0] = ptAtS(Math.max(0, s - 6)), [x1, z1] = ptAtS(s + 6), l = Math.hypot(x1 - x0, z1 - z0) || 1;
     prC.set([x, z, (x1 - x0) / l, (z1 - z0) / l], r * 4);
     const hc = hAtS(s); for (let k = 0; k < no; k++) prH[r * no + k] = hc + pv[r * no + k] * 0.05;
+  }
+  // (step 98, stage `vergeMax`, Rally Tartu; Ats: 'a ditch which I drove into by mistake, it wasn't smooth, huge front end damage') the
+  // 1 m LiDAR gives ditch sides and embankments of 60-70 deg (SS3's road across the Amme valley stands on a 3.5 m bank with near-vertical
+  // sides): going out from the verge on each side, no step between two offsets may rise or fall more than vergeMax x their distance
+  // (0.75 = 37 deg, under the 45 deg where car.js counts a bank hit). Ditches get shallower, banks and embankments slope out over a few metres.
+  // (it starts at the road's own height 3 m out, so the verge right at the road edge eases down too)
+  if (G.vergeMax) for (let r = 0; r < nr; r++) for (const dir of [1, -1]) {
+    let po = 3 * dir, ph = hAtS(r * PR.step / KS);
+    for (let q = 0; q < no; q++) {
+      const k = dir > 0 ? q : no - 1 - q, o = offs[k];
+      if (o * dir < 0 || Math.abs(o) > 20) continue;
+      const lim = G.vergeMax * Math.abs(o - po), i = r * no + k; prH[i] = clamp(prH[i], ph - lim, ph + lim); po = o; ph = prH[i];
+    }
   }
   const profAt = (r, o) => { // height of row r at lateral offset o (+ = right of travel in the data's own sense)
     let k = 0; while (k < no - 2 && offs[k + 1] < o) k++; const t = clamp((o - offs[k]) / (offs[k + 1] - offs[k]), 0, 1);

@@ -2803,4 +2803,4 @@ const TARTU_STAGES = [
     villages: [{ s: 5, name: 'Tartu', noClear: true }],
   },
 ];
-for (const ST of TARTU_STAGES) { remapStage(ST); STAGES.push(ST); }
+for (const ST of TARTU_STAGES) { ST.geo.vergeMax = 0.75; remapStage(ST); STAGES.push(ST); } // (step 98: no verge face over 37 deg on the Tartu stages, stagegeo.js)

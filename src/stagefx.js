@@ -284,6 +284,7 @@ export function createStageFx(world, scene) {
     fm.box(x + tx * 0.03, y + y0, z + tz * 0.03, w + 0.06, h + 0.06, 0.035, rotAt(i), 0x2a2a2a); // dark back
     fm.box(x + tx * 0.06, y + (y0 - h / 2) / 2, z + tz * 0.06, 0.07, y0 - h / 2, 0.07, 0, 0x8a8a8a);
   };
+  const onPad = (i) => !!(world.pavedAt && world.stage.pavedStyle !== 'street' && world.pavedAt(R.rx[i], R.rz[i])); // (step 98) the course is on airfield concrete here
   // ---------- (step 73) road signs: village / town name signs, bus stops, give way (stage note `signs`: [s, side, kind, text]) ----------
   // on a grey steel post 2.2 m off the road edge, square to the traffic they are for: a sign on the left serves the other direction, so
   // the driver sees its grey back (as on the real road)
@@ -411,11 +412,36 @@ export function createStageFx(world, scene) {
   const bends = findBends(1 / 45).filter((b) => b.i1 - b.i0 >= 2 && b.i0 <= finI);
   for (const b of bends) {
     const outside = b.dir > 0 ? 1 : -1; // (curv > 0 = a right-hand bend, so the outside is on the left)
+    if (onPad(Math.round((b.i0 + b.i1) / 2))) continue; // (step 98: on the airfield concrete the barrier lines and the big boards below mark it)
     tapeRun(b.i0 - 4, b.i1 + 4, outside, hw + 2.6);
     if (b.maxK > 1 / 20) for (let k = 0; k < 3; k++) { const ci = Math.round(b.i0 + (b.i1 - b.i0) * (k + 0.5) / 3); plate(ci, outside, hw + 2.2, 0.7, 0.7, 1.15, b.dir > 0 ? 3 : 2); }
   }
   const arrows = findBends(1 / 90).filter((b) => b.ang > 0.4 && b.i0 <= finI && b.i0 > startI);
+  // (step 98, Ats on Tartu SS1: 'very difficult to understand where to turn and go, the arrows and fences are too small and narrow')
+  // ON THE AIRFIELD CONCRETE: both edges of the course are lines of red and white plastic barriers (1.2 m, every 3 m, 2.6 m past the
+  // course's edge, knocked over like the tape: no damage, a little speed lost), and every bend gets BIG arrow boards (2.6 x 1.5 m on
+  // 2 m legs) round its outside, one per ~12 m of the bend, plus one 70 m before; the course can only be read one way.
+  if (world.pavedAt && world.stage.pavedStyle !== 'street') {
+    const stepB = Math.max(1, Math.round(3 / DS)), off = hw + 2.6;
+    for (let i = startI; i <= Math.min(finI + Math.round(40 / DS), M - 3); i += stepB) {
+      if (!onPad(i) || nearArch(i)) continue;
+      const [lx, lz] = L(i), rot = Math.atan2(R.tx[i], R.tz[i]);
+      for (const side of [1, -1]) {
+        const x = R.rx[i] + lx * side * off, z = R.rz[i] + lz * side * off;
+        if (!world.pavedAt(x, z) || world.nearestRoad(x, z, hw + 1.5)) continue; // (off the concrete, or the course coming back past)
+        const y = world.heightAt(x, z), col = ((i / stepB) | 0) % 2 ? 0xc72a24 : 0xeeede6, bx = [x, y + 0.42, z, 0.45, 0.84, 1.2, rot, col];
+        fm.box(...bx);
+        if (world.breakables) world.breakables.add({ x, z, r: 0.75, kind: 'barrier', boxes: [bx] });
+      }
+    }
+    for (const b of findBends(1 / 120).filter((b) => b.ang > 0.25 && onPad(Math.round((b.i0 + b.i1) / 2)))) {
+      const outside = b.dir > 0 ? 1 : -1, tile = b.dir > 0 ? 1 : 0, n = Math.max(2, Math.min(6, Math.round((b.i1 - b.i0) * DS / 12) + 1));
+      for (let k = 0; k < n; k++) plate(Math.round(b.i0 + (b.i1 - b.i0) * k / Math.max(1, n - 1)), outside, hw + 4.2, 2.6, 1.5, 2.0, tile);
+      const wi = b.i0 - Math.round(70 / DS); if (wi > startI) plate(wi, -1, hw + 4.2, 2.6, 1.5, 2.0, tile);
+    }
+  }
   for (const b of arrows) {
+    if (world.pavedAt && world.stage.pavedStyle !== 'street' && onPad(b.i0)) continue; // (step 98: the big boards above)
     const tile = b.dir > 0 ? 1 : 0, outside = b.dir > 0 ? 1 : -1;
     const wi = b.i0 - Math.round(70 / DS); if (wi > startI) plate(wi, -1, hw + 1.5, 1.0, 0.8, 1.55, tile);
     plate(Math.min(M - 2, b.i0 + 2), outside, hw + 2.0, 1.0, 0.8, 1.55, tile);
@@ -816,19 +842,14 @@ export function createStageFx(world, scene) {
     for (const b of cands) {
       if (sites >= 7) break;
       const s = ((b.i0 + b.i1) / 2) * DS; if (b.i0 <= startI + Math.round(150 / DS) || b.i1 >= finI - Math.round(150 / DS) || used.some((u) => Math.abs(s - u) < 350) || busy(s)) { DBG.busy++; continue; }
+      if (onPad(Math.round((b.i0 + b.i1) / 2))) { DBG.busy++; continue; } // (step 98, Ats: 'hay bales everywhere in the middle of an airfield': none on the concrete, the barriers mark it)
       let fast = true; for (let j = Math.max(0, b.i0 - Math.round(80 / DS)); j < b.i0 - 2; j++) if (Math.abs(R.curv[j]) > 1 / 80) { fast = false; break; }
       if (!fast) { DBG.slow++; continue; }
       DBG.bends++;
       const side = b.dir > 0 ? 1 : -1, g = b.maxK > 1 / 22 ? squareWall(s - 2, side, 4 + Math.floor(hr() * 2)) : roundRow(s, side, 4 + Math.floor(hr() * 3));
       if (g.length >= 2) { groups.push(...g); used.push(s); sites++; }
     }
-    // (step 92) across the runway concrete the course is marked out with round bales either side, staggered every 40 m (as the real
-    // airfield super specials use bales and barriers): the road ribbon is not drawn on the slab, so the bales are the only edge
-    if (world.pavedAt && world.stage.pavedStyle !== 'street') for (let s = startI * DS + 60; s < finI * DS - 30; s += 40) {
-      const c = posAt(s, 1, 0); if (!world.pavedAt(c.x, c.z)) continue;
-      for (const side of [-1, 1]) { const p = posAt(s + (side > 0 ? 20 : 0), side, hw + 1.6 + BALE.round.r); if (!world.pavedAt(p.x, p.z)) continue;
-        items.push({ type: 'round', x: p.x, y: world.heightAt(p.x, p.z) - 0.04, z: p.z, rot: p.rot + (hr() - 0.5) * 0.1 }); groups.push([items.length - 1]); }
-    }
+    // (step 92's round bales staggered across the runway concrete are gone: step 98 marks the course there with barrier lines)
     if (items.length && (typeof __RALLY__ === 'undefined' || __RALLY__)) { // (the open-world build leaves the hay model out)
       hay = createHay(group, items); hay.sites = sites; hay.dbg = DBG;
       if (world.breakables) for (const col of groups) { const it = items[col[0]];
@@ -854,8 +875,8 @@ export function createStageFx(world, scene) {
     for (let k = 0; k < 9000; k++) { const v = 120 + Math.floor(pr() * 60); g.fillStyle = `rgba(${v},${v - 2},${v - 6},${0.05 + pr() * 0.08})`; g.fillRect(pr() * 512, pr() * 512, 1 + pr() * 3, 1 + pr() * 3); } // grit
     for (let k = 0; k < 4; k++) { const sx = (k % 2) * 256, sy = (k >> 1) * 256, v = -8 + pr() * 16; g.fillStyle = `rgba(${v > 0 ? 255 : 0},${v > 0 ? 255 : 0},${v > 0 ? 250 : 0},${Math.abs(v) / 120})`; g.fillRect(sx, sy, 256, 256); } // each slab its own shade
     for (let k = 0; k < 40; k++) { g.fillStyle = `rgba(40,38,34,${0.03 + pr() * 0.06})`; g.beginPath(); g.ellipse(pr() * 512, pr() * 512, 8 + pr() * 40, 4 + pr() * 20, pr() * 3, 0, 6.283); g.fill(); } // oil and water stains
-    g.strokeStyle = 'rgba(30,28,25,0.22)'; g.lineWidth = 7; for (let k = 0; k < 3; k++) { g.beginPath(); const y0 = 120 + pr() * 280; g.moveTo(0, y0); g.bezierCurveTo(170, y0 + (pr() - 0.5) * 60, 340, y0 + (pr() - 0.5) * 60, 512, y0); g.stroke(); } // old tyre marks
-    g.strokeStyle = 'rgba(25,24,22,0.75)'; g.lineWidth = 3; for (const o of [1.5, 256, 510.5]) { g.beginPath(); g.moveTo(o, 0); g.lineTo(o, 512); g.moveTo(0, o); g.lineTo(512, o); g.stroke(); } // the joints (tar-filled)
+    // (step 98: the long dark tyre streaks that were drawn here read as dirt running along the car on the concrete: gone)
+    g.strokeStyle = 'rgba(40,38,35,0.42)'; g.lineWidth = 2; for (const o of [1, 256, 511]) /* (step 98: thinner, lighter joints: the dark ones read as dirt streaks along the car) */ { g.beginPath(); g.moveTo(o, 0); g.lineTo(o, 512); g.moveTo(0, o); g.lineTo(512, o); g.stroke(); } // the joints (tar-filled)
     g.strokeStyle = 'rgba(35,33,30,0.35)'; g.lineWidth = 1; for (let k = 0; k < 6; k++) { g.beginPath(); let x = pr() * 512, y = pr() * 512; g.moveTo(x, y); for (let j = 0; j < 6; j++) { x += (pr() - 0.5) * 40; y += (pr() - 0.5) * 40; g.lineTo(x, y); } g.stroke(); } // hairline cracks
     const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const gm = new THREE.BufferGeometry(); gm.setAttribute('position', new THREE.BufferAttribute(pos, 3)); gm.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); gm.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); gm.computeBoundingSphere();
