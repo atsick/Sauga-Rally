@@ -907,7 +907,16 @@ Ats wants a WRC-style rally game on the same base: timed stages on REAL routes h
 - MEASURED (perf4 Low, Ridge): Uru SS1 105 / 215,964 and SS6 114 / 263,049 = unchanged; Tartu SS1 108 / 183,838 (was 106 / 156,645: the ~1100 barriers), Tartu SS3 125 / 175,685 (was 218,073). Unit tests 129 / 129.
 - NOT CHECKED: driving SS1 and SS3 by hand; one SS3 spot (2316 m, right) still gives rear/left damage at 50 km/h, the same as before (step 99 looks at it with the rollovers); SS5/SS6 also have vergeMax now but were not re-measured with ditchdrive.
 
-## NEXT: step 99 = his item 3, the car rolling over at random (not tilted and it already rolls over): find what starts a rollover in rollover.js when the car is level, fix it (his ask covers it). Then his playtest.
+## Rally step 99 DONE (21 Dec): NO MORE ROLLOVERS FROM A LEVEL CAR - the lean that tips it is against the ground under it - src/rollover.js (groundTilt, RELMIN), src/car.js (one line: the `goes` check), src/version.js
+- HIS REPORT: 'The flipping and rolling over happens at random times sometimes. like car is not even tilted and it already rolls over'. His ask covers car.js here.
+- FOUND (step 90's tools/roll90.mjs drive mode with a WHY log of the car and the ground, on Uru SS1 / SS3 / SS6 and all six Tartu stages): two kinds of rollover from a car that was not leaning against the ground: Uru SS6 2.4 km, 56 km/h on the road, the right wheels dropped into a 1.1 m ditch right at the road edge: the body leaned 34 deg just following the ground and reached its 0.6 rad stop while still falling, and the check (energy to lift the centre of mass over the wheels, as on flat ground) sent it over; Tartu SS4 0.9 km, 56 km/h into a 0.85 m earth berm head on: the nose went up the berm to the pitch stop at 3.8 rad/s = end over end.
+- FIX: on the ground a rollover now also needs the body to lean at least 0.45 rad (26 deg) past the slope of the ground under it (rollover.js groundTilt: across the track / along the wheelbase; car.js passes body angle minus it). In the air nothing changed.
+- CHECKED: the same drive: the ditch and the berm no longer roll; what still rolls is a car spun round sliding sideways off at 47 km/h into a ditch and two cars thrown in the air by a tree. The crash set pieces (sideways off at 30-90 km/h at three spots, off at 37 deg at 100 / 140, sideways into a boulder, twisted in the air): exactly the same results as before (6 rollovers). Unit tests 129 / 129. Uru SS1 Low 105 / 215,964 (unchanged). The open world loads (rollOver 0 there: untouched).
+- NOT CHECKED: driving by hand; every spot where he saw it (he named none).
+
+## NEXT: his playtest of 98-99 (SS1 airfield barriers and big arrows, SS3 poles and ditches, the rollovers). Still offered: the SS6 landmarks (Raekoda, the university main building, Inglisild / Kuradisild, the Toomkirik ruins), cobbles drawn as cobbles, paved verges in town.
+
+## (older) NEXT after 98: step 99 = his item 3, the car rolling over at random (not tilted and it already rolls over): find what starts a rollover in rollover.js when the car is level, fix it (his ask covers it). Then his playtest.
 
 ## (older) NEXT after 97: his playtest of Rally Tartu (SS1-SS6) and 90-97. Offered: the Tartu landmarks on SS6 made properly (Raekoda with its tower and the Kissing Students fountain, the university main building with its six columns, Inglisild and Kuradisild over Lossi tn, the Toomkirik ruins with his ruined-cathedral model), cobbles drawn as cobbles, the grass verges in town paved.
 

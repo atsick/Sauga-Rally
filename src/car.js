@@ -6,7 +6,7 @@
 //  - impact damage that dents the body, breaks parts and changes how it drives
 // Conventions: forward = (-sin yaw, -cos yaw), right = (cos yaw, -sin yaw),
 // yaw increases anticlockwise from above, pitch + = nose up, roll + = right side up.
-import { tipsOver, startTumble, stepTumble, rightUp } from './rollover.js';
+import { tipsOver, startTumble, stepTumble, rightUp, groundTilt } from './rollover.js';
 import { SURF_PARAMS, tireForce, tireOut } from './tire.js';
 
 const G = 9.81;
@@ -438,7 +438,7 @@ export function createCar(world, params) {
     const pn = car.pitch + car.pitchRate * dt, rn = car.roll + car.rollRate * dt;
     if (P.rollOver > 0) car.vRec = Math.max(car.speed, (car.vRec || 0) - 12 * dt); // (step 90: the speed a moment ago, falling 12 m/s a second)
     // (step 90) unless it reaches the stop turning hard enough to go over (rollover.js tipsOver; P.rollOver 0 = never, as before)
-    const goes = P.rollOver > 0 && ((Math.abs(rn) > 0.6 && rn * car.rollRate > 0 && tipsOver(P, m, 'roll', car.rollRate, ng === 0, car.vRec)) || (Math.abs(pn) > 0.6 && pn * car.pitchRate > 0 && tipsOver(P, m, 'pitch', car.pitchRate, ng === 0, car.vRec)));
+    const goes = P.rollOver > 0 && ((Math.abs(rn) > 0.6 && rn * car.rollRate > 0 && tipsOver(P, m, 'roll', car.rollRate, ng === 0, car.vRec, ng === 0 ? undefined : rn - groundTilt(car, 'roll'))) || (Math.abs(pn) > 0.6 && pn * car.pitchRate > 0 && tipsOver(P, m, 'pitch', car.pitchRate, ng === 0, car.vRec, ng === 0 ? undefined : pn - groundTilt(car, 'pitch')))); // (step 99: on the ground, the lean against the ground under it)
     car.pitch = clamp(pn, -0.6, 0.6); if (!goes && pn !== car.pitch && pn * car.pitchRate > 0) car.pitchRate = 0;
     car.roll = clamp(rn, -0.6, 0.6); if (!goes && rn !== car.roll && rn * car.rollRate > 0) car.rollRate = 0;
     car.odometer += spd * dt;

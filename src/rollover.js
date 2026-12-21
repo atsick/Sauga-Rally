@@ -36,10 +36,22 @@ export function toEuler(q, out) { // -> { yaw, pitch, roll } (three.js 'YXZ')
 // does the body, at its stop (theta = 0.6 rad) and still turning at omega (rad/s), go over? axis 'roll' or 'pitch'
 // vRec: the fastest the car went over the last second or so (car.js): creeping into a ditch never rolls it (the springs can kick the body
 // hard over a ditch edge at walking pace; a real car needs the speed to carry it over), sliding off at speed can
-export function tipsOver(P, m, axis, omega, air, vRec) {
+// (step 99, Ats: 'the flipping and rolling over happens at random times, the car is not even tilted and it already rolls over') ON THE
+// GROUND the lean that counts is against the ground under the car, not against level: a car whose right wheels drop into a 1 m ditch at
+// the road edge leans 34 deg just by following the ground (its low wheels land on the ditch's bottom and side), and a car hitting an
+// earth berm head on has its nose up the berm. Before, both reached the body's 0.6 rad stop and went over (tools/roll99 drive: Uru SS6
+// 2.4 km, Tartu SS4 0.9 km). Now on the ground it must also lean at least RELMIN past the ground's own slope (groundTilt below).
+export const RELMIN = 0.45;
+export function groundTilt(car, axis) { // the slope of the ground under the car, in car.roll / car.pitch's sense (roll < 0: right side low; pitch > 0: nose up)
+  const P = car.P, W = car.world, fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw), rx = Math.cos(car.yaw), rz = -Math.sin(car.yaw);
+  if (axis === 'roll') { const hw = P.track / 2, a = W.heightAt(car.px + rx * hw, car.pz + rz * hw), b = W.heightAt(car.px - rx * hw, car.pz - rz * hw); return Math.atan2(a - b, 2 * hw); }
+  const a = P.cgToFront, b = P.wheelbase - a, hf = W.heightAt(car.px + fx * a, car.pz + fz * a), hr = W.heightAt(car.px - fx * b, car.pz - fz * b); return Math.atan2(hf - hr, P.wheelbase);
+}
+export function tipsOver(P, m, axis, omega, air, vRec, rel) {
   if (!(P.rollOver > 0)) return false;
   if (!(vRec >= P.rollMinV)) return false;
   if (air) return Math.abs(omega) > (axis === 'roll' ? P.rollAirW : 2 * P.rollAirW); // (a car flying nose down is normal on a jump: only a wild spin)
+  if (rel !== undefined && rel * Math.sign(omega) < RELMIN) return false; // (step 99: leaning with the ground, not over it)
   const theta = 0.6, h = P.cgHeight, e = axis === 'roll' ? P.track / 2 : omega > 0 ? P.wheelbase - P.cgToFront : P.cgToFront; // (the edge it tips over: the wheels on that side / that axle)
   const r = Math.hypot(e, h), phi = Math.atan2(h, e), need = m * G * r * (1 - Math.sin(Math.min(Math.PI / 2, phi + theta)));
   const Ie = (axis === 'roll' ? P.inertiaRoll : P.inertiaPitch) + m * r * r;
