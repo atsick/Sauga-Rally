@@ -914,7 +914,30 @@ Ats wants a WRC-style rally game on the same base: timed stages on REAL routes h
 - CHECKED: the same drive: the ditch and the berm no longer roll; what still rolls is a car spun round sliding sideways off at 47 km/h into a ditch and two cars thrown in the air by a tree. The crash set pieces (sideways off at 30-90 km/h at three spots, off at 37 deg at 100 / 140, sideways into a boulder, twisted in the air): exactly the same results as before (6 rollovers). Unit tests 129 / 129. Uru SS1 Low 105 / 215,964 (unchanged). The open world loads (rollOver 0 there: untouched).
 - NOT CHECKED: driving by hand; every spot where he saw it (he named none).
 
-## NEXT: his playtest of 98-99 (SS1 airfield barriers and big arrows, SS3 poles and ditches, the rollovers). Still offered: the SS6 landmarks (Raekoda, the university main building, Inglisild / Kuradisild, the Toomkirik ruins), cobbles drawn as cobbles, paved verges in town.
+## Rally step 100 DONE (22 Dec): ALL 12 STAGES CHECKED FOR FAULTS; TARTU SS1 GOES STRAIGHT ONTO THE RUNWAY; URU DITCHES EASED; URU SS6 BRIDGE PIT - NEW tools/stageaudit.mjs, NEW tools/stagesweep.mjs, stages/t1/route.json + src/geo/tartu1.js, src/stages.js, src/stagegeo.js (`lift`, `tight`), src/world.js (town ground), src/houses.js, src/scene.js, src/geo/objects.js, test/stage.test.mjs (+1)
+- HIS ASK: 'Check the rest of the stages for anything weird or anything that doesn't add up'.
+- HOW: tools/stageaudit.mjs (node, all stages in ~1 min): solids / water on the road, steps, grades, pits, camber, tight bends, verge faces, the road beside itself, houses on slopes, stage data. tools/stagesweep.mjs <html> <stages> [shots] (browser): every drawn triangle against lines 0.7 / 1.7 m above the road, + pictures (8 per stage looked at). Found nothing across the road but tree crowns, the hidden garage hall and one house's steps.
+- TARTU SS1: the route went 170 m WEST to the runway's end, turned round and came back 4-15 m beside itself (735-1050 m): the real reason the airfield was unreadable (step 98's barriers could not fix it). route.json: the loop cut, a left turn straight onto the runway; stage 5.57 -> 5.23 km, finish 5249, splits 2340 / 3970, everything after shifted by 341 m. His old SS1 time stays in the list (shorter stage now).
+- URU STAGES: vergeMax 0.8 (39 deg) for all six (faces over 45 deg were on every one, 25 stretches on SS6); real bridges keep their drop. SS6 17.8 km: `geo.lift = [[17805, 17858]]` fills a 1.8 m pit where the LiDAR has no bridge deck.
+- TARTU SS6: side streets keep to the stage road's height near it and the ground beside it is averaged (cliffs of up to 2 m in the pavement -> max ~0.8 m, at 7-13 m from the road); pavement colour bluer (it read as dirty grass). Suure-Jaani (Uru SS6 27.5 km): no porch / steps on a house within ~4.5 m of the road (`tight`).
+- LEFT: Tartu SS5 14 % over 30 m at 5.8 km and its 2 m crest at 2.17 km (LiDAR, look real), town houses on Toome's slopes.
+
+## Rally step 101 DONE (22 Dec): THE MENU THOUGHT THROUGH AGAIN + OWN FONTS - src/rally.js, src/menu.js, src/main.js (one line: keys to the Esc menu), src/hud.js (FONT), build.mjs (fonts), NEW src/fonts (Barlow, Barlow Condensed, OFL), NEW tools/menushots.mjs, src/version.js
+- HIS ASK: 'can the game menu be more comfortable to use ... just a lot of different parts like Rally Tartu, Uru Rally, championship, free ride and single stages ... review fonts and everything the menu has to offer'.
+- MAIN MENU 9 lines -> 5: Rally / Single stage / Garage / Results / Settings, + 'Continue the rally' in yellow on top when one is saved, driver name + version underneath.
+- RALLY page (`rallies`): the two rallies side by side with their stages, km, last result and points, your championship place, the table one click away. Then season + difficulty, car, service park as before.
+- SINGLE STAGE: both rallies' stages in two columns of six (was 12 rows shrunk to 74 %), switch 'Against the clock' / 'Free drive' (key F; was its own main menu line).
+- RESULTS: tabs Championship / Stage times / Rally times (both rallies); were two pages with SS1..SS6 listed twice.
+- Every page has a Back button (= Backspace). The rally's stages are a progress row (was 15 chips). Hints only for keys not already on a button.
+- SAFETY: Backspace in the service park / on the start line / 'Save and exit' on the results keeps the rally for Continue (it used to throw the whole rally away); a saved rally is only dropped when the season of a new one is chosen. After the last stage the card always goes on to the rally result. Quitting in the middle of a rally stage still gives the rally up (Esc menu asks first).
+- ESC MENU: same yellow and fonts as the main menu, arrow keys / Enter / Backspace work, 'Back' + SETTINGS when not on a stage, Map only on a stage, Credits its own page.
+- FONTS: Barlow (text) + Barlow Condensed (titles, times, HUD) embedded in the HTML (+118 KB), so it looks the same on every computer; before, no font came with the game. Smallest menu text 13 px (was 11).
+- CHECKED: the flow by keyboard (rally -> season -> car -> service -> SS1 done -> save and exit -> new rally looked at, save still there -> Continue), 1440 x 790 and 1100 x 620. MEASURED (perf4 Low, Ridge): Uru SS1 105 / 215,964, SS6 114 / 263,049, Tartu SS6 159 / 344,962 = unchanged; Tartu SS1 105 / 183,602. Unit tests 130 / 130. The open world loads (its menu unchanged).
+- NOT CHECKED: on his Mac; driving by hand; the podium / final pages after a whole rally in the new look; the pause menu during a rally stage by eye.
+
+## NEXT: his playtest of 98-101 (all stages, the menu). Still offered: the SS6 landmarks (Raekoda, the university main building, Inglisild / Kuradisild, the Toomkirik ruins), cobbles drawn as cobbles, paved verges in town.
+
+## (older) NEXT after 99: his playtest of 98-99 (SS1 airfield barriers and big arrows, SS3 poles and ditches, the rollovers). Still offered: the SS6 landmarks (Raekoda, the university main building, Inglisild / Kuradisild, the Toomkirik ruins), cobbles drawn as cobbles, paved verges in town.
 
 ## (older) NEXT after 98: step 99 = his item 3, the car rolling over at random (not tilted and it already rolls over): find what starts a rollover in rollover.js when the car is level, fix it (his ask covers it). Then his playtest.
 

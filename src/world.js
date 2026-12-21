@@ -387,6 +387,8 @@ export function createWorld(seed = 11, opt = {}) {
       let pts = []; for (let k = 2; k < t.length; k += 2) pts.push([t[k], t[k + 1]]); if (pts.length < 2) continue;
       const j0 = joinEnd(pts); pts.reverse(); const j1 = joinEnd(pts); pts.reverse();
       const T = addTrack(pts, SF[t[0]] !== undefined ? SF[t[0]] : SURF.GRAVEL, t[1] || '');
+      // (step 100, town) close to the stage road a side street keeps to its height (two streets beside each other used to differ by up to 2 m: a cliff in the pavement)
+      if (ST.town) for (let k = 0; k < T.n; k++) { const r = nearestRoad(T.x[k], T.z[k], 16); if (r) { const y0 = roadYAt(r.idx, r.t), lim = 0.12 * Math.max(0, r.d - halfW) + 0.05 + 1.5 * Math.max(0, r.d - 11); T.y[k] = Math.max(y0 - lim, Math.min(y0 + lim, T.y[k])); } }
       if (j0 >= 0 || j1 >= 0) { // the flare: up to 2.2x the width at the road's edge, back to 1x 9 m out
         T.wk = new Float32Array(T.n).fill(1);
         for (let k = 0; k < T.n; k++) { const r = nearestRoad(T.x[k], T.z[k], 14); if (!r) continue; const e = Math.max(0, r.d - halfW); if (e < 9) T.wk[k] = 1 + 1.2 * (1 - e / 9) ** 2; }
@@ -493,7 +495,13 @@ export function createWorld(seed = 11, opt = {}) {
     return h;
   }
   function heightAt(x, z) { return bumps.length ? heightAt0(x, z) + bumpAt(x, z) : heightAt0(x, z); }
+  // (step 100, town) beside the stage road the ground is the mean of five points 1 m apart: where two side streets lie close together at
+  // different heights the ground used to jump from one to the other
   function heightAt0(x, z) {
+    if (!(ST && ST.town) || nearestRoad(x, z, halfW + 1.6) || !nearestRoad(x, z, 18)) return heightRaw(x, z);
+    return (heightRaw(x, z) + heightRaw(x + 1, z) + heightRaw(x - 1, z) + heightRaw(x, z + 1) + heightRaw(x, z - 1)) / 5;
+  }
+  function heightRaw(x, z) {
     const b = heightRoad(x, z);
     const tr = nearestTrack(x, z, TW + 8);
     if (!tr) return b;

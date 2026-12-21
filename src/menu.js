@@ -41,8 +41,24 @@ const CSS = `
 #menu kbd{background:#2a3340;border-radius:4px;padding:2px 8px;font-size:14px;margin-right:4px;font-family:inherit}
 `;
 
+// (step 101, 22 Dec) the rally's Esc menu in the same dress as its main menu (yellow, Barlow); the keys work in it (up / down, Enter, Backspace)
+const RALLY_CSS = `
+#menu .side{width:300px;padding:44px 0 0 44px;gap:3px;overflow:auto}
+#menu .side h1{font:700 44px/1 "Barlow Condensed",sans-serif;letter-spacing:.01em;margin:0 0 20px}
+#menu .side h1 small{font:600 15px/1.4 "Barlow Condensed",sans-serif;letter-spacing:.09em;opacity:1;color:#f2c14e}
+#menu .tab{font-size:18px;padding:8px 16px;opacity:.85;border-radius:0 7px 7px 0}
+#menu .tab.sep{margin-top:16px}
+#menu .tab.cur{opacity:1;background:rgba(255,255,255,.1)}
+#menu .body{padding:52px 48px 40px 36px}
+#menu h3{font:600 17px/1.3 "Barlow Condensed",sans-serif;letter-spacing:.07em;margin:0 0 10px}
+#menu .opt{font-size:17px;font-weight:600;padding:12px 15px}#menu .opt small{font-size:14px;font-weight:400;opacity:.75;margin-top:3px}
+#menu .opt:focus-visible{outline:2px solid #fff}
+#menu .grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-bottom:24px}
+#menu .note{font-size:15px;opacity:.8}
+#menu .keys{font-size:16px;gap:7px 18px}`;
+
 export function createMenu(api) {
-  const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+  const st = document.createElement('style'); st.textContent = api.rally ? CSS.replace(/#e8913a/g, '#f2c14e').replace(/232,145,58/g, '242,193,78').replace('font-family:"Roboto', 'font-family:Barlow,"Roboto') + RALLY_CSS : CSS; document.head.appendChild(st);
   const el = document.createElement('div'); el.id = 'menu';
   // (20 Nov) the rally game has its own, shorter list: the car is chosen in the Garage / before a stage, repairs belong to the service park,
   // the weather comes from the forecast; in the middle of a stage the menu offers restart, back on the road and the way back to the main menu
@@ -51,13 +67,14 @@ export function createMenu(api) {
     if (!RALLY_UI) return api.dockTune ? ['Resume', 'Map', 'Car', 'Car setup', 'Graphics', 'World', 'Camera', 'Controls'] : ['Resume', 'Map', 'Car', 'Graphics', 'World', 'Camera', 'Controls'];
     const inStage = api.inStage();
     const inEv = api.inEvent && api.inEvent(); // (step 29: a rally stage cannot be restarted; R costs 10 s, the roadside repair 60 s)
-    return ['Resume'].concat(inStage ? (inEv ? [] : ['Restart stage']).concat(['Back on the road (+10 s)', 'Roadside repair (+60 s)']) : [], ['Map', 'Car setup', 'Settings', 'Radio', 'Controls'], inStage ? ['Main menu'] : []);
+    return [inStage ? 'Resume' : 'Back'].concat(inStage ? (inEv ? [] : ['Restart stage']).concat(['Back on the road (+10 s)', 'Roadside repair (+60 s)']) : [], inStage ? ['Map'] : [], ['Settings', 'Car setup', 'Radio', 'Controls', 'Credits'], inStage ? ['Main menu'] : []);
   };
   el.innerHTML = `<div class="side"></div><div class="body"></div>`;
   document.body.appendChild(el);
   const side = el.querySelector('.side'), body = el.querySelector('.body');
-  let tab = RALLY_UI ? 'Settings' : 'Car';
-  const drawSide = () => { const T = tabsNow(); if (!T.includes(tab)) tab = RALLY_UI ? 'Settings' : 'Car'; side.innerHTML = `<h1>${RALLY_UI ? 'SAUGA RALLY' : 'GRAVEL ROAD'}<small>PAUSED</small></h1>${T.map((t) => `<button class="tab" data-t="${t}">${t}</button>`).join('')}<div style="margin-top:18px;font-size:12px;opacity:.5">Version: ${BUILD}${(() => { const h = api.state().handling; return h ? ' · handling: ' + h : ''; })()}</div>`; };
+  let tab = RALLY_UI ? 'Settings' : 'Car', cur = ''; // (cur: the line the keys are on; a page opens at once, an action waits for Enter)
+  const PAGES = new Set(['Settings', 'Car setup', 'Radio', 'Controls', 'Credits', 'Main menu']);
+  const drawSide = () => { const T = tabsNow(); if (!T.includes(tab)) tab = RALLY_UI ? 'Settings' : 'Car'; side.innerHTML = `<h1>${RALLY_UI ? 'SAUGA RALLY' : 'GRAVEL ROAD'}<small>${RALLY_UI && !api.inStage() ? 'SETTINGS' : 'PAUSED'}</small></h1>${T.map((t) => `<button class="tab${RALLY_UI && (t === 'Settings' || t === 'Main menu') ? ' sep' : ''}" data-t="${t}">${t === 'Main menu' ? 'Quit to main menu' : t}</button>`).join('')}<div style="margin-top:18px;font-size:12px;opacity:.5">Version: ${BUILD}${(() => { const h = api.state().handling; return h ? ' · handling: ' + h : ''; })()}</div>`; };
 
   const CARS = { // (rally: only the model cars since 28 Nov, step 25)
     trioN: ['Jancia', 'Boxy 80s five-door hatch, lamp pod'], ridgeN: ['Nitsubishi', '90s four-door turbo saloon, big wing'], solarN: ['Oudi', 'Short 80s Group B coupé, flared arches, big wing'], savannaN: ['Wazda', '70s GT coupé, bull bar, snorkel'], sapphireN: ['Dubaru', '2000s four-door saloon, gold wheels'], cubN: ['Vini', 'Small 60s two-door, white roof, spotlights'], 
@@ -72,7 +89,7 @@ export function createMenu(api) {
   function render() {
     const s = api.state();
     drawSide();
-    el.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
+    el.querySelectorAll('.tab').forEach((b) => { b.classList.toggle('on', b.dataset.t === tab); b.classList.toggle('cur', b.dataset.t === cur); });
     const lock = api.carLocked ? api.carLocked() : '';
     if (api.dockTune) { api.dockTune(tab === 'Car setup'); el.classList.toggle('tuning', tab === 'Car setup'); }
     if (tab === 'Car setup') {
@@ -110,7 +127,9 @@ export function createMenu(api) {
       body.innerHTML = `<h3>Driving</h3><div class="keys"><div><kbd>W</kbd><kbd>↑</kbd></div><div>Throttle</div><div><kbd>S</kbd><kbd>↓</kbd></div><div>Brake / reverse</div><div><kbd>A</kbd><kbd>D</kbd></div><div>Steer</div><div><kbd>Space</kbd></div><div>Handbrake</div><div><kbd>R</kbd></div><div>Back on the road (the clock keeps running)</div><div><kbd>F</kbd></div><div>Repair the car</div></div><br>
       <h3>Menus</h3><div class="keys"><div><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></div><div>Choose</div><div><kbd>Enter</kbd></div><div>OK / next step</div><div><kbd>Backspace</kbd></div><div>Back one step</div><div><kbd>M</kbd></div><div>Map of the stage</div><div><kbd>T</kbd></div><div>Car setup</div><div><kbd>Esc</kbd></div><div>Pause and this menu</div></div><br>
       <h3>View</h3><div class="keys"><div><kbd>C</kbd></div><div>Camera distance</div><div><kbd>B</kbd> (hold)</div><div>Look behind</div><div><kbd>Q</kbd> <kbd>Z</kbd> / mouse drag</div><div>Look around the car</div><div><kbd>O</kbd></div><div>Photo mode</div><div><kbd>[</kbd><kbd>]</kbd></div><div>Time of day</div><div><kbd>1</kbd>–<kbd>4</kbd></div><div>Graphics Low / Medium / High / Ultra</div><div><kbd>N</kbd></div><div>Sound on / off</div></div><br>
-      <h3>Credits</h3>${FAMILY_CREDITS}<div style="opacity:.8;font-size:13px;line-height:1.6">${__RALLY__ ? glbCars().map(glbCredit).concat([figureCredit + ' (marshals, photographers and cameramen on the stages)', treeCredit, ...stageCredits()]).join('<br>') : ''}</div>`;
+      `;
+    } else if (tab === 'Credits') {
+      body.innerHTML = `<h3>Credits</h3>${FAMILY_CREDITS}<div style="opacity:.8;font-size:13px;line-height:1.6">${__RALLY__ ? glbCars().map(glbCredit).concat([figureCredit + ' (marshals, photographers and cameramen on the stages)', treeCredit, ...stageCredits(), 'Fonts: Barlow and Barlow Condensed by The Barlow Project Authors (SIL Open Font License 1.1)']).join('<br>') : ''}</div>`;
     } else if (tab === 'Controls') {
       body.innerHTML = `<h3>Driving</h3><div class="keys"><div><kbd>W</kbd><kbd>↑</kbd></div><div>Throttle</div><div><kbd>S</kbd><kbd>↓</kbd></div><div>Brake / reverse</div><div><kbd>A</kbd><kbd>D</kbd></div><div>Steer</div><div><kbd>Space</kbd></div><div>Handbrake</div></div><br>
       <h3>Game</h3><div class="keys"><div><kbd>Esc</kbd></div><div>This menu</div><div><kbd>M</kbd></div><div>Full map, click to set a waypoint</div><div><kbd>R</kbd></div><div>Back on the road</div><div><kbd>F</kbd></div><div>Repair</div>${RALLY_UI ? "<div><kbd>J</kbd></div><div>Change a punctured wheel (standing still, with a spare: 30-45 s)</div>" : ""}<div><kbd>V</kbd></div><div>Next car</div><div><kbd>C</kbd></div><div>Camera distance</div><div><kbd>X</kbd></div><div>Rear-view mirror on / off</div><div><kbd>E</kbd></div><div>Rain on / off</div><div><kbd>[</kbd><kbd>]</kbd></div><div>Time of day</div><div><kbd>1</kbd>–<kbd>4</kbd></div><div>Graphics Low / Medium / High / Ultra</div><div><kbd>N</kbd></div><div>Sound on / off</div><div><kbd>T</kbd></div><div>Tuning panel</div><div><kbd>P</kbd></div><div>Pause</div></div>`;
@@ -129,13 +148,13 @@ export function createMenu(api) {
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.t) {
-      if (b.dataset.t === 'Resume') return close();
+      if (b.dataset.t === 'Resume' || b.dataset.t === 'Back') return close();
       if (b.dataset.t === 'Map') { close(); api.openMap(); return; }
       if (b.dataset.t === 'Restart stage') { close(); api.restart(); return; }
       if (b.dataset.t === 'Back on the road' || b.dataset.t === 'Back on the road (+10 s)') { close(); api.recover(); return; }
       if (b.dataset.t === 'Main menu' && !(api.running && api.running())) { close(); api.toMain(); return; }
       if (b.dataset.t === 'Repair car' || b.dataset.t === 'Roadside repair (+60 s)') { close(); api.repair(); return; }
-      tab = b.dataset.t; return render();
+      tab = cur = b.dataset.t; return render();
     }
     if (b.dataset.car) { if (api.carLocked && api.carLocked()) return; api.setBody(b.dataset.car); if (api.afterCar) api.afterCar(); }
     if (b.dataset.q) api.setQuality(b.dataset.q);
@@ -159,7 +178,15 @@ export function createMenu(api) {
     render();
   });
   el.addEventListener('input', (e) => { if (e.target.id === 'mrvol' && api.setRadioVol) { api.setRadioVol(+e.target.value); el.querySelector('#mrvv').textContent = Math.round(+e.target.value * 100) + ' %'; } if (e.target.id === 'mhour') { api.setHour(+e.target.value); el.querySelector('#mhv').textContent = fmtH(+e.target.value); } });
-  function open(t) { if (t) tab = t; el.classList.add('open'); render(); api.pause(true); }
+  function key(code) { // (step 101) the rally's menu by keys; true = used
+    if (!RALLY_UI) return false;
+    const T = tabsNow(), up = code === 'ArrowUp' || code === 'KeyW', down = code === 'ArrowDown' || code === 'KeyS';
+    if (up || down) { const i = Math.max(0, T.indexOf(cur || tab)); cur = T[(i + (down ? 1 : T.length - 1)) % T.length]; if (PAGES.has(cur)) tab = cur; render(); return true; }
+    if (code === 'Enter' || code === 'NumpadEnter') { const b = [...el.querySelectorAll('.tab')].find((x) => x.dataset.t === (cur || 'Resume')); if (!b) { close(); return true; } if (cur === 'Main menu' && tab === cur) { const q = body.querySelector('[data-act="quit"]'); if (q) { q.click(); return true; } } b.click(); return true; }
+    if (code === 'Backspace') { close(); return true; }
+    return false;
+  }
+  function open(t) { if (t) tab = t; cur = t || (RALLY_UI && api.inStage() ? 'Resume' : tab); el.classList.add('open'); render(); api.pause(true); }
   function close() { el.classList.remove('open'); el.classList.remove('tuning'); if (api.dockTune) api.dockTune(false); api.pause(false); }
-  return { open, close, refresh() { if (el.classList.contains('open') && tab === 'Radio' && !(document.activeElement && document.activeElement.id === 'mrvol')) render(); }, toggle() { if (el.classList.contains('open')) close(); else open(); }, get isOpen() { return el.classList.contains('open'); } };
+  return { open, close, key, refresh() { if (el.classList.contains('open') && tab === 'Radio' && !(document.activeElement && document.activeElement.id === 'mrvol')) render(); }, toggle() { if (el.classList.contains('open')) close(); else open(); }, get isOpen() { return el.classList.contains('open'); } };
 }

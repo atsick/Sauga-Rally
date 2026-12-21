@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 
 // Two games from one source: the open world (gravel-road.html) and the rally stages (gravel-road-rally.html, __RALLY__ = true).
 mkdirSync('dist', { recursive: true });
@@ -15,12 +15,16 @@ const HELP = rally ? `<h2>Sauga Rally</h2>
   <div><kbd>Esc</kbd> menu &nbsp; <kbd>M</kbd> map &nbsp; <kbd>C</kbd> camera &nbsp; <kbd>B</kbd> look back &nbsp; <kbd>E</kbd> rain &nbsp; <kbd>[</kbd><kbd>]</kbd> time of day &nbsp; <kbd>1</kbd>&ndash;<kbd>4</kbd> graphics &nbsp; <kbd>N</kbd> sound &nbsp; <kbd>H</kbd> help</div>
   <div class="dim">Sauga Rally: the Uru Rally (Viljandimaa, six stages) and Rally Tartu, with championship points.</div>` : null;
 
+// (step 101) the rally's own fonts, inside the file (SIL Open Font License, src/fonts/OFL.txt): Barlow for text, Barlow Condensed for titles, numbers and the HUD
+const FONTS = rally ? [['Barlow', 500, 'barlow'], ['Barlow', 700, 'barlow'], ['Barlow Condensed', 600, 'barlow-condensed'], ['Barlow Condensed', 700, 'barlow-condensed']].map(([n, w, f]) =>
+  `@font-face{font-family:"${n}";font-weight:${w === 500 ? '400 599' : w === 600 ? '400 699' : f === 'barlow' ? '600 900' : '700 900'};src:url(data:font/woff2;base64,${readFileSync(`src/fonts/${f}-latin-${w}-normal.woff2`).toString('base64')}) format("woff2")}`).join('') : '';
+
 const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${rally ? 'Sauga Rally' : 'Gravel Road'}</title>
-<style>
-  html,body{margin:0;height:100%;background:#0b0f14;overflow:hidden;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#fff;user-select:none}
+<style>${FONTS}
+  html,body{margin:0;height:100%;background:#0b0f14;overflow:hidden;font-family:${rally ? 'Barlow,' : ''}-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#fff;user-select:none}
   #view{position:fixed;inset:0;width:100%;height:100%;display:block}
   .hide{display:none!important}
   #fps{position:fixed;z-index:20;left:50%;bottom:6px;transform:translateX(-50%);font-size:11px;opacity:.45;pointer-events:none}
@@ -30,10 +34,10 @@ const html = `<!doctype html>
   #paused,#loading{position:fixed;z-index:60;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px;background:rgba(5,8,12,.55)}
   #loading{background:#0b0f14;font-size:20px}
   #loading.snap{background:#0b0f14 center/cover no-repeat;align-items:flex-end}
-  #loading .ldBox{margin-bottom:8vh;padding:13px 26px 11px;background:rgba(10,14,20,.8);border:1px solid rgba(255,255,255,.14);border-radius:11px;min-width:340px;text-align:center;font:600 19px system-ui,sans-serif}
+  #loading .ldBox{margin-bottom:8vh;padding:13px 26px 11px;background:rgba(10,14,20,.8);border:1px solid rgba(255,255,255,.14);border-radius:11px;min-width:340px;text-align:center;font:600 19px Barlow,system-ui,sans-serif}
   #loading .ldBar{height:5px;background:rgba(255,255,255,.14);border-radius:3px;margin-top:11px;overflow:hidden}
   #loading .ldBar i{display:block;height:100%;width:0;background:#f2c14e;animation:ldFill linear forwards}
-  #loading .ldS{font:500 12px system-ui,sans-serif;opacity:.6;margin-top:6px}
+  #loading .ldS{font:500 13px Barlow,system-ui,sans-serif;opacity:.7;margin-top:6px}
   @keyframes ldFill{0%{width:0}70%{width:80%}100%{width:96%}}
   #tune{position:fixed;z-index:40;left:0;top:0;bottom:0;width:300px;overflow-y:auto;background:rgba(10,14,20,.88);padding:12px 14px;font-size:12.5px;transform:translateX(-102%);transition:transform .2s;backdrop-filter:blur(4px)}
   #tune.open{transform:none}

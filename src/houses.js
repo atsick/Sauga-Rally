@@ -449,7 +449,7 @@ export function createHouses(world) {
     if (!hip && !startH) for (const cx of [-hw, hw]) for (const cz of [-hd, hd]) box(wallD, cx, base, cz, 0.14, wallH + yEdge, 0.14, trim);
     // (27 Nov) a stage from map data (h.geo): the real fences are drawn from the data, so no made-up farm fence; mailbox and firewood only
     // at the houses by the road (h.near), so the hundreds of houses behind the first row stay light
-    const extras = !h.geo || h.near;
+    const extras = !h.geo || (h.near && !h.tight); // (step 100: h.tight = its wall is within ~4.5 m of the stage road: no porch or steps, one stood in the road in Suure-Jaani)
     // mailbox on a post by the gate
     if (!h.barn && !hip && extras) {
       const mx = w * 0.3 + 1.3, mz = front * (hd + 3.1), mc = lin([0x2f5d8a, 0x8a2a22, 0x3b6b3a, 0x6a6a64][Math.floor(rnd() * 4)]);

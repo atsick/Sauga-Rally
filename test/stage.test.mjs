@@ -299,18 +299,20 @@ test('Rally Tartu SS1 Raadi (step 92, from open map data): from his Raadi pin ac
   assert.ok(S.splits.length === 2 && S.splits.every((s, k) => s > (k ? S.splits[k - 1] : 0) && s < S.finishS));
   // the runway: paved either side of the road, tarmac to drive on well off the road (40 m out)
   let onRunway = 0;
-  for (let i = Math.round(1700 / WT.DS); i < Math.round(2500 / WT.DS); i += 10) { const nx = -RT.tz[i], nz = RT.tx[i];
+  for (let i = Math.round(1360 / WT.DS); i < Math.round(2160 / WT.DS); i += 10) { const nx = -RT.tz[i], nz = RT.tx[i];
     for (const off of [8, 25, 45]) { // (driven down the north lane: the runway is to the right, its heaps are gravel)
       const x = RT.rx[i] + nx * off, z = RT.rz[i] + nz * off, p = WT.pavedAt(x, z), h = WT.sandAt(x, z); assert.ok(p || h, 'runway ' + off + ' m right of the road at ' + i * WT.DS); if (!WT.nearestTrack(x, z, WT.TW)) assert.equal(WT.surfaceAt(x, z), p ? SURF.TARMAC : SURF.GRAVEL); onRunway += p ? 1 : 0; } }
   assert.ok(onRunway > 10);
   assert.ok(!WT.pavedAt(RT.rx[Math.round(200 / WT.DS)] + 30, RT.rz[Math.round(200 / WT.DS)]), 'no concrete in the Raadi streets');
-  for (const [s, nm] of [[100, 'TARMAC'], [2000, 'TARMAC'], [4400, 'GRAVEL'], [5200, 'TARMAC']]) assert.equal(WT.roadSurfAt(s), SURF[nm], 'surface at ' + s);
+  for (const [s, nm] of [[100, 'TARMAC'], [1700, 'TARMAC'], [4060, 'GRAVEL'], [4860, 'TARMAC']]) assert.equal(WT.roadSurfAt(s), SURF[nm], 'surface at ' + s);
   // ERM: from the map, its low end by the old runway; solid
   const E = WT.stage.erm; assert.ok(E && E.w === 71 && E.h === 15);
   const [lE, lN] = geoDecode(S.geo).enOf(E.lx, E.lz); assert.ok(Math.hypot(lE - 660711.5, lN - 6476181) < 0.5);
   for (const h of WT.houses) { const c = Math.cos(h.rot), sn = Math.sin(h.rot);
     for (let i = 0; i < WT.M; i += 2) { const dx = RT.rx[i] - h.x, dz = RT.rz[i] - h.z; if (dx * dx + dz * dz > 6400) continue; const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
       assert.ok(Math.hypot(Math.max(0, Math.abs(lx) - h.w / 2), Math.max(0, Math.abs(lz) - h.d / 2)) > WT.halfW, h.kind + ' on the road at s ' + i * WT.DS); } }
+  // (step 100) the course never comes back beside itself (it used to turn round at the runway's west end, two lanes a few metres apart)
+  for (let i = 0; i < WT.M; i += 5) for (let j = i + Math.round(60 / WT.DS); j < WT.M; j += 5) assert.ok(Math.hypot(RT.rx[i] - RT.rx[j], RT.rz[i] - RT.rz[j]) > 25, 'lanes beside each other at ' + i * WT.DS + ' / ' + j * WT.DS);
   let g = 0; for (let i = 10; i < WT.M - 10; i++) g = Math.max(g, Math.abs(RT.ry[i + 10] - RT.ry[i - 10]) / 60);
   assert.ok(g < 0.08, 'steepest grade ' + (g * 100).toFixed(1) + ' %');
 });
@@ -388,4 +390,10 @@ test('Rally Tartu SS6 Tartu (step 97): Maaülikool through Toome and Raekoja pla
       assert.ok(Math.hypot(Math.max(0, Math.abs(lx) - h.w / 2), Math.max(0, Math.abs(lz) - h.d / 2)) > WT.halfW, h.kind + ' on the road at s ' + i * WT.DS); } }
   let g = 0; for (let i = 10; i < WT.M - 10; i++) g = Math.max(g, Math.abs(RT.ry[i + 10] - RT.ry[i - 10]) / 60);
   assert.ok(g < 0.12, 'steepest grade ' + (g * 100).toFixed(1) + ' %'); // (11.2 %: Baeri tänav down into the Kassitoome hollow at 1.9 km, smooth and real; Lossi off Toome 9.8 %)
+});
+
+test('step 100: no bridge pits and no ditch faces past 45 deg right beside the road (bridges and the SS3 lake shore apart)', () => {
+  const W6 = createWorld(11, { stage: STAGES.find((q) => q.id === 'sauga6') }), R = W6.road, n = Math.round(20 / W6.DS);
+  for (let s = 17780; s < 17890; s += 3) { const i = Math.round(s / W6.DS); assert.ok(Math.abs(R.ry[i] - (R.ry[i - n] + R.ry[i + n]) / 2) < 0.8, 'pit at ' + s); }
+  for (const S of STAGES) assert.ok(S.geo.vergeMax <= 0.8, S.id);
 });

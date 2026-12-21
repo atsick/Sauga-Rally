@@ -433,7 +433,7 @@ addEventListener('keydown', (e) => {
   audio.start();
   if (replay && replay.playing) { replay.key(e.code); e.preventDefault(); return; } // (step 52: the replay's own keys)
   if (e.code === 'Escape') { if (rally && rally.closePreview()) { e.preventDefault(); return; } if (hudUI.mapOpen) hudUI.openMap(false); else if (photo) photo = false; else menu.toggle(); e.preventDefault(); return; }
-  if (menu.isOpen) return;
+  if (menu.isOpen) { if (!(e.target && e.target.tagName === 'INPUT') && menu.key(e.code)) e.preventDefault(); return; }
   if (e.code === 'KeyM' && !e.repeat) { if (!hudUI.mapOpen && rally && rally.mapKey()) return; hudUI.openMap(!hudUI.mapOpen); return; } // (rally menus: M shows the map of the stage on the page)
   if (hudUI.mapOpen) return;
   if (rally && !e.repeat && rally.key(e.code)) { e.preventDefault(); return; }

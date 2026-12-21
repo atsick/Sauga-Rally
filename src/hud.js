@@ -1,7 +1,7 @@
 // In-game interface: mission box (top left), police heat (top right), round minimap (bottom left)
 // and the damage / speedometer cluster (bottom right). Laid out on a 1364 x 768 design canvas and scaled to the window.
 const VILLAGE_NAMES = ['Kuusiku', 'Männiku', 'Soodla', 'Lepiku', 'Kivisaare', 'Tammiku'];
-const FONT = '"Roboto Condensed","Avenir Next Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif';
+const FONT = '"Barlow Condensed","Roboto Condensed","Avenir Next Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif';
 const HIDE_COL = '#35d0c0'; // hideouts on the maps and the at-risk read-out
 
 const CSS = `

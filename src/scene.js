@@ -391,7 +391,7 @@ export function createScene(world, renderer) {
     if (cv === 7) return [mix(WET, HAY, 0.3 * n), 0];
     return [mix(mix(GRASS_A, GRASS_B, n), HAY, smooth((N.n2(x / 130 + 40, z / 130 + 10) - 0.15) / 0.4) * 0.55), 0];
   }
-  const STREET = !!(world.stage && world.stage.pavedStyle === 'street'), STREET_C = lin(0x6e6c68);
+  const STREET = !!(world.stage && world.stage.pavedStyle === 'street'), STREET_C = lin(0x82849b) /* (step 100: bluer: the ground's own texture is warm, the pavements came out as dirty grass) */;
   const PAVED_C = lin(0x8d8b86), SAND_C = [lin(0xc9b48a), lin(0xa58f68)];
   function terrainColor(x, z, ny, mud, forest) {
     if (world.pavedAt && world.pavedAt(x, z)) return STREET ? [STREET_C[0], STREET_C[1], STREET_C[2], 0] : [PAVED_C[0], PAVED_C[1], PAVED_C[2], 0]; // (step 97: a town's pavements and squares, asphalt grey) // (step 92) the runway's concrete (the slabs on top: stagefx.js)

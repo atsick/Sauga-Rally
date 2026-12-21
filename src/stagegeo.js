@@ -358,7 +358,7 @@ export function stageBuildings(o, rnd) {
         let r2 = w > d ? rot + Math.PI / 2 : rot; if (Math.cos(r2) * (rx[kr] - x) - Math.sin(r2) * (rz[kr] - z) < 0) r2 += Math.PI; // (the model's front is its +x side)
         lib = { m: 'panel5', L: Math.max(w, d), D: Math.min(w, d), Ht, rot: r2 };
       }
-      houses.push({ x, z, rot, w, d, h: wallH, style: Math.floor(rnd() * 4), barn: K === 'barn' || K === 'shed', kind: K, floors: K === 'town' ? floorsT : K === 'flats' ? Math.max(2, Math.round(wallH / 2.9)) : wallH > 5.4 ? 2 : 1, paint: K === 'town' ? undefined : paint >= 0 ? paint : ST.town && K === 'house' ? [0xdcc57a, 0x86a0ae, 0xe2d8c0, 0x7f9a6a, 0xd9b48a, 0xece8de, 0xa8b4a0][Math.floor(rnd() * 7)] : undefined, roof, geo: true, near: dr < 40, lib });
+      houses.push({ x, z, rot, w, d, h: wallH, style: Math.floor(rnd() * 4), barn: K === 'barn' || K === 'shed', kind: K, floors: K === 'town' ? floorsT : K === 'flats' ? Math.max(2, Math.round(wallH / 2.9)) : wallH > 5.4 ? 2 : 1, paint: K === 'town' ? undefined : paint >= 0 ? paint : ST.town && K === 'house' ? [0xdcc57a, 0x86a0ae, 0xe2d8c0, 0x7f9a6a, 0xd9b48a, 0xece8de, 0xa8b4a0][Math.floor(rnd() * 7)] : undefined, roof, geo: true, near: dr < 40, tight: dr < Math.min(w, d) / 2 + 4.5, lib });
     }
     let first = true;
     // (step 98, Ats on Tartu SS3: 'several electric fences in the middle of the road') a power line's pole that the map puts on the stage road
@@ -418,6 +418,10 @@ export function geoDecode(G) {
   for (let i = 1; i < np; i++) cum[i] = cum[i - 1] + Math.hypot(P[2 * i] - P[2 * i - 2], P[2 * i + 1] - P[2 * i - 1]);
   const rhv = geoVals(G.rh, []); for (let i = 1; i < rhv.length; i++) rhv[i] += rhv[i - 1];
   const RH = Float32Array.from(rhv, (v) => v / 100), KS = (RH.length - 1) / cum[np - 1]; // (the heights are per metre of the national grid; this frame is ~0.2 % shorter)
+  // (step 100, `lift`: [[s0, s1], ...] metres along the stage) a bridge the ground model does not have (LiDAR shows the river bed under it):
+  // the road runs straight from s0 to s1 (only ever up). LIFT = by how much, for the ground either side below
+  const LIFT = G.lift ? new Float32Array(RH.length) : null;
+  for (const [s0, s1] of G.lift || []) { const a = Math.round(s0 * KS), b = Math.round(s1 * KS), ha = RH[a], hb = RH[b]; for (let k = a; k <= b; k++) { const y = ha + (hb - ha) * (k - a) / (b - a); if (y > RH[k]) { LIFT[k] = y - RH[k]; RH[k] = y; } } }
   const hAtS = (s) => { const f = clamp(s * KS, 0, RH.length - 1.001), i = Math.floor(f); return RH[i] + (RH[i + 1] - RH[i]) * (f - i); };
   const ptAtS = (s) => { let i = 0; while (i < np - 2 && cum[i + 1] < s) i++; const t = clamp((s - cum[i]) / (cum[i + 1] - cum[i] || 1), 0, 1); return [P[2 * i] + (P[2 * i + 2] - P[2 * i]) * t, P[2 * i + 1] + (P[2 * i + 3] - P[2 * i + 1]) * t]; };
   // nearest point of the centre line: s along it (a 20 m hash of its segments)
@@ -438,7 +442,7 @@ export function geoDecode(G) {
   for (let r = 0; r < nr; r++) {
     const s = r * PR.step / KS, [x, z] = ptAtS(s), [x0, z0] = ptAtS(Math.max(0, s - 6)), [x1, z1] = ptAtS(s + 6), l = Math.hypot(x1 - x0, z1 - z0) || 1;
     prC.set([x, z, (x1 - x0) / l, (z1 - z0) / l], r * 4);
-    const hc = hAtS(s); for (let k = 0; k < no; k++) prH[r * no + k] = hc + pv[r * no + k] * 0.05;
+    const hc = hAtS(s), up = LIFT ? LIFT[Math.min(LIFT.length - 1, Math.round(s * KS))] : 0; for (let k = 0; k < no; k++) prH[r * no + k] = hc - (up && Math.abs(offs[k]) > 8 ? up : 0) + pv[r * no + k] * 0.05; // (step 100: further out than 8 m the ground keeps its own height)
   }
   // (step 98, stage `vergeMax`, Rally Tartu; Ats: 'a ditch which I drove into by mistake, it wasn't smooth, huge front end damage') the
   // 1 m LiDAR gives ditch sides and embankments of 60-70 deg (SS3's road across the Amme valley stands on a 3.5 m bank with near-vertical

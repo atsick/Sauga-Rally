@@ -34,8 +34,8 @@ try { if (localStorage.getItem('rally_records_epoch') !== RECORDS_EPOCH) {
   localStorage.setItem('rally_records_epoch', RECORDS_EPOCH); } } catch (e) { /* private mode */ }
 const fmt = (t) => { if (!(t >= 0)) return '--:--.-'; const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
 const fmtD = (d) => (d < 0 ? '-' : '+') + Math.abs(d).toFixed(1);
-const FONT = "'Roboto Condensed','Avenir Next Condensed','Arial Narrow',Arial,sans-serif"; // (single quotes: it is also used inside style="..." attributes)
-const KBD = (k, hot) => `<kbd style="background:${hot ? '#f2c14e;color:#111' : '#2a3340;color:#fff'};border-radius:4px;padding:1px 8px;font-size:15px">${k}</kbd>`;
+const FONT = "Barlow,'Avenir Next','Segoe UI',Arial,sans-serif", COND = "'Barlow Condensed','Avenir Next Condensed','Arial Narrow',Arial,sans-serif"; // (step 101: in the file, build.mjs) FONT = the menus' text, COND = titles, times and the bar on the stage; // (single quotes: it is also used inside style="..." attributes)
+const KBD = (k, hot) => `<kbd style="background:${hot ? '#f2c14e;color:#111' : '#2a3340;color:#fff'};border-radius:4px;padding:1px 7px;font:600 13px ${FONT}">${k}</kbd>`;
 
 export function createRally(o) {
   const { world, car, hud, cars, carId, setCar, onRestart, stages: allStages, stageIndex: stageIdx, weather } = o;
@@ -64,7 +64,7 @@ export function createRally(o) {
   const rev = { rpm: 900, thr: 0 }; let keyUp = false, keyHand = false, reacted = true, finT = 0, pens = [];
   // (step 38, Ats: 'only the 5 lights on the small stand, the big ones cover the start arch') no lights on screen: the start clock by the
   // car shows them; only a small hint low down (the HUD stays clear of the arch)
-  const lightsHtml = (n, go) => `<div style="font:600 15px ${FONT};text-align:center;opacity:.92;text-shadow:0 1px 4px #000;white-space:nowrap">${go ? '<span style="color:#7fe08a;font-size:22px">GO!</span>' : `start in ${n} · hold SPACE + &uarr; to rev on the handbrake · moving before green = +10 s`}</div>`;
+  const lightsHtml = (n, go) => `<div style="font:600 15px ${COND};text-align:center;opacity:.92;text-shadow:0 1px 4px #000;white-space:nowrap">${go ? '<span style="color:#7fe08a;font-size:22px">GO!</span>' : `start in ${n} · hold SPACE + &uarr; to rev on the handbrake · moving before green = +10 s`}</div>`;
     [0, 1, 2, 3, 4].map((k) => `<i style="display:block;width:58px;height:58px;border-radius:50%;background:${go ? '#38e070' : k < n ? '#ff2a1e' : '#2a2c30'};box-shadow:${go ? '0 0 26px #38e070' : k < n ? '0 0 24px #ff2a1e' : 'inset 0 2px 6px rgba(0,0,0,.6)'}"></i>`).join('') + '</div>';
   let retired = null, retT = 0; // (step 48) why the car is out of this stage, and the time the stage then counts
   let state = 'ready', t = 0, cd = 0, prog = st.startS, nextSplit = 0, splits = [], lastBeat = '', jump = false, cx0 = 0, cz0 = 0, lastRun = null;
@@ -94,12 +94,14 @@ export function createRally(o) {
   panel.id = 'rallyCard';
   panel.style.cssText = `position:fixed;z-index:30;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,92vw);max-height:86vh;overflow:auto;background:rgba(10,14,20,.9);border-radius:14px;padding:20px 26px;font:15px/1.5 ${FONT};color:#fff;backdrop-filter:blur(4px);pointer-events:auto;box-shadow:0 10px 40px rgba(0,0,0,.5)`;
   document.body.appendChild(panel);
+  { const cs = document.createElement('style'); cs.textContent = '#rallyCard [data-rally]{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}#rallyCard button:hover,#rallyDock button:hover{filter:brightness(1.18)}#rallyCard button:focus-visible,#rallyDock button:focus-visible{outline:2px solid #fff;outline-offset:1px}#rallyCard,#rallyDock{font-variant-numeric:tabular-nums}'; document.head.appendChild(cs); } // (step 101)
   const big = document.createElement('div');
   big.id = 'rallyBig';
-  big.style.cssText = `position:fixed;z-index:31;left:50%;top:34%;transform:translate(-50%,-50%);font:bold 120px/1 ${FONT};color:#fff;text-shadow:0 4px 18px rgba(0,0,0,.6);pointer-events:none;display:none`;
+  big.style.cssText = `position:fixed;z-index:31;left:50%;top:34%;transform:translate(-50%,-50%);font:700 130px/1 ${COND};color:#fff;text-shadow:0 4px 18px rgba(0,0,0,.6);pointer-events:none;display:none`;
   document.body.appendChild(big);
-  const head = (sub) => `<div style="font-size:13px;letter-spacing:.14em;color:#f2c14e">${CHAMP_NAME.toUpperCase()} · ${sub}</div>`;
-  const btn = (attr, on, html) => `<button ${attr} style="cursor:pointer;text-align:left;font:inherit;color:#fff;background:${on ? '#3a2f12' : '#1b232d'};border:2px solid ${on ? '#f2c14e' : '#2c3644'};border-radius:9px;padding:${attr.includes('data-pad') ? '6px 8px' : '8px 12px'};min-width:0">${html}</button>`;
+  const head = (sub) => `<div style="font:600 15px/1.4 ${COND};letter-spacing:.09em;color:#f2c14e;padding-right:90px">${sub}</div>`;
+  const H1 = (t) => `<div style="font:700 34px/1.1 ${COND};letter-spacing:.01em">${t}</div>`; // (step 101) a page's title
+  const btn = (attr, on, html) => `<button ${attr} style="cursor:pointer;text-align:left;font:inherit;line-height:1.35;color:#fff;background:${on ? '#3a2f12' : '#1b232d'};border:2px solid ${on ? '#f2c14e' : '#2c3644'};border-radius:9px;padding:${attr.includes('data-pad') ? '6px 8px' : '8px 12px'};min-width:0">${html}</button>`;
 
   const esc = (v) => String(v || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let driver = ''; try { driver = localStorage.getItem(NAME_KEY) || ''; } catch (e) { driver = ''; }
@@ -180,7 +182,7 @@ export function createRally(o) {
     const td = 'padding:2px 6px';
     const rows = rows0 || field.filter((r) => !r.dnf).map((r) => { const R = rivalById(r.id); return { id: r.id, name: R.name, car: R.car, num: R.num, t: r.t, why: r.d ? r.why + ' (' + r.d + ' s)' : '' }; }).concat([{ id: 'me', name: driver || 'You', car: carLabel(carId()), num: '', t: myT, me: true }]).sort((a, b) => a.t - b.t).concat(field.filter((r) => r.dnf).map((r) => { const R = rivalById(r.id); return { id: r.id, name: R.name, car: R.car, num: R.num, dnf: true, why: r.why }; }));
     const lead = rows[0].t;
-    return '<table style="width:100%;border-collapse:collapse;font-size:13.5px">' + rows.map((r, k) => `<tr style="${r.me ? 'background:rgba(242,193,78,.2);font-weight:bold' : ''}${r.dnf ? ';opacity:.5' : ''}"><td style="${td};opacity:.7">${r.dnf ? '-' : k + 1 + '.'}</td><td style="${td};opacity:.7">${r.num ? '#' + r.num : ''}</td><td style="${td}">${esc(r.name)}${r.why ? ` <span style="opacity:.6;font-weight:normal;font-size:12px">${esc(r.why)}</span>` : ''}</td><td style="${td};opacity:.75">${esc(r.car)}</td><td style="${td};font-variant-numeric:tabular-nums">${r.dnf ? 'out' : fmt(r.t)}</td><td style="${td};opacity:.8">${r.dnf || k === 0 ? '' : '+' + (r.t - lead).toFixed(1)}</td></tr>`).join('') + '</table>';
+    return '<table style="width:100%;border-collapse:collapse;font-size:14px">' + rows.map((r, k) => `<tr style="${r.me ? 'background:rgba(242,193,78,.2);font-weight:bold' : ''}${r.dnf ? ';opacity:.5' : ''}"><td style="${td};opacity:.7">${r.dnf ? '-' : k + 1 + '.'}</td><td style="${td};opacity:.7">${r.num ? '#' + r.num : ''}</td><td style="${td}">${esc(r.name)}${r.why ? ` <span style="opacity:.6;font-weight:normal;font-size:13px">${esc(r.why)}</span>` : ''}</td><td style="${td};opacity:.75">${esc(r.car)}</td><td style="${td};font-variant-numeric:tabular-nums">${r.dnf ? 'out' : fmt(r.t)}</td><td style="${td};opacity:.8">${r.dnf || k === 0 ? '' : '+' + (r.t - lead).toFixed(1)}</td></tr>`).join('') + '</table>';
   }
   // ---------- (step 29) the service park's repairs: 30 minutes of service time; more = 10 s for each minute (or part) over ----------
   const RIVAL_SUIT = { ogier: 0x16181c, evans: 0x1b3d99, tanak: 0xc41d27, movanpera: 0xd8d4c8, meuville: 0x1d3f8f, zolberg: 0x9a2a2a, bajari: 0x2f6b3a, wourmaux: 0xf2c230, kirves: 0x2a4a7a, gatsuta: 0x6a3a5a, nerderidis: 0x8a5a2a };
@@ -225,7 +227,7 @@ export function createRally(o) {
   }
   function askHtml() {
     if (!svcAsk) return '';
-    const box = (t, body, btns) => `<div style="position:fixed;inset:0;z-index:30;background:rgba(5,8,12,.55);display:flex;align-items:center;justify-content:center"><div style="max-width:460px;background:#121a23;border:2px solid #f2c14e;border-radius:12px;padding:16px 18px;box-shadow:0 10px 40px #000a"><div style="font-size:12px;letter-spacing:.14em;color:#f2c14e">${t}</div>${body}<div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">${btns}</div></div></div>`;
+    const box = (t, body, btns) => `<div style="position:fixed;inset:0;z-index:30;background:rgba(5,8,12,.55);display:flex;align-items:center;justify-content:center"><div style="max-width:460px;background:#121a23;border:2px solid #f2c14e;border-radius:12px;padding:16px 18px;box-shadow:0 10px 40px #000a"><div style="font-size:13px;letter-spacing:.14em;color:#f2c14e">${t}</div>${body}<div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">${btns}</div></div></div>`;
     if (svcAsk === 'fix') { const F = svcFixLeft(); if (!F) return '';
       return box('SERVICE PARK · REPAIRS NOT CHOSEN', `<div style="font-size:18px;font-weight:bold;margin-top:4px">Leave without fixing the car?</div><div style="opacity:.85;margin-top:6px">${mmss(Math.max(0, F.left))} of service time is left, and it is enough for: ${F.fits.map((x) => `<b>${x.label}</b> (${mmss(x.sec)})`).join(', ')}.</div>`,
         second('data-ask="back"', `Back ${KBD('Backspace')}`) + second('data-ask="go"', 'Go without fixing') + primary('data-ask="fixgo"', `Fix these and go ${KBD('Enter', true)}`)); }
@@ -246,9 +248,9 @@ export function createRally(o) {
     if (!event || !event.legs.length || !o.getDamage) return '';
     if (svcFor !== event.next) { svcFor = event.next; svcSel = new Set(); svcSkip = {}; svcAsk = null; svcTyre0 = tyre(); }
     const it = forceTyres(repairItems(o.getDamage())), used = it.filter((x) => svcSel.has(x.key)).reduce((a, x) => a + x.sec, 0), over = Math.max(0, used - BUDGET);
-    if (!it.length) return `<div style="margin-top:10px;font-size:14px"><span style="font-size:12px;letter-spacing:.12em;color:#f2c14e">REPAIRS · 30:00 SERVICE TIME</span> <span style="opacity:.8">· no damage: nothing to fix</span></div>`;
+    if (!it.length) return `<div style="margin-top:10px;font-size:14px"><span style="font-size:13px;letter-spacing:.12em;color:#f2c14e">REPAIRS · 30:00 SERVICE TIME</span> <span style="opacity:.8">· no damage: nothing to fix</span></div>`;
     const sm = (attr, txt) => `<button ${attr} style="cursor:pointer;font:12px ${FONT};color:#fff;background:#1b232d;border:1px solid #2c3644;border-radius:6px;padding:1px 7px;margin-left:6px">${txt}</button>`;
-    return `<div style="margin-top:8px"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:12px;letter-spacing:.12em;color:#f2c14e">REPAIRS · 30:00${sm('data-fixall', 'all')}${sm('data-fixnone', 'none')}</span><span style="font-size:13px;font-weight:bold;color:${over ? '#ff8a6a' : '#7fe08a'}">${over ? 'over by ' + mmss(over) + ': +' + Math.ceil(over / 60) * 10 + ' s' : 'used ' + mmss(used) + ' · left ' + mmss(BUDGET - used)}</span></div>
+    return `<div style="margin-top:8px"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:13px;letter-spacing:.12em;color:#f2c14e">REPAIRS · 30:00${sm('data-fixall', 'all')}${sm('data-fixnone', 'none')}</span><span style="font-size:14px;font-weight:bold;color:${over ? '#ff8a6a' : '#7fe08a'}">${over ? 'over by ' + mmss(over) + ': +' + Math.ceil(over / 60) * 10 + ' s' : 'used ' + mmss(used) + ' · left ' + mmss(BUDGET - used)}</span></div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px 5px;margin-top:4px">${it.map((x) => `<button data-fix="${x.key}" title="${x.label}" style="cursor:pointer;display:flex;justify-content:space-between;gap:4px;font:12px/1.25 ${FONT};color:#fff;background:${svcSel.has(x.key) ? '#173a22' : '#1b232d'};border:1.5px solid ${svcSel.has(x.key) ? '#7fe08a' : '#2c3644'};border-radius:6px;padding:2px 6px;text-align:left;white-space:nowrap;overflow:hidden"><span style="overflow:hidden;text-overflow:ellipsis">${svcSel.has(x.key) ? '&#10003; ' : ''}<span style="color:${x.v > 0.5 ? '#ff8a6a' : x.v > 0.2 ? '#f0b52e' : '#c8c4b8'}">&#9679;</span> ${x.label.replace('Suspension ', 'Susp. ').replace('Replace the ', 'New ').replace('Refit the ', 'Refit ')}</span><span style="opacity:.8">${mmss(x.sec)}</span></button>`).join('')}</div></div>`;
   }
   function applyService() { // (on the way out of the service park) the chosen repairs, the time penalty, the car's state into the event
@@ -288,8 +290,8 @@ export function createRally(o) {
   // rally : main > rally > car > service(SS1) > grid(SS1) > run > results > service(SS2: loads SS2) > grid(SS2) > ... > final
   // single: main > stage > car > tyres (start line) > run > results > start line again / another car / main menu
   const STG = stages[stageIndex]; // (the loaded stage's own data: route points, surfaces, villages; world.stage only carries a summary)
-  const GARAGE_PAGES = new Set(['main', 'rally', 'stage', 'car', 'garage', 'standings', 'controls', 'service', 'final', 'podium', 'champ']);
-  let page = 'main', sel = 0, stageSel = stageIdx, viewStage = stageIdx;
+  const GARAGE_PAGES = new Set(['main', 'rallies', 'rally', 'stage', 'car', 'garage', 'standings', 'controls', 'service', 'final', 'podium', 'champ']);
+  let page = 'main', sel = 0, stageSel = stageIdx, viewStage = stageIdx, ralSel = Math.max(0, RALLIES.findIndex((R) => R.id === RALLY.id)), resView = 'champ'; // (step 101) ralSel: the card chosen on the Rally page, resView: the Results page's tab
   try { const p0 = sessionStorage.getItem('rally_page'); if (p0) { page = p0; sessionStorage.removeItem('rally_page'); } } catch (e) { /* no session storage */ }
   // a rally in progress belongs to this page only if this is the stage it has reached; anything else (the file opened afresh, another
   // stage picked by hand) drops it
@@ -298,17 +300,15 @@ export function createRally(o) {
   if (event && event.legs.length > 0 && event.cs && o.setDamage) o.setDamage(event.cs); // (step 29: the damage the car left the service park with)
   if (!event && (page === 'grid' || page === 'service' || page === 'rally')) page = 'main';
   const totKm = stages.reduce((a, S) => a + (S.km || 0), 0);
-  // (step 91) one line per rally of the championship: the rally of the loaded stage starts here, another one loads its first stage first
-  const rallyLine = (R) => { const S = rallyStages(allStages, R.id), km = S.reduce((a, x) => a + (x.km || 0), 0);
-    return S.length ? [R.id === RALLY.id ? 'rally' : 'rally:' + R.id, R.name, `${R.place}: ${S.length} stage${S.length === 1 ? "" : "s"}, ${km.toFixed(1)} km · one car, a service park before every stage`]
-      : ['soon:' + R.id, R.name, `${R.place}: ${R.planned.length} stages (${R.planned.join(', ')}) · being built, not open yet`]; };
-  const MAIN0 = RALLIES.map(rallyLine).concat([['champ', 'Championship', `${CHAMP_NAME}: points from ${RALLIES.map((R) => R.name).join(' and ')}`]]).concat([
-    ['stage', 'Single stage', 'Practise one stage against the clock'], ['free', 'Free drive', 'Any stage, no clock: the hidden jumps, jump records, the old quarry'], ['garage', 'Garage', 'The cars: choose yours, car setup'],
-    ['standings', 'Standings', 'Best stage times and rally totals'], ['settings', 'Settings', 'Graphics, camera, time of day, sound, radio (P), keys'], ['name', 'Driver name', '']]);
-  // (step 42) 'Continue rally' on top when a saved rally is waiting
-  const MAINS = () => { const x = !event && savedRally(); return x ? [['continue', 'Continue rally', (x.sum || 'The rally you left') + ' · saved ' + new Date(x.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })]].concat(MAIN0.map((m) => (/^rally/.test(m[0]) ? [m[0], m[1], 'Start a new ' + m[1] + ' · drops the saved rally'] : m))) : MAIN0; };
+  // (step 101, 22 Dec, Ats: 'it's just a lot of different parts like Rally Tartu, Uru Rally, championship, free ride and single stages ... so it's
+  // more thought through and comfortable for the player') THE MAIN MENU by what you want to do: a rally (both rallies and the championship on one
+  // page), one stage (timed or free drive, a switch on that page), the car, the results, the settings. 'Continue' is first when a rally is waiting.
+  const MAIN0 = [['rallies', 'Rally', `${RALLIES.map((R) => R.name).join(' and ')}: a full rally for championship points`],
+    ['stage', 'Single stage', 'Any stage: against the clock, or a free drive'], ['garage', 'Garage', 'Choose your car and set it up'],
+    ['standings', 'Results', 'Championship, stage times, rally times'], ['settings', 'Settings', 'Graphics, sound, radio, camera, keys'], ['name', 'Driver', '']];
+  const MAINS = () => { const x = !event && savedRally(); return x ? [['continue', 'Continue the rally', (x.sum || 'The rally you left')]].concat(MAIN0) : MAIN0; };
   let MAIN = MAINS();
-  const hint = (t) => `<div style="margin-top:14px;opacity:.6;font-size:13px">${t}</div>`;
+  const hint = (t) => `<div style="margin-top:14px;opacity:.6;font-size:14px">${t}</div>`;
   const BACK = `${KBD('Backspace')} back`;
   const primary = (attr, html) => `<button ${attr} style="cursor:pointer;white-space:nowrap;font:bold 18px ${FONT};color:#111;background:#f2c14e;border:0;border-radius:9px;padding:10px 20px">${html}</button>`;
   const second = (attr, html) => `<button ${attr} style="cursor:pointer;white-space:nowrap;font:bold 15px ${FONT};color:#fff;background:#1b232d;border:2px solid #2c3644;border-radius:9px;padding:8px 14px">${html}</button>`;
@@ -321,18 +321,24 @@ export function createRally(o) {
   ];
   function legsHtml() { // the stages of the rally so far: time each, the stage record, and the total
     const td = 'padding:3px 8px';
-    return `<table style="width:100%;border-collapse:collapse;font-size:15px">${stages.map((S, k) => { const l = event.legs[k], rec = best[S.id] && best[S.id].all; return `<tr style="${l ? '' : 'opacity:.5'}"><td style="${td}">${S.short} ${S.name}</td><td style="${td};opacity:.7">${S.km ? S.km.toFixed(2) + ' km' : ''}</td><td style="${td};opacity:.6;font-size:13px">${l && rec ? 'record ' + fmt(rec.t) : ''}</td><td style="${td};font-weight:bold;text-align:right">${l ? (l.sr ? '<span style="color:#ff8a6a;font-size:12px" title="' + esc(l.why || '') + '">SUPER RALLY </span>' : '') + fmt(l.t) : k === event.next ? 'next' : '--'}</td></tr>`; }).join('')}<tr style="border-top:1px solid #3a4656"><td style="${td};font-weight:bold">Rally time</td><td></td><td></td><td style="${td};font-weight:bold;text-align:right;color:#f2c14e">${fmt(evTotal())}</td></tr></table>`;
+    return `<table style="width:100%;border-collapse:collapse;font-size:15px">${stages.map((S, k) => { const l = event.legs[k], rec = best[S.id] && best[S.id].all; return `<tr style="${l ? '' : 'opacity:.5'}"><td style="${td}">${S.short} ${S.name}</td><td style="${td};opacity:.7">${S.km ? S.km.toFixed(2) + ' km' : ''}</td><td style="${td};opacity:.6;font-size:14px">${l && rec ? 'record ' + fmt(rec.t) : ''}</td><td style="${td};font-weight:bold;text-align:right">${l ? (l.sr ? '<span style="color:#ff8a6a;font-size:13px" title="' + esc(l.why || '') + '">SUPER RALLY </span>' : '') + fmt(l.t) : k === event.next ? 'next' : '--'}</td></tr>`; }).join('')}<tr style="border-top:1px solid #3a4656"><td style="${td};font-weight:bold">Rally time</td><td></td><td></td><td style="${td};font-weight:bold;text-align:right;color:#f2c14e">${fmt(evTotal())}</td></tr></table>`;
   }
-  function eventStandingsHtml(hi) {
-    if (!evBest.length) return '<div style="opacity:.6">No finished rallies yet.</div>';
-    const td = 'padding:2px 6px', rec = evBest[0].total;
-    return '<table style="width:100%;border-collapse:collapse;font-size:14px">' + evBest.slice(0, 20).map((r, k) => `<tr style="${hi && r.id === hi ? 'background:rgba(242,193,78,.18);' : ''}"><td style="${td};opacity:.7">${k + 1}.</td><td style="${td};font-weight:bold">${esc(r.name)}</td><td style="${td};font-weight:bold">${fmt(r.total)}</td><td style="${td};opacity:.75">${k ? '+' + (r.total - rec).toFixed(1) : ''}</td><td style="${td}">${carLabel(r.car)}${r.diff && r.diff !== 'normal' ? ' · ' + DIFFICULTY[r.diff].name : ''}</td><td style="${td};opacity:.7">${(r.legs || []).map((t) => fmt(t)).join(' + ')}</td><td style="${td};opacity:.6;text-align:right">${r.date || ''}</td></tr>`).join('') + '</table>';
+  function eventStandingsHtml(hi, list) {
+    const evB = list || evBest;
+    if (!evB.length) return '<div style="opacity:.65">No finished rallies yet.</div>';
+    const td = 'padding:2px 6px', rec = evB[0].total;
+    return '<table style="width:100%;border-collapse:collapse;font-size:14px">' + evB.slice(0, 20).map((r, k) => `<tr style="${hi && r.id === hi ? 'background:rgba(242,193,78,.18);' : ''}"><td style="${td};opacity:.7">${k + 1}.</td><td style="${td};font-weight:bold">${esc(r.name)}</td><td style="${td};font-weight:bold">${fmt(r.total)}</td><td style="${td};opacity:.75">${k ? '+' + (r.total - rec).toFixed(1) : ''}</td><td style="${td}">${carLabel(r.car)}${r.diff && r.diff !== 'normal' ? ' · ' + DIFFICULTY[r.diff].name : ''}</td><td style="${td};opacity:.7">${(r.legs || []).map((t) => fmt(t)).join(' + ')}</td><td style="${td};opacity:.6;text-align:right">${r.date || ''}</td></tr>`).join('') + '</table>';
   }
   function startRally(rid) { // always from the first stage (step 91: of this rally, or of rid: its first stage loads)
-    rid = rid || RALLY.id; event = { car: null, legs: [], next: 0, rally: rid }; saveEvent(true);
+    rid = rid || RALLY.id; event = { car: null, legs: [], next: 0, rally: rid }; saveEvent(); // (step 101: a saved rally is dropped only when the new one's season is chosen)
     if (rid !== RALLY.id || stageIndex !== 0) toStage(gIdx(0, rid), 'rally'); else if (state !== 'ready') again('rally'); else go('rally'); // (from a results screen too: back to the start first)
   }
-  function endRally() { event = null; saveEvent(true); go('main'); }
+  function endRally() { const drop = !!(event && (event.season || event.legs.length)); event = null; saveEvent(drop); sel = 0; go('main'); }
+  function quitResults() { // (step 101) from a stage's result card: in a rally the stage is in the books, so it stays saved; the last stage goes on to the rally's result
+    if (event && event.legs.length >= stages.length) { onward(); return; }
+    if (event) { rebuildWreck(); event = null; saveEvent(); } again('main');
+  }
+  function leaveRally() { event = null; saveEvent(); sel = 0; go('main'); } // (step 101) out of the service park / off the start line: the rally stays saved ('Continue the rally')
   function nextStage() { if (event && event.next < stages.length) toStage(gIdx(event.next), 'grid'); }
   function finishRally() { // after the last stage: the total goes into the rally standings (once)
     if (!event.saved) {
@@ -357,27 +363,29 @@ export function createRally(o) {
   const champCrews = () => RIVALS.map((r) => ({ id: r.id, name: r.name, car: r.car, num: r.num })).concat([{ id: 'me', name: driver || 'You', car: '', me: true }]);
   function champHtml(full) { // the championship table: position, crew, points per rally, total
     const c = loadChamp(), ids = RALLIES.map((R) => R.id), rows = champTable(c.rallies, ids, champCrews()), td = 'padding:2px 6px', any = ids.some((id) => c.rallies[id]);
-    const head = `<tr style="opacity:.65;font-size:12px"><td style="${td}"></td><td style="${td}"></td><td style="${td}">Crew</td>${RALLIES.map((R) => `<td style="${td};text-align:right">${R.name}</td>`).join('')}<td style="${td};text-align:right">Points</td></tr>`;
-    const cell = (p) => (p ? `${p.total}${p.pos ? ` <span style="opacity:.55;font-size:11.5px">P${p.pos}</span>` : ' <span style="opacity:.55;font-size:11.5px">out</span>'}` : '<span style="opacity:.4">-</span>');
+    const head = `<tr style="opacity:.65;font-size:13px"><td style="${td}"></td><td style="${td}"></td><td style="${td}">Crew</td>${RALLIES.map((R) => `<td style="${td};text-align:right">${R.name}</td>`).join('')}<td style="${td};text-align:right">Points</td></tr>`;
+    const cell = (p) => (p ? `${p.total}${p.pos ? ` <span style="opacity:.55;font-size:13px">P${p.pos}</span>` : ' <span style="opacity:.55;font-size:13px">out</span>'}` : '<span style="opacity:.4">-</span>');
     return (any ? '' : `<div style="opacity:.7;margin:4px 0 6px">No rally finished yet: points come at the end of each rally.</div>`)
-      + `<table style="width:100%;border-collapse:collapse;font-size:${full ? 14 : 13}px">${head}${rows.slice(0, full ? 99 : 12).map((r, k) => `<tr style="${r.me ? 'background:rgba(242,193,78,.2);font-weight:bold' : ''}"><td style="${td};opacity:.7">${k + 1}.</td><td style="${td};opacity:.7">${r.num ? '#' + r.num : ''}</td><td style="${td}">${esc(r.name)}${r.car ? ` <span style="opacity:.6;font-weight:normal;font-size:12px">${esc(r.car)}</span>` : ''}</td>${r.per.map((p) => `<td style="${td};text-align:right;font-variant-numeric:tabular-nums">${cell(p)}</td>`).join('')}<td style="${td};text-align:right;font-weight:bold;color:#f2c14e">${r.total}</td></tr>`).join('')}</table>`;
+      + `<table style="width:100%;border-collapse:collapse;font-size:${full ? 14 : 13}px">${head}${rows.slice(0, full ? 99 : 12).map((r, k) => `<tr style="${r.me ? 'background:rgba(242,193,78,.2);font-weight:bold' : ''}"><td style="${td};opacity:.7">${k + 1}.</td><td style="${td};opacity:.7">${r.num ? '#' + r.num : ''}</td><td style="${td}">${esc(r.name)}${r.car ? ` <span style="opacity:.6;font-weight:normal;font-size:13px">${esc(r.car)}</span>` : ''}</td>${r.per.map((p) => `<td style="${td};text-align:right;font-variant-numeric:tabular-nums">${cell(p)}</td>`).join('')}<td style="${td};text-align:right;font-weight:bold;color:#f2c14e">${r.total}</td></tr>`).join('')}</table>`;
   }
   function pointsHtml() { // this rally's points: the classification, Super Sunday and the Power Stage (the scorers)
     const P = evPoints(), td = 'padding:2px 6px', crews = champCrews(), sun = stages.slice(-Math.max(1, RALLY.sundayN)).map((S) => S.short).join(' + ');
     const rows = Object.keys(P).filter((id) => P[id].total > 0).sort((a, b) => P[b].total - P[a].total || P[a].pos - P[b].pos);
-    return `<div style="opacity:.75;font-size:12px;margin-bottom:3px">Rally 25-17-15-12-10-8-6-4-2-1 · Super Sunday (${sun}) 5-4-3-2-1 · Power Stage (${stages[stages.length - 1].short}) 5-4-3-2-1</div>`
-      + `<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="opacity:.65;font-size:12px"><td style="${td}">Crew</td><td style="${td};text-align:right">Rally</td><td style="${td};text-align:right">Sunday</td><td style="${td};text-align:right">Power</td><td style="${td};text-align:right">Points</td></tr>`
+    return `<div style="opacity:.75;font-size:13px;margin-bottom:3px">Rally 25-17-15-12-10-8-6-4-2-1 · Super Sunday (${sun}) 5-4-3-2-1 · Power Stage (${stages[stages.length - 1].short}) 5-4-3-2-1</div>`
+      + `<table style="width:100%;border-collapse:collapse;font-size:14px"><tr style="opacity:.65;font-size:13px"><td style="${td}">Crew</td><td style="${td};text-align:right">Rally</td><td style="${td};text-align:right">Sunday</td><td style="${td};text-align:right">Power</td><td style="${td};text-align:right">Points</td></tr>`
       + rows.map((id) => { const p = P[id], c = crews.find((x) => x.id === id) || { name: id }; return `<tr style="${id === 'me' ? 'background:rgba(242,193,78,.2);font-weight:bold' : ''}"><td style="${td}">P${p.pos} ${esc(c.name)}</td><td style="${td};text-align:right">${p.rally || ''}</td><td style="${td};text-align:right">${p.sunday || ''}</td><td style="${td};text-align:right">${p.power || ''}</td><td style="${td};text-align:right;font-weight:bold;color:#f2c14e">${p.total}</td></tr>`; }).join('')
       + (P.me && !P.me.total ? `<tr><td style="${td};opacity:.7" colspan="5">You: ${P.me.pos ? 'P' + P.me.pos + ', no points' : 'out of the rally, no points'}</td></tr>` : '') + '</table>';
   }
   // the steps of the flow you are in, as chips at the top of the page
-  function stepsHtml() {
-    let L, i;
+  function stepsHtml() { // (step 101) in a rally: its stages as one row (done, next, to come); a single stage: the three steps to the start
     if (event) {
-      L = ['Season', 'Car']; stages.forEach((S) => L.push('Service', S.short)); L.push('Result');
-      i = page === 'final' || page === 'podium' ? L.length - 1 : state !== 'ready' || page === 'grid' ? 3 + 2 * stageIndex : page === 'service' ? 2 + 2 * event.next : page === 'car' ? 1 : 0;
-    } else { L = ['Stage', 'Car', 'Start line', 'Drive', 'Result']; i = state === 'done' ? 4 : state !== 'ready' ? 3 : page === 'tyres' ? 2 : page === 'car' ? 1 : 0; }
-    return `<div style="display:flex;flex-wrap:wrap;gap:3px;margin:5px 0 8px">${L.map((t, k) => `<span style="font-size:11px;letter-spacing:.02em;padding:1px 5px;border-radius:9px;${k === i ? 'background:#f2c14e;color:#111;font-weight:bold' : k < i ? 'background:#22303d;color:#9fb3c6' : 'background:#141b23;color:#5d6b79'}">${k < i ? '✓ ' : ''}${t === 'Service' && k !== i ? 'Svc' : t}</span>`).join('')}</div>`;
+      const now = Math.min(event.next, stages.length), fin = page === 'final' || page === 'podium';
+      return `<div style="display:flex;gap:4px;margin:7px 0 9px">${stages.map((S, k) => { const done = fin || k < now, on = !fin && k === now;
+        return `<div style="flex:1;min-width:0"><div style="height:4px;border-radius:2px;background:${done ? '#7fb98a' : on ? '#f2c14e' : '#2c3644'}"></div><div style="font:600 13px/1.3 ${COND};margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:${on ? '#f2c14e' : done ? '#b9d6bf' : '#8494a5'}">${S.short} ${S.name}</div></div>`; }).join('')}</div>`;
+    }
+    const L = ['Stage', 'Car', 'Start line'], i = state === 'done' || state !== 'ready' ? 3 : page === 'tyres' ? 2 : page === 'car' ? 1 : 0;
+    if (i === 3) return '<div style="height:6px"></div>';
+    return `<div style="display:flex;gap:4px;margin:7px 0 9px">${L.map((t, k) => `<div style="flex:1"><div style="height:4px;border-radius:2px;background:${k < i ? '#7fb98a' : k === i ? '#f2c14e' : '#2c3644'}"></div><div style="font:600 13px/1.3 ${COND};margin-top:3px;color:${k === i ? '#f2c14e' : k < i ? '#b9d6bf' : '#8494a5'}">${k + 1}. ${t}</div></div>`).join('')}</div>`;
   }
 
   // ---------- stage maps: the route from the GPX, coloured by surface, start / splits / finish, villages, and the height profile ----------
@@ -447,7 +455,7 @@ export function createRally(o) {
   function openPreview(S) {
     const w = Math.max(400, Math.min(1100, innerWidth - 80)), h = Math.max(300, Math.min(760, innerHeight - 120));
     prev.innerHTML = `<div><div style="display:flex;justify-content:space-between;align-items:baseline;gap:20px;margin-bottom:8px"><b style="font-size:24px">${title(S)}</b><span style="opacity:.75">${S.km ? S.km.toFixed(2) + ' km · ' : ''}${surfMix(S)} · ${S.place || ''}</span></div>${mapImg(S, w, h, true)}
-      <div style="display:flex;justify-content:space-between;margin-top:8px;opacity:.8;font-size:13px">${legendHtml}<span>${KBD('M')} ${KBD('Esc')} or click to close</span></div></div>`;
+      <div style="display:flex;justify-content:space-between;margin-top:8px;opacity:.8;font-size:14px">${legendHtml}<span>${KBD('M')} ${KBD('Esc')} or click to close</span></div></div>`;
     prev.style.display = 'flex';
   }
   function closePreview() { if (prev.style.display === 'none') return false; prev.style.display = 'none'; return true; }
@@ -459,23 +467,23 @@ export function createRally(o) {
     const [hd, ln] = forecastText(P), gr = Math.round((1 - tShare) * 100);
     return `<div style="display:flex;gap:14px;align-items:center;background:#16202b;border:1px solid #2c3644;border-radius:10px;padding:7px 12px;margin-top:8px">
       <div style="font-size:38px;line-height:1">${WX_ICON[P.start]}${P.alt ? `<span style="font-size:22px;opacity:.75;vertical-align:middle"> &rarr; ${WX_ICON[P.alt]}</span>` : ''}</div>
-      <div style="flex:1"><div style="font-size:12px;letter-spacing:.12em;color:#9fc7ff">WEATHER FORECAST · ${S.short} ${S.name.toUpperCase()}</div><div style="font-size:20px;font-weight:bold">At the start: ${hd}</div><div style="opacity:.85">${ln}</div>${typeof S.hour === 'number' ? `<div style="opacity:.7;font-size:13px">Start ${String(Math.floor(S.hour)).padStart(2, '0')}:${String(Math.round((S.hour % 1) * 60)).padStart(2, '0')}${S.light ? ' · ' + S.light : ''}</div>` : ''}</div>
-      <div style="text-align:right;font-size:13px;white-space:nowrap"><span style="opacity:.6">ROAD</span><br><b>${gr ? 'Gravel ' + gr + ' %' : ''}${gr && gr < 100 ? ' · ' : ''}${gr < 100 ? 'Tarmac ' + (100 - gr) + ' %' : ''}</b><br><span style="opacity:.6">${S.km ? S.km.toFixed(2) + ' km' : ''}</span></div></div>`;
+      <div style="flex:1"><div style="font-size:13px;letter-spacing:.12em;color:#9fc7ff">WEATHER FORECAST · ${S.short} ${S.name.toUpperCase()}</div><div style="font-size:20px;font-weight:bold">At the start: ${hd}</div><div style="opacity:.85">${ln}</div>${typeof S.hour === 'number' ? `<div style="opacity:.7;font-size:14px">Start ${String(Math.floor(S.hour)).padStart(2, '0')}:${String(Math.round((S.hour % 1) * 60)).padStart(2, '0')}${S.light ? ' · ' + S.light : ''}</div>` : ''}</div>
+      <div style="text-align:right;font-size:14px;white-space:nowrap"><span style="opacity:.6">ROAD</span><br><b>${gr ? 'Gravel ' + gr + ' %' : ''}${gr && gr < 100 ? ' · ' : ''}${gr < 100 ? 'Tarmac ' + (100 - gr) + ' %' : ''}</b><br><span style="opacity:.6">${S.km ? S.km.toFixed(2) + ' km' : ''}</span></div></div>`;
   }
   // (28 Nov, step 26) the tyres: the ones the season allows (a summer rally has no studs), small cards right under the forecast so the choice
   // is on screen without scrolling; the dots are for the conditions of the season (winter: snow / ice / slush / dry tarmac)
   const season = () => (event ? event.season : null), tyreList = () => tyresFor(season());
   const WP = { snow: { start: 'snow' }, frozen: { start: 'frozen' }, slush: { start: 'slush', rainK: 0.7 } };
   function tyresHtml(sel) {
-    const td = 'opacity:.72;font-size:11.5px;white-space:nowrap', winter = season() === 'winter';
+    const td = 'opacity:.72;font-size:13px;white-space:nowrap', winter = season() === 'winter';
     const rows = winter ? [['Snow', (id) => tyreForPlan(id, WP.snow, 0.5)], ['Ice', (id) => tyreForPlan(id, WP.frozen, 0.5)], ['Slush', (id) => tyreForPlan(id, WP.slush, 0.5) / 1.03], ['Tarmac', (id) => tyreScore(id, 'dry', 1)]]
       : [['Dry gravel', (id) => tyreScore(id, 'dry', 0)], ['Dry tarmac', (id) => tyreScore(id, 'dry', 1)], ['Wet', (id) => tyreScore(id, 'wet', 0.5)], ['Snow', (id) => tyreScore(id, 'snow', 0.5)]];
     const shown = season() === 'summer' ? rows.slice(0, 3) : rows;
     return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:5px">${tyreList().map((T) => btn(`data-tyre="${T.id}" data-pad`, T.id === sel, `<div style="display:flex;gap:8px;align-items:center"><img src="${drawTyre(T.id)}" width="36" height="27" style="border-radius:4px;border:2px solid ${T.col};flex:none">
       <div style="flex:1;min-width:0"><b style="font-size:14.5px;white-space:nowrap">${T.name}</b> <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${T.col};margin-left:2px"></span>
-      <div style="display:grid;grid-template-columns:auto auto auto auto;justify-content:start;gap:0 5px;margin-top:1px;font-size:11px">${shown.map(([n, f]) => `<span style="${td}">${n}</span><span style="white-space:nowrap;font-size:13px">${dots(f(T.id))}</span>`).join('')}</div></div></div>`)).join('')}</div>`;
+      <div style="display:grid;grid-template-columns:auto auto auto auto;justify-content:start;gap:0 5px;margin-top:1px;font-size:13px">${shown.map(([n, f]) => `<span style="${td}">${n}</span><span style="white-space:nowrap;font-size:14px">${dots(f(T.id))}</span>`).join('')}</div></div></div>`)).join('')}</div>`;
   }
-  const TYRE_HEAD = `<div style="font-size:12px;letter-spacing:.12em;color:#9fc7ff;margin-top:9px">TYRES · ${KBD('&larr;')} ${KBD('&rarr;')} ${KBD('&uarr;')} ${KBD('&darr;')} or click</div>`;
+  const TYRE_HEAD = `<div style="font-size:13px;letter-spacing:.12em;color:#9fc7ff;margin-top:9px">TYRES · ${KBD('&larr;')} ${KBD('&rarr;')} ${KBD('&uarr;')} ${KBD('&darr;')} or click</div>`;
   const tyreChip = (id) => { const T = tyreById(id); return `<span style="white-space:nowrap"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${T.col};margin-right:4px"></span>${T.name}</span>`; };
   function stepTyre(dir) { const TL = tyreList(), k = Math.max(0, TL.findIndex((T) => T.id === tyre())); setTyre(TL[(k + dir + TL.length * 2) % TL.length].id); if (event && page === 'service') { event.tyre = tyre(); saveEvent(); } showMenu(); drawWx(); }
   // the next stage's forecast in a rally, made once at the service park and handed to the next page load in the event (main.js reads it)
@@ -485,7 +493,7 @@ export function createRally(o) {
   let diffSel = 'normal'; try { const d0 = localStorage.getItem('rally_diff'); if (DIFFICULTY[d0]) diffSel = d0; } catch (e) { /* private mode */ }
   const DIFFS = Object.keys(DIFFICULTY);
   function setDiff(k) { if (!DIFFICULTY[k]) return; diffSel = k; try { localStorage.setItem('rally_diff', k); } catch (e) { /* private mode */ } if (!event || !event.legs.length) field = null; showMenu(); }
-  const diffRow = () => `<div style="margin-top:8px;font-size:13px;letter-spacing:.12em;color:#f2c14e">DIFFICULTY <span style="opacity:.6;letter-spacing:0">${KBD('&uarr;')} ${KBD('&darr;')}</span></div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:4px">${DIFFS.map((k) => btn(`data-diff="${k}"`, k === diffSel, `<b style="font-size:15px">${DIFFICULTY[k].name}</b><div style="opacity:.72;font-size:11.5px;line-height:1.25;margin-top:2px">${DIFFICULTY[k].d}</div>`)).join('')}</div>`;
+  const diffRow = () => `<div style="margin-top:8px;font-size:14px;letter-spacing:.12em;color:#f2c14e">DIFFICULTY <span style="opacity:.6;letter-spacing:0">${KBD('&uarr;')} ${KBD('&darr;')}</span></div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:4px">${DIFFS.map((k) => btn(`data-diff="${k}"`, k === diffSel, `<b style="font-size:15px">${DIFFICULTY[k].name}</b><div style="opacity:.72;font-size:13px;line-height:1.25;margin-top:2px">${DIFFICULTY[k].d}</div>`)).join('')}</div>`;
   let seasonSel = 'summer'; try { seasonSel = localStorage.getItem('rally_season') === 'winter' ? 'winter' : 'summer'; } catch (e) { /* private mode */ }
   const SEASONS = [['summer', 'Summer rally', '☀ ☁ ☔', 'Sun, cloud or rain: each stage has its own forecast, and rain may start or stop during a stage. Gravel, wet and tarmac tyres (no studs).'],
     ['winter', 'Winter rally', '❄ ❅ ☂', 'Each stage its own winter: deep packed snow, frozen and icy with snow on the fields, or a thaw above zero with slush and sleet. Read the temperature and the ground: studs for snow and ice, wet tyres for slush.']];
@@ -493,7 +501,7 @@ export function createRally(o) {
     seasonSel = k; try { localStorage.setItem('rally_season', k); } catch (e) { /* private mode */ }
     event.season = k; event.diff = diffSel; event.wx = makePlan({ season: k }); event.wxFor = 0; event.tyre = null;
     if (k === 'summer' && tyre() === 'snow') setTyre('gravel');
-    saveEvent(); toStage(gIdx(0), 'car'); // (SS1 loads again with the season's weather: snow needs its own shaders, made at load)
+    saveEvent(true); toStage(gIdx(0), 'car'); // (SS1 loads again with the season's weather: snow needs its own shaders, made at load)
   }
 
   // (step 38, Ats: 'no menu scrolling anywhere') the panel is never taller than the window and never scrolls: the long lists went into the
@@ -513,7 +521,7 @@ export function createRally(o) {
   dock.style.cssText = DOCK_BASE + ';display:none';
   let dockTab = 0, dockN = 0;
   const tabBtn = (attr, on, t) => `<button ${attr} style="cursor:pointer;white-space:nowrap;font:600 12.5px ${FONT};letter-spacing:.03em;color:${on ? '#111' : '#cfd8e2'};background:${on ? '#f2c14e' : '#1b232d'};border:1px solid ${on ? '#f2c14e' : '#2c3644'};border-radius:7px;padding:3px 10px">${t}</button>`;
-  const tabRow = (names, on, attr, keys) => `<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">${names.map((t, k) => tabBtn(`${attr}="${k}"`, k === on, t)).join('')}${names.length > 1 ? `<span style="margin-left:auto;opacity:.55;font-size:12px;white-space:nowrap">${keys}</span>` : ''}</div>`;
+  const tabRow = (names, on, attr, keys) => `<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">${names.map((t, k) => tabBtn(`${attr}="${k}"`, k === on, t)).join('')}${names.length > 1 ? `<span style="margin-left:auto;opacity:.55;font-size:13px;white-space:nowrap">${keys}</span>` : ''}</div>`;
   function setDock(views) {
     views = (views || []).filter(Boolean); dockN = views.length;
     if (!dockN) { dock.style.display = 'none'; dock.innerHTML = ''; return; }
@@ -525,20 +533,22 @@ export function createRally(o) {
   // the rally standings in two columns, so that every crew fits in the dock at once
   // (step 44) the crews' cards and the title race (rivals.js)
   function crewsHtml() {
-    return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;font-size:12px;line-height:1.3">${RIVALS.map((r) => `<div><b style="font-size:12.5px">#${r.num} ${esc(r.name)}</b> <span style="opacity:.6">${esc(r.car)}</span><br><span style="color:#f2c14e">${traitsOf(r).join(' · ')}</span></div>`).join('')}</div>`;
+    return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;font-size:13px;line-height:1.3">${RIVALS.map((r) => `<div><b style="font-size:13px">#${r.num} ${esc(r.name)}</b> <span style="opacity:.6">${esc(r.car)}</span><br><span style="color:#f2c14e">${traitsOf(r).join(' · ')}</span></div>`).join('')}</div>`;
   }
   function titleHtml(nx) {
     const n = event.legs.length, gr = 1 - tarmacOf(nx), P = nextPlan(), L = titleNotes(totalsAfter(n), gr, P.start, nx.short);
-    return `<div style="display:grid;gap:5px;font-size:13.5px;line-height:1.35">${L.map((t, k) => `<div style="${k ? '' : 'font-weight:bold;'}">${esc(t)}</div>`).join('')}</div><div style="margin-top:7px;opacity:.65;font-size:12px">${nx.short}: ${Math.round(gr * 100)} % gravel · forecast ${P.start}</div>`;
+    return `<div style="display:grid;gap:5px;font-size:14px;line-height:1.35">${L.map((t, k) => `<div style="${k ? '' : 'font-weight:bold;'}">${esc(t)}</div>`).join('')}</div><div style="margin-top:7px;opacity:.65;font-size:13px">${nx.short}: ${Math.round(gr * 100)} % gravel · forecast ${P.start}</div>`;
   }
   function classMini(rows) {
     const lead = rows[0].t, half = Math.ceil(rows.length / 2);
     const one = (r, k) => `<div style="display:grid;grid-template-columns:24px 1fr auto 46px;gap:6px;padding:1px 6px;border-radius:5px;${r.me ? 'background:rgba(242,193,78,.2);font-weight:bold;' : ''}${r.dnf ? 'opacity:.5' : ''}"><span style="opacity:.7">${r.dnf ? '-' : k + 1 + '.'}</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.name)}</span><span style="font-variant-numeric:tabular-nums">${r.dnf ? 'out' : fmt(r.t)}</span><span style="opacity:.75;text-align:right;font-variant-numeric:tabular-nums">${r.dnf || !k ? '' : '+' + (r.t - lead).toFixed(1)}</span></div>`;
-    return `<div style="display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(${half},auto);gap:1px 16px;font-size:13px">${rows.map(one).join('')}</div>`;
+    return `<div style="display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(${half},auto);gap:1px 16px;font-size:14px">${rows.map(one).join('')}</div>`;
   }
-  const mapView = (S, w, h) => [`${S.short} map`, `<div style="display:flex;gap:12px;align-items:flex-start">${mapImg(S, w || 250, h || 150)}<div style="font-size:13px;line-height:1.45"><b style="font-size:15px">${S.short} ${S.name}</b><br><span style="opacity:.8">${S.place || ''}</span><br><span style="opacity:.75">${S.km ? S.km.toFixed(2) + ' km · ' : ''}${surfMix(S)}</span><div style="opacity:.75;margin-top:4px">${S.desc || ''}</div></div></div>`];
-  function layout(side) { panel.style.cssText = PANEL_BASE + (side ? ';left:3.5vw;top:50%;transform:translateY(-50%);width:min(620px,46vw)' : ';left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,92vw)'); }
-  const carCards = (m, cid) => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">${cars.map((c) => btn(`data-car="${c.id}"`, c.id === cid, `<b>${c.name}</b>${m.byCar[c.id] ? ` <span style="color:#f2c14e;font-size:12.5px">${fmt(m.byCar[c.id])}</span>` : ''}<br><span style="opacity:.65;font-size:12px">${c.desc}</span>`)).join('')}</div>`;
+  const surfShort = (S) => { const g = Math.round((1 - tarmacOf(S)) * 100); return g >= 95 ? 'gravel' : g <= 5 ? 'tarmac' : g + ' % gravel'; }; // (step 101)
+  const mapView = (S, w, h) => [`${S.short} map`, `<div style="display:flex;gap:12px;align-items:flex-start">${mapImg(S, w || 250, h || 150)}<div style="font-size:14px;line-height:1.45"><b style="font-size:15px">${S.short} ${S.name}</b><br><span style="opacity:.8">${S.place || ''}</span><br><span style="opacity:.75">${S.km ? S.km.toFixed(2) + ' km · ' : ''}${surfMix(S)}</span><div style="opacity:.75;margin-top:4px">${S.desc || ''}</div></div></div>`];
+  const WIDE = new Set(['rallies', 'stage', 'standings']); // (step 101: two columns)
+  function layout(side) { panel.style.cssText = PANEL_BASE + (side ? `;left:3vw;top:50%;transform:translateY(-50%);width:${WIDE.has(page) ? 'min(760px,54vw)' : 'min(620px,46vw)'}` : ';left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,92vw)'); }
+  const carCards = (m, cid) => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">${cars.map((c) => btn(`data-car="${c.id}"`, c.id === cid, `<b>${c.name}</b>${m.byCar[c.id] ? ` <span style="color:#f2c14e;font-size:13px">${fmt(m.byCar[c.id])}</span>` : ''}<br><span style="opacity:.65;font-size:13px">${c.desc}</span>`)).join('')}</div>`;
   const SETUP_BTN = () => second('data-setup', (o.setupOpen ? 'Close car setup ' : 'Car setup ') + KBD('T'));
   const MAP_BTN = second('data-map', 'Stage map ' + KBD('M'));
   function showMenu() {
@@ -546,45 +556,66 @@ export function createRally(o) {
     if ((page === 'service' || page === 'grid' || page === 'final' || page === 'rally' || page === 'podium') && !event) page = 'main';
     let h = '', dk = null; // (step 38) dk: the dock's views for this page, [[name, html], ...]
     if (page === 'main') {
-      h = `<div style="padding:4px 0 2px"><div style="font-size:13px;letter-spacing:.3em;color:#f2c14e">SAUGA</div><div style="font:bold 50px/1 ${FONT};letter-spacing:.04em">RALLY</div>
-        <div style="opacity:.7;margin-top:4px">${driver ? 'Driver: <b>' + esc(driver) + '</b>' : 'Real roads of Estonia, against the clock'}</div></div>
-        <div style="display:grid;gap:6px;margin-top:10px">${(MAIN = MAINS()).map(([id, t, d], k) => btn(`data-main="${id}"`, k === sel, id === 'name'
-          ? `<b style="font-size:18px">${t}</b> <input data-drv maxlength="16" value="${esc(driver)}" placeholder="type your name" style="margin-left:10px;width:180px;font:inherit;color:#fff;background:#0e141b;border:1px solid #3a4656;border-radius:6px;padding:3px 8px">`
-          : `<b style="font-size:18px">${t}</b><br><span style="opacity:.7;font-size:13px">${d}</span>`)).join('')}</div>
-        ${hint(`${KBD('&uarr;')} ${KBD('&darr;')} choose &nbsp; ${KBD('Enter', true)} OK &nbsp; ${KBD('Esc')} settings`)}<div style="margin-top:6px;font-size:11.5px;opacity:.45">Version: ${BUILD}</div>`;
+      MAIN = MAINS(); if (sel >= MAIN.length) sel = 0;
+      h = `<div style="padding:4px 0 0"><div style="font:700 62px/.92 ${COND};letter-spacing:.01em">SAUGA <span style="color:#f2c14e">RALLY</span></div>
+        <div style="opacity:.75;margin-top:6px;font-size:16px">Real roads of Estonia, against the clock</div></div>
+        <div style="display:grid;gap:7px;margin-top:18px">${MAIN.map(([id, t, d], k) => (id === 'name'
+          ? `<div data-main="name" style="display:flex;align-items:center;gap:12px;margin-top:6px;padding:7px 14px;border-radius:9px;border:2px solid ${k === sel ? '#f2c14e' : 'transparent'}"><span style="opacity:.75">Driver</span><input data-drv maxlength="16" value="${esc(driver)}" placeholder="your name" style="width:190px;font:600 16px ${FONT};color:#fff;background:#0e141b;border:1px solid #3a4656;border-radius:6px;padding:4px 9px"><span style="margin-left:auto;font-size:14px;opacity:.55">${BUILD}</span></div>`
+          : id === 'continue' ? `<button data-main="continue" style="cursor:pointer;text-align:left;font:inherit;color:#14181d;background:#f2c14e;border:2px solid ${k === sel ? '#fff' : '#f2c14e'};border-radius:9px;padding:11px 16px;margin-bottom:5px"><div style="font:700 25px/1.1 ${COND}">${t}</div><div style="font-size:14.5px;margin-top:3px">${esc(d)}</div></button>`
+            : btn(`data-main="${id}"`, k === sel, `<div style="padding:2px 4px"><div style="font:700 23px/1.1 ${COND}">${t}</div><div style="opacity:.75;font-size:14.5px;margin-top:2px">${d}</div></div>`))).join('')}</div>
+        ${hint(`${KBD('&uarr;')} ${KBD('&darr;')} choose &nbsp; ${KBD('Enter', true)} open`)}`;
+    } else if (page === 'rallies') { // (step 101) the two rallies side by side, and where you are in the championship
+      const c = loadChamp(), sv = savedRally(), any = RALLIES.some((R) => c.rallies[R.id]), T = champTable(c.rallies, RALLIES.map((R) => R.id), champCrews()), mp = T.findIndex((r) => r.me);
+      const card = (R, k) => { const S = rallyStages(allStages, R.id), km = S.reduce((a, x) => a + (x.km || 0), 0), gr = S.reduce((a, x) => a + (x.km || 0) * (1 - tarmacOf(x)), 0) / (km || 1), r = c.rallies[R.id], p = r && r.pts && r.pts.me, wait = sv && (sv.ev.rally || 'uru') === R.id;
+        return btn(`data-rally="${k}"`, k === ralSel, `<div style="padding:4px 4px 6px"><div style="font:700 29px/1.05 ${COND}">${R.name}</div><div style="opacity:.8;margin-top:2px">${R.place} · ${S.length} stages · ${km.toFixed(0)} km · ${Math.round(gr * 100)} % gravel</div>
+          <div style="margin:10px 0 11px;display:grid;gap:3px">${S.map((x) => `<div style="display:flex;gap:9px;font-size:14.5px"><b style="font:700 16px/1.35 ${COND};color:#f2c14e;width:30px">${x.short}</b><span style="flex:1">${x.name}</span><span style="opacity:.7">${(x.km || 0).toFixed(1)} km</span></div>`).join('')}</div>
+          <div style="border-top:1px solid #33404f;padding-top:8px;font-size:14.5px">${wait ? '<b style="color:#f2c14e">Under way</b>: Continue is in the main menu' : p ? `Last result: <b>${p.pos ? 'P' + p.pos : 'out'}</b> · <b style="color:#f2c14e">${p.total} points</b>` : '<span style="opacity:.75">Not driven yet</span>'}</div></div>`); };
+      h = head('RALLY') + H1('Choose the rally') + `<div style="opacity:.8;margin-top:2px">One car for all six stages, a service park before each one. Points count for the championship.</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">${RALLIES.map(card).join('')}</div>`
+        + footer(any ? `Championship: <b>you are P${mp + 1}</b> with <b style="color:#f2c14e">${T[mp].total}</b> points${mp ? ` · leader ${esc(T[0].name)} ${T[0].total}` : ''}` : 'Championship: no rally finished yet', second('data-champ', 'Championship table'), primary('data-startrally', `${RALLIES[ralSel].name} ${KBD('Enter', true)}`))
+        + (sv ? `<div style="margin-top:8px;font-size:14px;opacity:.8">You have a rally under way. It is kept until you choose the season of a new one.</div>` : '');
     } else if (page === 'rally') {
-      const rows = stages.map((S) => `<div style="display:flex;gap:10px;align-items:baseline;background:#16202b;border:1px solid #2c3644;border-radius:8px;padding:4px 10px"><b style="font-size:15px;min-width:118px">${S.short} ${S.name}</b><span style="flex:1;opacity:.75;font-size:12.5px">${S.km ? S.km.toFixed(2) + ' km' : ''} · ${surfMix(S)}</span><span style="font-size:12.5px;white-space:nowrap"><span style="opacity:.6">record</span> ${(best[S.id] && best[S.id].all) ? `<b style="color:#f2c14e">${fmt(best[S.id].all.t)}</b>` : '--'}</span></div>`).join('');
-      h = head(RALLY_NAME.toUpperCase() + ' · CHOOSE THE SEASON') + stepsHtml() + `<div style="font:bold 30px/1.1 ${FONT}">${RALLY_NAME}</div>
-        <div style="opacity:.8;font-size:14px">${stages.length} stages · ${totKm.toFixed(1)} km against the clock · one car for the whole rally · a service park before every stage</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">${SEASONS.map(([k, n, ic, d]) => btn(`data-season="${k}"`, k === seasonSel, `<div style="font-size:24px;letter-spacing:.1em">${ic}</div><b style="font-size:19px">${n}</b><div style="opacity:.75;font-size:12.5px;line-height:1.35;margin-top:3px">${d}</div>`)).join('')}</div>${diffRow()}
+      const rows = stages.map((S) => `<div style="display:flex;gap:10px;align-items:baseline;background:#16202b;border:1px solid #2c3644;border-radius:8px;padding:4px 10px"><b style="font-size:15px;min-width:118px">${S.short} ${S.name}</b><span style="flex:1;opacity:.75;font-size:13px">${S.km ? S.km.toFixed(2) + ' km' : ''} · ${surfMix(S)}</span><span style="font-size:13px;white-space:nowrap"><span style="opacity:.6">record</span> ${(best[S.id] && best[S.id].all) ? `<b style="color:#f2c14e">${fmt(best[S.id].all.t)}</b>` : '--'}</span></div>`).join('');
+      h = head(RALLY_NAME.toUpperCase()) + H1('Season and difficulty') + `<div style="opacity:.8;margin-top:2px">${stages.length} stages · ${totKm.toFixed(1)} km against the clock</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">${SEASONS.map(([k, n, ic, d]) => btn(`data-season="${k}"`, k === seasonSel, `<div style="font-size:24px;letter-spacing:.1em">${ic}</div><b style="font-size:19px">${n}</b><div style="opacity:.75;font-size:13px;line-height:1.35;margin-top:3px">${d}</div>`)).join('')}</div>${diffRow()}
 `
-        + footer(`Best rally: <b>${evBest[0] ? fmt(evBest[0].total) + '</b> · ' + esc(evBest[0].name) : '--</b>'}`, MAP_BTN, primary('data-gocar', `${seasonSel === 'winter' ? 'Winter' : 'Summer'}: choose the car ${KBD('Enter', true)}`))
-        + hint(`${KBD('&larr;')} ${KBD('&rarr;')} season &nbsp; ${KBD('&uarr;')} ${KBD('&darr;')} difficulty &nbsp; ${KBD('Enter', true)} next: the car &nbsp; ${KBD('M')} map of ${stages[event.next].short} &nbsp; ${KBD('Backspace')} main menu`);
+        + footer(`Best rally: <b>${evBest[0] ? fmt(evBest[0].total) + '</b> · ' + esc(evBest[0].name) : '--</b>'}`, MAP_BTN, primary('data-gocar', `Next: the car ${KBD('Enter', true)}`))
+        + hint(`${KBD('&larr;')} ${KBD('&rarr;')} season &nbsp; ${KBD('&uarr;')} ${KBD('&darr;')} difficulty`);
       dk = [['The stages', `<div style="display:grid;gap:4px">${rows}</div>`], ['The crews', crewsHtml()]];
     } else if (page === 'stage') {
       const S = allStages[stageSel];
-      h = head('SINGLE STAGE · CHOOSE THE STAGE') + stepsHtml() + `<div style="display:grid;gap:6px">${allStages.map((T, k) => { const b = best[T.id] && best[T.id].all; return btn(`data-stage="${k}"`, k === stageSel, `<div style="display:flex;justify-content:space-between;gap:14px"><div><b style="font-size:18px">${title(T)}</b><br><span style="opacity:.75;font-size:13px">${T.km ? T.km.toFixed(2) + ' km · ' : ''}${surfMix(T)}</span></div><div style="text-align:right;white-space:nowrap;font-size:13px"><span style="opacity:.6">RECORD</span><br><b style="color:#f2c14e;font-size:16px">${b ? fmt(b.t) : '--'}</b>${b && b.name ? '<br>' + esc(b.name) : ''}</div></div>`); }).join('')}</div>
-        ${hint(`${KBD('&uarr;')} ${KBD('&darr;')} choose &nbsp; ${KBD('Enter', true)} next: the car &nbsp; ${KBD('M')} big map &nbsp; ${BACK}`)}`;
+      // (step 101) both rallies' stages side by side, six rows each, and the switch: against the clock / free drive (it was its own line in the main menu)
+      const row = (T) => { const k = allStages.indexOf(T), b = best[T.id] && best[T.id].all; return btn(`data-stage="${k}"`, k === stageSel, `<div style="display:flex;gap:10px;align-items:center"><b style="font:700 20px/1 ${COND};color:#f2c14e;width:34px">${T.short}</b><div style="flex:1;min-width:0"><div style="font:700 18px/1.15 ${COND};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${T.name}</div><div style="opacity:.75;font-size:14px;white-space:nowrap">${T.km ? T.km.toFixed(1) + ' km · ' : ''}${surfShort(T)}</div></div><div style="text-align:right;font:600 16px/1.2 ${COND};color:${b ? '#f2c14e' : '#6f7f90'}">${b ? fmt(b.t) : 'no time'}</div></div>`); };
+      h = head('SINGLE STAGE') + H1('Choose the stage')
+        + `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 12px">${[[false, 'Against the clock', 'Countdown, splits, your record'], [true, 'Free drive', 'No clock: jumps, hidden places, the quarry']].map(([v, t, d]) => btn(`data-free="${v ? 1 : 0}"`, freeRoam === v, `<b style="font-size:16px">${t}</b><div style="opacity:.75;font-size:14px">${d}</div>`)).join('')}</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">${RALLIES.map((R) => `<div style="min-width:0"><div style="font:600 16px ${COND};letter-spacing:.05em;opacity:.85;margin-bottom:5px">${R.name}</div><div style="display:grid;grid-template-columns:minmax(0,1fr);gap:6px">${rallyStages(allStages, R.id).map(row).join('')}</div></div>`).join('')}</div>`
+        + footer('', MAP_BTN, primary('data-picked', `Next: the car ${KBD('Enter', true)}`))
+        + hint(`${KBD('&uarr;')} ${KBD('&darr;')} ${KBD('&larr;')} ${KBD('&rarr;')} stage &nbsp; ${KBD('F')} clock / free drive`);
       dk = [mapView(S, 270, 170)];
     } else if (page === 'car' || page === 'garage') {
       const c = cars.find((x) => x.id === cid) || { name: cid, desc: '' };
-      const sub = page === 'garage' ? 'GARAGE · YOUR CAR FOR THE NEXT STAGE OR RALLY' : event ? `${RALLY_NAME.toUpperCase()} · THE CAR FOR THE WHOLE RALLY` : `SINGLE STAGE · ${st.short} ${st.name.toUpperCase()} · CHOOSE THE CAR`;
-      h = head(sub) + (page === 'car' ? stepsHtml() : '') + `<div style="font:bold 34px/1.1 ${FONT}">${c.name}</div><div style="opacity:.75">${c.desc}${event ? ' · it cannot be changed during the rally' : ''}</div>${c.credit ? `<div style="opacity:.55;font-size:12px;margin-top:2px">Model: ${c.credit}</div>` : ''}
+      const sub = page === 'garage' ? 'GARAGE' : event ? `${RALLY_NAME.toUpperCase()} · CAR FOR THE WHOLE RALLY` : `${freeRoam ? 'FREE DRIVE' : 'SINGLE STAGE'} · ${title(st).toUpperCase()}`;
+      h = head(sub) + (page === 'car' ? stepsHtml() : '') + `${H1(c.name)}${event ? '<div style="opacity:.75">It cannot be changed during the rally</div>' : ''}${c.credit ? `<div style="opacity:.55;font-size:13px;margin-top:2px">Model: ${c.credit}</div>` : ''}
         ${carCards(m, cid)}`
         + (page === 'garage'
-          ? footer(`Best on ${st.short}: <b>${m.byCar[cid] ? fmt(m.byCar[cid]) : '--'}</b>`, SETUP_BTN()) + hint(`${KBD('&larr;')} ${KBD('&rarr;')} choose &nbsp; ${KBD('T')} / ${KBD('Enter', true)} car setup (the sliders on the right) &nbsp; ${BACK}`)
+          ? footer(`Best on ${st.short}: <b>${m.byCar[cid] ? fmt(m.byCar[cid]) : '--'}</b>`, SETUP_BTN()) + hint(`${KBD('&larr;')} ${KBD('&rarr;')} choose &nbsp; ${KBD('Enter', true)} car setup`)
           : footer(`Stage record ${st.short}: ${recLine(st)}`, SETUP_BTN(), primary('data-tyres', `${event ? 'To the service park' : 'To the start line'} ${KBD('Enter', true)}`))
-            + hint(`${KBD('&larr;')} ${KBD('&rarr;')} choose &nbsp; ${KBD('T')} car setup &nbsp; ${KBD('Enter', true)} next &nbsp; ${BACK}`));
+            + hint(`${KBD('&larr;')} ${KBD('&rarr;')} choose`));
     } else if (page === 'tyres') { // the start line of a single stage
-      h = head(`SINGLE STAGE · ${st.short} ${st.name.toUpperCase()} · START LINE`) + stepsHtml() + `<div style="font:bold 26px/1.1 ${FONT}">${title(st)}</div><div style="opacity:.75;font-size:14px">${(L / 1000).toFixed(2)} km · ${surfMix(st)} · car: <b>${carLabel(cid)}</b> · record ${recLine(st)}</div>`
+      h = head(freeRoam ? 'FREE DRIVE' : 'SINGLE STAGE') + stepsHtml() + `${H1(title(st))}<div style="opacity:.75;font-size:14px">${(L / 1000).toFixed(2)} km · ${surfMix(st)} · car: <b>${carLabel(cid)}</b> · record ${recLine(st)}</div>`
         + forecastHtml(plan, st, tarmacShare) + TYRE_HEAD + tyresHtml(tyre()) + sparesHtml()
         + footer('', SETUP_BTN(), MAP_BTN, primary('data-go', `Start ${st.short} ${KBD('Enter', true)}`))
-        + hint(`${KBD('&larr;')} ${KBD('&rarr;')} ${KBD('&uarr;')} ${KBD('&darr;')} tyres &nbsp; ${KBD('0')}-${KBD('2')} spares &nbsp; ${KBD('Enter', true)} countdown &nbsp; ${KBD('Backspace')} another car`);
+        + hint(`${KBD('&larr;')} ${KBD('&rarr;')} ${KBD('&uarr;')} ${KBD('&darr;')} tyres &nbsp; ${KBD('0')}-${KBD('2')} spare wheels`);
       dk = [mapView(STG, 220, 130)];
     } else if (page === 'standings') {
-      const S = allStages[viewStage];
-      h = head('STANDINGS') + `<div style="display:flex;gap:6px;margin:10px 0;flex-wrap:wrap">${allStages.map((T, k) => btn(`data-view="${k}"`, k === viewStage, `<b>${T.short} ${T.name}</b>`)).join('')}${btn('data-view="-1"', viewStage === -1, `<b>${RALLY_NAME}: whole rally</b>`)}</div>${viewStage === -1 ? eventStandingsHtml(null) : standingsHtml(null, S.id, 20)}
-        ${hint(`${KBD('&larr;')} ${KBD('&rarr;')} stage / rally &nbsp; ${BACK}`)}`;
+      const S = allStages[viewStage] || allStages[0]; // (step 101) RESULTS: the championship, the stage times and the rally times, one page with three tabs
+      const V = [['champ', 'Championship'], ['stage', 'Stage times'], ['rally', 'Rally times']];
+      h = head('RESULTS') + tabRow(V.map((v) => v[1]), V.findIndex((v) => v[0] === resView), 'data-res', '') + '<div style="height:10px"></div>';
+      if (resView === 'champ') h += `<div style="opacity:.8;font-size:14px;margin-bottom:6px">Each rally 25-17-15-12-10-8-6-4-2-1, plus 5-4-3-2-1 for Super Sunday and for the Power Stage. The latest result of each rally counts.</div>${champHtml(true)}`;
+      else if (resView === 'rally') h += RALLIES.map((R) => `<div style="font:600 18px ${COND};margin:8px 0 2px;color:#f2c14e">${R.name}</div>${eventStandingsHtml(null, evAll.concat(R.id === RALLY.id ? evBest : []).filter((r, k, A) => (r.rally || 'uru') === R.id && A.findIndex((q) => q.id === r.id) === k).sort((a, b) => a.total - b.total).slice(0, 10))}`).join('');
+      else h += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin-bottom:10px">${RALLIES.map((R) => `<div style="min-width:0"><div style="font:600 15px ${COND};opacity:.8;margin-bottom:4px">${R.name}</div><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:4px">${rallyStages(allStages, R.id).map((T) => { const k = allStages.indexOf(T); return `<button data-view="${k}" title="${T.name}" style="cursor:pointer;font:700 16px ${COND};padding:5px 0;border-radius:7px;color:${k === viewStage ? '#111' : '#dfe6ee'};background:${k === viewStage ? '#f2c14e' : '#1b232d'};border:1px solid ${k === viewStage ? '#f2c14e' : '#2c3644'}">${T.short}</button>`; }).join('')}</div></div>`).join('')}</div>
+        <div style="font:700 24px/1.2 ${COND};margin-bottom:4px">${title(S)}</div>${standingsHtml(null, S.id, 12)}`;
+      h += hint(`${KBD('Tab')} next tab${resView === 'stage' ? ` &nbsp; ${KBD('&larr;')} ${KBD('&rarr;')} stage` : ''}`);
     } else if (page === 'service' && event) {
       // SERVICE PARK: before every stage of the rally (SS1 too). The next stage, its forecast, the tyres, the setup; repairs will go here.
       const nx = stages[event.next], here = event.next === stageIndex; // (before SS1 the stage is already loaded: its own forecast)
@@ -592,45 +623,44 @@ export function createRally(o) {
       // (28 Nov, step 26) the order: the next stage in one line, its forecast, the tyres, the buttons: all of it on screen without scrolling;
       // the rally times, the map and the stage description underneath
       if (season() === 'summer' && tyre() === 'snow') { setTyre('gravel'); event.tyre = 'gravel'; saveEvent(); }
-      h = `<div style="font-size:13px;letter-spacing:.14em;color:#f2c14e">${RALLY_NAME.toUpperCase()} · ${season() === 'winter' ? 'WINTER · ' : season() === 'summer' ? 'SUMMER · ' : ''}SERVICE PARK</div>` + stepsHtml()
-        + `<div><span style="font-size:12px;letter-spacing:.12em;color:#f2c14e">NEXT </span><b style="font-size:19px">${nx.short} ${nx.name}</b> <span style="opacity:.8;font-size:13px">· ${nx.km ? nx.km.toFixed(2) + ' km · ' : ''}${surfMix(nx)} · ${event.legs.length ? `rally <b style="color:#f2c14e">${fmt(evTotal())}</b> · <b style="color:#fff">P${totalsAfter(event.legs.length).findIndex((r) => r.me) + 1}</b> of ${totalsAfter(event.legs.length).filter((r) => !r.dnf).length}` : 'record ' + recLine(nx)}</span></div>`
+      h = head(`${RALLY_NAME.toUpperCase()} · SERVICE PARK${season() === 'winter' ? ' · WINTER' : ''}`) + stepsHtml()
+        + `<div><span style="font-size:13px;letter-spacing:.12em;color:#f2c14e">NEXT </span><b style="font-size:19px">${nx.short} ${nx.name}</b> <span style="opacity:.8;font-size:14px">· ${nx.km ? nx.km.toFixed(2) + ' km · ' : ''}${surfMix(nx)} · ${event.legs.length ? `rally <b style="color:#f2c14e">${fmt(evTotal())}</b> · <b style="color:#fff">P${totalsAfter(event.legs.length).findIndex((r) => r.me) + 1}</b> of ${totalsAfter(event.legs.length).filter((r) => !r.dnf).length}` : 'record ' + recLine(nx)}</span></div>`
         + forecastHtml(here ? plan : nextPlan(), nx, here ? tarmacShare : tarmacOf(nx)) + TYRE_HEAD + tyresHtml(tyre()) + sparesHtml() + repairHtml() + askHtml()
         + footer('', SETUP_BTN(), MAP_BTN, primary('data-next', `To the start of ${nx.short} ${KBD('Enter', true)}`))
-        + hint(`${KBD('&larr;')} ${KBD('&rarr;')} ${KBD('&uarr;')} ${KBD('&darr;')} tyres &nbsp; ${KBD('0')}-${KBD('2')} spares &nbsp; ${KBD('T')} setup &nbsp; ${KBD('Enter', true)} to the start line${here ? '' : ' (the stage loads)'} &nbsp; ${KBD('Backspace')} give up the rally`)
+        + hint(`${KBD('&larr;')} ${KBD('&rarr;')} ${KBD('&uarr;')} ${KBD('&darr;')} tyres &nbsp; ${KBD('0')}-${KBD('2')} spare wheels`)
 ;
       // (step 38) the details in the dock: the next stage's map, the rally standings, the stage times
       dk = [mapView(nx), event.legs.length ? [`Standings after ${stages[event.legs.length - 1].short}`, classMini(totalsAfter(event.legs.length))
-          + `<div style="margin-top:6px;opacity:.8;font-size:12.5px">${nx.short} start order: the slowest first, the leader last${(() => { const tot = totalsAfter(event.legs.length).filter((r) => !r.dnf), k = tot.length - 1 - tot.findIndex((r) => r.me); return ` · you start <b>${k + 1}${['st', 'nd', 'rd'][k] || 'th'}</b> of ${tot.length}` + (tarmacOf(nx) < 0.9 ? ' · ' + sweepText(k + 1, nextPlan().start === 'rain' || nextPlan().start === 'slush') : '') + (evoText(k + 1, tarmacOf(nx)) ? ' · ' + evoText(k + 1, tarmacOf(nx)) : ''); })()}</div>`] : null,
+          + `<div style="margin-top:6px;opacity:.8;font-size:13px">${nx.short} start order: the slowest first, the leader last${(() => { const tot = totalsAfter(event.legs.length).filter((r) => !r.dnf), k = tot.length - 1 - tot.findIndex((r) => r.me); return ` · you start <b>${k + 1}${['st', 'nd', 'rd'][k] || 'th'}</b> of ${tot.length}` + (tarmacOf(nx) < 0.9 ? ' · ' + sweepText(k + 1, nextPlan().start === 'rain' || nextPlan().start === 'slush') : '') + (evoText(k + 1, tarmacOf(nx)) ? ' · ' + evoText(k + 1, tarmacOf(nx)) : ''); })()}</div>`] : null,
         event.legs.length ? ['Title race', titleHtml(nx)] : null, event.legs.length ? ['Stage times', legsHtml()] : null];
     } else if (page === 'grid' && event) { // the start line of a rally stage
-      h = head(`${RALLY_NAME.toUpperCase()} · STAGE ${event.next + 1} OF ${stages.length} · START LINE`) + stepsHtml() + `<div style="font:bold 30px/1.1 ${FONT}">${title(st)}</div>
+      h = head(`${RALLY_NAME.toUpperCase()} · STAGE ${event.next + 1} OF ${stages.length} · START LINE`) + stepsHtml() + `${H1(st.short + ' ' + st.name)}
         <div style="opacity:.8">${st.place || ''} · ${(L / 1000).toFixed(2)} km · ${surfMix(st)}</div>
         ${forecastHtml(plan, st, tarmacShare)}
         <div style="display:flex;gap:12px;align-items:center;margin-top:10px">${mapImg(STG, 200, 120)}<div style="opacity:.85;font-size:14px">Car: <b>${carLabel(event.car || cid)}</b><br>Tyres: <b>${tyreChip(tyre())}</b> (fitted at the service park) · <b>${spares()}</b> spare wheel${spares() === 1 ? '' : 's'}<br>Stage record: ${recLine(st)}${event.legs.length ? `<br>Rally after ${stages[event.legs.length - 1].short}: <b style="color:#f2c14e">${fmt(evTotal())}</b> · <b>P${totalsAfter(event.legs.length).findIndex((r) => r.me) + 1}</b> of ${totalsAfter(event.legs.length).length}` : ''}<br>${(() => { const ord = startOrder(), k = ord.indexOf('me'); return `Start order: you are car <b>${k + 1}</b> of ${ord.length} on the road${stageIndex ? ' (the slowest first, the leader last)' : ''}${k ? ' · ahead of you: ' + ord.slice(Math.max(0, k - 2), k).map((id) => esc(rivalById(id).short)).join(', ') : ''}${tarmacShare < 0.9 ? '<br><span style="color:#f2c14e">Road: ' + sweepText(k + 1, wetPlan()) + '</span>' : ''}${evoText(k + 1, tarmacShare) ? '<br><span style="color:#f2c14e">Asphalt: ' + evoText(k + 1, tarmacShare) + '</span>' : ''}`; })()}</div></div>
 `
         + footer('', MAP_BTN, primary('data-go', `Start ${st.short} ${KBD('Enter', true)}`))
-        + hint(`${KBD('Enter', true)} countdown: hold ${KBD('Space')} + ${KBD('&uarr;')} to rev on the handbrake, go at green (moving before it: +10 s) &nbsp; ${KBD('M')} map &nbsp; ${KBD('Backspace')} ${event.legs.length ? 'give up the rally' : 'back to the service park'}`);
+        + hint(`${KBD('Enter', true)} countdown: hold ${KBD('Space')} + ${KBD('&uarr;')} to rev on the handbrake, go at green (moving before it: +10 s)`);
       // (step 38) no dock here: on the stage it would cover the car; the rally so far is one line in the panel (the whole list: service park)
     } else if (page === 'podium' && event) { // (step 30) the podium ceremony in the service hall: the top three, then the final result
       const top = totalsAfter(stages.length).filter((r) => !r.dnf).slice(0, 3), med = ['#f2c14e', '#c8ccd2', '#c8823a'];
-      h = `<div style="text-align:center"><div style="font-size:13px;letter-spacing:.2em;color:#f2c14e">${RALLY_NAME.toUpperCase()} · PODIUM</div>
-        <div style="display:flex;justify-content:center;gap:22px;margin:8px 0 4px">${top.map((r, k) => `<div style="${r.me ? 'color:#fff' : 'opacity:.85'}"><div style="font:800 26px ${FONT};color:${med[k]}">${k + 1}.</div><div style="font-weight:bold;font-size:17px">${esc(r.name)}</div><div style="font-size:13px;opacity:.8">${esc(r.car)} · ${k ? '+' + (r.t - top[0].t).toFixed(1) : fmt(r.t)}</div></div>`).join('')}</div>`
+      h = `<div style="text-align:center"><div style="font-size:14px;letter-spacing:.2em;color:#f2c14e">${RALLY_NAME.toUpperCase()} · PODIUM</div>
+        <div style="display:flex;justify-content:center;gap:22px;margin:8px 0 4px">${top.map((r, k) => `<div style="${r.me ? 'color:#fff' : 'opacity:.85'}"><div style="font:800 26px ${FONT};color:${med[k]}">${k + 1}.</div><div style="font-weight:bold;font-size:17px">${esc(r.name)}</div><div style="font-size:14px;opacity:.8">${esc(r.car)} · ${k ? '+' + (r.t - top[0].t).toFixed(1) : fmt(r.t)}</div></div>`).join('')}</div>`
         + `<div style="margin-top:8px">${primary('data-final', `The final result ${KBD('Enter', true)}`)}</div></div>`;
     } else if (page === 'final' && event) {
       const tot = evTotal(), pos = event.saved ? evBest.findIndex((r) => r.id === event.saved) + 1 : 0;
-      h = head(`${RALLY_NAME.toUpperCase()} · FINAL RESULT`) + stepsHtml() + `<div style="display:flex;justify-content:space-between;align-items:flex-end;margin:6px 0 10px"><div><div style="font-size:54px;font-weight:bold;line-height:1">${fmt(tot)}</div><div style="opacity:.8">${esc(driver || 'Driver')} · ${carLabel(event.car)}</div></div>
+      h = head(`${RALLY_NAME.toUpperCase()} · FINAL RESULT`) + stepsHtml() + `<div style="display:flex;justify-content:space-between;align-items:flex-end;margin:6px 0 10px"><div><div style="font:700 60px/1 ${COND}">${fmt(tot)}</div><div style="opacity:.8">${esc(driver || 'Driver')} · ${carLabel(event.car)}</div></div>
         <div style="text-align:right">${pos === 1 ? '<div style="color:#7fe08a;font-size:22px;font-weight:bold">BEST RALLY TIME</div>' : pos ? `<div style="font-size:20px">position ${pos} of ${evBest.length}</div>` : ''}</div></div>
-        <div style="opacity:.7;font-size:12px;letter-spacing:.1em;margin:4px 0">${RALLY_NAME.toUpperCase()} · FINAL CLASSIFICATION</div>${classHtml(0, totalsAfter(event.legs.length))}
-        ${(() => { const p = event.saved && evPoints().me; return p ? `<div style="margin-top:8px;font-size:16px">Championship points: <b style="color:#f2c14e;font-size:20px">${p.total}</b> <span style="opacity:.75;font-size:13px">(rally ${p.rally} · Super Sunday ${p.sunday} · Power Stage ${p.power})</span></div>` : ''; })()}
+        <div style="opacity:.7;font-size:13px;letter-spacing:.1em;margin:4px 0">${RALLY_NAME.toUpperCase()} · FINAL CLASSIFICATION</div>${classHtml(0, totalsAfter(event.legs.length))}
+        ${(() => { const p = event.saved && evPoints().me; return p ? `<div style="margin-top:8px;font-size:16px">Championship points: <b style="color:#f2c14e;font-size:20px">${p.total}</b> <span style="opacity:.75;font-size:14px">(rally ${p.rally} · Super Sunday ${p.sunday} · Power Stage ${p.power})</span></div>` : ''; })()}
         ${footer('', primary('data-final', `Main menu ${KBD('Enter', true)}`))}`;
       dk = [['Points', pointsHtml()], [CHAMP_NAME + ' championship', champHtml(false)], ['Your stages', legsHtml()], ['Your best rallies', eventStandingsHtml(event.saved)]];
-    } else if (page === 'champ') { // (step 91) THE CHAMPIONSHIP: both rallies' points
-      h = head('CHAMPIONSHIP') + `<div style="font:bold 30px/1.1 ${FONT}">${CHAMP_NAME} championship</div>
-        <div style="opacity:.8;font-size:13.5px;margin:2px 0 8px">${RALLIES.map((R) => { const n = rallyStages(allStages, R.id).length, c = loadChamp().rallies[R.id]; return `<b>${R.name}</b> (${R.place}, ${n || R.planned.length} stages)${n ? (c ? ' · done ' + new Date(c.at).toLocaleDateString('en-GB') : ' · not driven yet') : ' · being built'}`; }).join(' &nbsp;·&nbsp; ')}<br><span style="opacity:.8">Each rally: 25-17-15-12-10-8-6-4-2-1, Super Sunday 5-4-3-2-1, Power Stage 5-4-3-2-1. The latest result of each rally counts.</span></div>${champHtml(true)}${hint(BACK)}`;
     } else if (page === 'controls') {
-      h = head('CONTROLS') + `<div style="display:grid;grid-template-columns:1fr;gap:4px 26px;margin-top:8px">${CONTROLS.map(([t, rows]) => `<div><div style="opacity:.7;font-size:13px;margin:6px 0 4px">${t.toUpperCase()}</div>${rows.map(([k, d]) => `<div style="display:flex;gap:10px;margin:3px 0"><span style="min-width:150px">${KBD(k)}</span><span style="opacity:.85">${d}</span></div>`).join('')}</div>`).join('')}</div>${hint(BACK)}`;
+      h = head('CONTROLS') + `<div style="display:grid;grid-template-columns:1fr;gap:4px 26px;margin-top:8px">${CONTROLS.map(([t, rows]) => `<div><div style="opacity:.7;font-size:14px;margin:6px 0 4px">${t.toUpperCase()}</div>${rows.map(([k, d]) => `<div style="display:flex;gap:10px;margin:3px 0"><span style="min-width:150px">${KBD(k)}</span><span style="opacity:.85">${d}</span></div>`).join('')}</div>`).join('')}</div>${hint(BACK)}`;
     }
     layout(page !== 'podium'); if (page === 'podium') panel.style.cssText = PANEL_BASE + ';left:50%;bottom:4vh;top:auto;transform:translateX(-50%);width:min(760px,92vw)';
+    // (step 101) a way back for the mouse on every page (the same as Backspace)
+    if (page !== 'main' && page !== 'podium' && page !== 'final') h = `<button data-back title="Backspace" style="position:absolute;right:18px;top:12px;cursor:pointer;font:600 14px ${FONT};color:#dfe6ee;background:#1b232d;border:1px solid #2c3644;border-radius:7px;padding:4px 12px">&lsaquo; ${event && event.legs.length ? 'Save and exit' : 'Back'}</button>` + h;
     panel.innerHTML = `<div class="fitIn">${h}</div>`;
     panel.style.display = 'block';
     setDock(dk); fitPanel(panel);
@@ -644,10 +674,11 @@ export function createRally(o) {
   const SETUP_PAGES = new Set(['car', 'garage', 'service', 'tyres']);
   function setup(v) { if (!o.setup) return; const on = v === undefined ? !o.setupOpen : !!v; if (on && !(state === 'ready' && SETUP_PAGES.has(page))) return; o.setup(on); if (state === 'ready') showMenu(); }
   function go(p) {
+    if (p === 'champ') { resView = 'champ'; p = 'standings'; } // (step 101)
     if (p !== page) dockTab = 0;
     page = p; closePreview();
     if (p === 'stage') { stageSel = stageIdx; if (event) { event = null; saveEvent(); } }
-    if (p === 'standings') viewStage = stageIdx;
+    if (p === 'standings' && viewStage < 0) viewStage = stageIdx;
     if (o.setup && o.setupOpen && !SETUP_PAGES.has(p)) o.setup(false);
     showMenu();
   }
@@ -677,9 +708,16 @@ export function createRally(o) {
   panel.addEventListener('click', (e) => {
     if (e.target.closest('input')) return;
     const b = e.target.closest('button'); if (!b) return;
-    if (state === 'done') { if (b.dataset.rtab !== undefined) { resultTab(+b.dataset.rtab - resTab); return; } if (b.dataset.go !== undefined) onward(); else if (b.dataset.menu !== undefined) { event = null; saveEvent(true); again('main'); } else if (b.dataset.othercar !== undefined) again('car'); else if (b.dataset.replay !== undefined) { if (o.replay) o.replay.play(); } else if (b.dataset.free !== undefined) freeDrive(); else if (b.dataset.save !== undefined) confirmName(); return; }
+    if (b.dataset.back !== undefined) { key('Backspace'); return; }
+    if (state === 'done') { if (b.dataset.rtab !== undefined) { resultTab(+b.dataset.rtab - resTab); return; } if (b.dataset.go !== undefined) onward(); else if (b.dataset.menu !== undefined) quitResults(); else if (b.dataset.othercar !== undefined) again('car'); else if (b.dataset.replay !== undefined) { if (o.replay) o.replay.play(); } else if (b.dataset.free !== undefined) freeDrive(); else if (b.dataset.save !== undefined) confirmName(); return; }
     if (state !== 'ready') return;
-    if (b.dataset.main) { sel = MAIN.findIndex((x) => x[0] === b.dataset.main); mainPick(b.dataset.main); }
+    if (b.dataset.rally !== undefined) { const k = +b.dataset.rally; if (k === ralSel) startRally(RALLIES[k].id); else { ralSel = k; showMenu(); } }
+    else if (b.dataset.startrally !== undefined) startRally(RALLIES[ralSel].id);
+    else if (b.dataset.champ !== undefined) go('champ');
+    else if (b.dataset.free !== undefined) { setFreeRoam(b.dataset.free === '1'); showMenu(); }
+    else if (b.dataset.picked !== undefined) pickStage(stageSel);
+    else if (b.dataset.res !== undefined) { resView = ['champ', 'stage', 'rally'][+b.dataset.res]; showMenu(); }
+    else if (b.dataset.main) { sel = MAIN.findIndex((x) => x[0] === b.dataset.main); mainPick(b.dataset.main); }
     else if (b.dataset.car) { if (!(event && event.car)) { setCar(b.dataset.car); showMenu(); } }
     else if (b.dataset.tyre) { setTyre(b.dataset.tyre); if (event && page === 'service') { event.tyre = tyre(); saveEvent(); } showMenu(); drawWx(); }
     else if (b.dataset.tyres !== undefined) { if (event) go('service'); else go('tyres'); }
@@ -709,11 +747,14 @@ export function createRally(o) {
   }
   function again(toPage) { onRestart(!!event); page = toPage || (event ? 'grid' : 'tyres'); reset(); } // ('drive again' lands on the start line: weather + tyres)
   // after the results: in a rally on to the service page (or the final result after the last stage), otherwise drive the stage again
-  function onward() {
+  function rebuildWreck() {
     if (retired && event && o.getDamage && o.setDamage) { // (step 48) Super Rally: the crew rebuilds the wreck (the body, the suspension, the engine; the tyres stay as they are)
       const D = o.getDamage(); for (const z in D.dmg) D.dmg[z] = 0; if (D.bw) for (const z in D.bw) D.bw[z] = 0; D.w = D.w.map(() => 0); D.eh = 1; D.parts = {}; D.dents = []; D.fl = [];
       o.setDamage(D); event.cs = D; saveEvent(); retired = null;
     }
+  }
+  function onward() {
+    rebuildWreck();
     if (event && event.legs.length === event.next && event.legs.length > 0 && event.legs[event.legs.length - 1].id === st.id) {
       if (event.next >= stages.length) { finishRally(); const pos = totalsAfter(stages.length).findIndex((r) => r.me) + 1; again(pos >= 1 && pos <= 3 ? 'podium' : 'final'); } else again('service'); // (step 30: the top 3 get the podium first)
     } else again();
@@ -736,7 +777,7 @@ export function createRally(o) {
     layout(false);
     const T0 = `${head((inEv ? RALLY_NAME.toUpperCase() + ' · ' : '') + st.short + ' ' + st.name.toUpperCase() + ' · RESULT')}${stepsHtml()}`;
     const R0 = `<div style="display:flex;justify-content:space-between;align-items:flex-end;margin:4px 0 8px">
-        <div><div style="font-size:54px;font-weight:bold;line-height:1">${fmt(run.t)}</div>${run.jump ? `<div style="color:#ff8a6a">includes the ${JUMP_PEN} s jump-start penalty</div>` : ''}</div>
+        <div><div style="font:700 60px/1 ${COND}">${fmt(run.t)}</div>${run.jump ? `<div style="color:#ff8a6a">includes the ${JUMP_PEN} s jump-start penalty</div>` : ''}</div>
         <div style="text-align:right">${newBest ? '<div style="color:#7fe08a;font-size:22px;font-weight:bold">NEW STAGE RECORD</div>' : `<div>Record ${fmt(rec.t)} (${carLabel(rec.car)})<br><span style="color:#ff8a6a;font-size:20px;font-weight:bold">${fmtD(run.t - rec.t)}</span></div>`}
           <div style="opacity:.8">${carLabel(run.car)} · ${tyreChip(run.tyre)} · ${WX_ICON[run.wx] || ''} ${wxLabel(run.wx, run.wx === plan.start ? plan.rainK : plan.altRainK)}${turned ? ' (turned during the stage)' : ''}</div>
           <div style="opacity:.8">${pos ? 'position ' + pos + ' of ' + n : 'outside your top 20'}</div></div>
@@ -746,7 +787,7 @@ export function createRally(o) {
       ${pos && !nameDone ? `<div style="margin:14px 0 2px;padding:10px 12px;border:2px solid #f2c14e;border-radius:9px;background:#3a2f12;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>Your name for the standings:</b> <input data-name maxlength="16" value="${esc(nameDraft !== null ? nameDraft : driver)}" placeholder="type your name" style="flex:1;min-width:140px;font:bold 17px ${FONT};color:#fff;background:#0e141b;border:1px solid #6a5a2a;border-radius:6px;padding:5px 9px"> <button data-save style="cursor:pointer;font:bold 15px ${FONT};color:#111;background:#f2c14e;border:0;border-radius:7px;padding:7px 14px">Save ${KBD('Enter', true)}</button></div>` : pos ? `<div style="margin:12px 0 0;color:#7fe08a">Saved in the standings as <b>${esc(run.name)}</b>.</div>` : ''}
       ${run.pens && run.pens.length ? `<div style="margin:8px 0 0;color:#ff8a6a">Penalties: ${run.pens.map(([w, v]) => esc(w) + ' +' + v + ' s').join(' · ')}</div>` : ''}
       ${run.stops && run.stops.length ? `<div style="margin:6px 0 0;color:#f2c14e">Roadside: ${run.stops.map(([w, v]) => esc(w) + ' ' + v + ' s').join(' · ')} (in the time)</div>` : ''}`;
-    const B0 = `<div style="margin-top:12px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">${second('data-menu', `${inEv && !lastLeg ? 'Give up the rally' : 'Main menu'} ${KBD('Backspace')}`)}${REPLAY_BTN()}${inEv ? '' : second('data-othercar', 'Another car')}${primary('data-go', `${inEv ? (lastLeg ? 'Rally result' : 'On to the service park') : 'Drive again'}${pos && !nameDone ? '' : ' ' + KBD('Enter', true)}`)}</div>`;
+    const B0 = `<div style="margin-top:12px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">${lastLeg ? '' : second('data-menu', `${inEv && !lastLeg ? 'Save and exit' : 'Main menu'} ${KBD('Backspace')}`)}${REPLAY_BTN()}${inEv ? '' : second('data-othercar', 'Another car')}${primary('data-go', `${inEv ? (lastLeg ? 'Rally result' : 'On to the service park') : 'Drive again'}${pos && !nameDone ? '' : ' ' + KBD('Enter', true)}`)}</div>`;
     // (step 38, Ats: 'the lists need scrolling: fit one screen, the data in parts') the card in tabs: the result, the stage classification,
     // the rally standings, your runs; Left / Right (or Tab, or a click) for the next one. The buttons are always on it.
     const tabs = [['Result', R0], [`${st.short} classification`, classHtml(run.t)], inEv ? [`Rally after ${st.short}`, classHtml(0, totalsAfter(event.legs.length))] : null, ['Your runs', standingsHtml(run, null, 10)]].filter(Boolean);
@@ -766,7 +807,7 @@ export function createRally(o) {
   // ---------- progress bar (top left, under the mission box) ----------
   const bar = document.createElement('div');
   bar.id = 'rallyBar';
-  bar.style.cssText = `position:fixed;z-index:12;left:20px;top:14px;width:412px;box-sizing:border-box;padding:8px 12px 7px;border-radius:7px;background:linear-gradient(180deg,rgba(24,27,32,.8),rgba(14,16,20,.8));border:1px solid rgba(255,255,255,.07);font:13px/1.2 ${FONT};color:#f3efe6;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.6)`;
+  bar.style.cssText = `position:fixed;z-index:12;left:20px;top:14px;width:412px;box-sizing:border-box;padding:8px 12px 7px;border-radius:7px;background:linear-gradient(180deg,rgba(24,27,32,.8),rgba(14,16,20,.8));border:1px solid rgba(255,255,255,.07);font:13px/1.2 ${COND};color:#f3efe6;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.6)`;
   const fr = (s) => Math.max(0, Math.min(1, s / L));
   const splitMarks = st.splits.map((s, k) => `<div style="position:absolute;left:${(fr(s) * 100).toFixed(2)}%;top:-4px;width:2px;height:14px;background:#f2c14e;transform:translateX(-1px)"></div><div data-sl="${k}" style="position:absolute;left:${(fr(s) * 100).toFixed(2)}%;top:13px;transform:translateX(-50%);white-space:nowrap;font-size:12px"><b>S${k + 1}</b> <span data-st="${k}" style="opacity:.75">--</span></div>`).join('');
   // (step 28) the rally HUD: this panel replaces the open-world mission box. (step 36, his ask: the RALLY YOU ARE IN is the main thing)
@@ -960,8 +1001,8 @@ export function createRally(o) {
       : `<div style="margin-top:6px;font-size:15px;line-height:1.45">The car is too badly damaged to go on: <b>${esc(retired)}</b>. No time for this run.</div>`;
     const free = freeDone ? `<div style="margin-top:8px;font-size:14px;opacity:.85">Free drive: you took it to the finish (not timed).</div>`
       : `<div style="margin-top:8px;font-size:14px;opacity:.85">Or drive on to the finish for fun: no clock, F repairs the car, nothing of it counts.</div>`;
-    const B = `<div style="margin-top:14px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">${second('data-menu', `${inEv && !lastLeg ? 'Give up the rally' : 'Main menu'} ${KBD('Backspace')}`)}${REPLAY_BTN()}${freeDone ? '' : second('data-free', `Drive on for fun ${KBD('G')}`)}${primary('data-go', `${inEv ? (lastLeg ? 'Rally result' : 'On to the service park') : 'Drive again'} ${KBD('Enter', true)}`)}</div>`;
-    panel.innerHTML = `<div class="fitIn">${head((inEv ? RALLY_NAME.toUpperCase() + ' · ' : '') + st.short + ' ' + st.name.toUpperCase() + ' · OUT OF THE STAGE')}${stepsHtml()}<div style="font-size:34px;font-weight:bold;color:#ff8a6a;margin-top:6px">WRECKED</div>${body}${free}${B}</div>`;
+    const B = `<div style="margin-top:14px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">${second('data-menu', `${inEv && !lastLeg ? 'Save and exit' : lastLeg ? 'Rally result' : 'Main menu'} ${KBD('Backspace')}`)}${REPLAY_BTN()}${freeDone ? '' : second('data-free', `Drive on for fun ${KBD('G')}`)}${primary('data-go', `${inEv ? (lastLeg ? 'Rally result' : 'On to the service park') : 'Drive again'} ${KBD('Enter', true)}`)}</div>`;
+    panel.innerHTML = `<div class="fitIn">${head((inEv ? RALLY_NAME.toUpperCase() + ' · ' : '') + st.short + ' ' + st.name.toUpperCase() + ' · OUT OF THE STAGE')}${stepsHtml()}<div style="font:700 40px/1.1 ${COND};color:#ff8a6a;margin-top:6px">WRECKED</div>${body}${free}${B}</div>`;
     panel.style.display = 'block'; fitPanel(panel);
   }
   // the physics sees the player's keys only during the run and after the finish; at the start the car is parked on the handbrake
@@ -1047,7 +1088,7 @@ export function createRally(o) {
       if (!resultsShown) { if (enter || code === 'Backspace') { revealResults(); return true; } return false; }
       if (enter) { if (!retired && !nameDone && lastRun && mine().runs.includes(lastRun)) confirmName(); else onward(); return true; }
       if (code === 'ArrowRight' || code === 'ArrowLeft' || code === 'Tab' || code === 'KeyD' || code === 'KeyA') { resultTab(code === 'ArrowLeft' || code === 'KeyA' ? -1 : 1); return true; } // (step 38: the card's tabs)
-      if (code === 'Backspace') { event = null; saveEvent(true); again('main'); return true; }
+      if (code === 'Backspace') { quitResults(); return true; }
       if (code === 'KeyL' && o.replay && o.replay.ready()) { o.replay.play(); return true; } // (step 52: the replay)
       if (code === 'KeyG' && retired && !freeDone) { freeDrive(); return true; } // (step 55: the free drive)
       return false;
@@ -1055,6 +1096,7 @@ export function createRally(o) {
     if (state === 'free') { if (code === 'Backspace') { endFree(false); return true; } return false; } // (step 55: the free drive ends)
     if (state === 'run' || state === 'count') { if (enter) { if (!event) again(); return true; } return false; } // (a rally stage cannot be restarted)
     // the menus
+    if (code === 'Tab' && page === 'standings') { const V = ['champ', 'stage', 'rally']; resView = V[(V.indexOf(resView) + 1) % 3]; showMenu(); return true; } // (step 101)
     if (code === 'Tab') { if (dockN > 1) { dockTab = (dockTab + 1) % dockN; showMenu(); } return true; } // (step 38: the dock's next view)
     if (prev.style.display !== 'none') { if (code === 'Backspace' || enter) { closePreview(); return true; } return false; }
     const up = code === 'ArrowUp' || code === 'KeyW', down = code === 'ArrowDown' || code === 'KeyS', left = code === 'ArrowLeft' || code === 'KeyA', right = code === 'ArrowRight' || code === 'KeyD';
@@ -1064,18 +1106,24 @@ export function createRally(o) {
       if (enter) { mainPick(MAIN[sel][0]); return true; }
       return left || right;
     }
+    if (page === 'rallies') { // (step 101)
+      if (left || right) { ralSel = (ralSel + 1) % RALLIES.length; showMenu(); return true; }
+      if (enter) { startRally(RALLIES[ralSel].id); return true; }
+      if (code === 'Backspace') { go('main'); return true; }
+      return arrows;
+    }
     if (page === 'rally') {
       if (enter) { chooseSeason(seasonSel); return true; }
       if (left || right) { seasonSel = seasonSel === 'summer' ? 'winter' : 'summer'; showMenu(); return true; }
       if (up || down) { setDiff(DIFFS[(DIFFS.indexOf(diffSel) + (down ? 1 : DIFFS.length - 1)) % DIFFS.length]); return true; }
-      if (code === 'Backspace') { endRally(); return true; }
+      if (code === 'Backspace') { event = null; saveEvent(); go('rallies'); return true; }
       return arrows || code === 'KeyV';
     }
     if (page === 'service' || page === 'grid' || page === 'final' || page === 'podium') { // the rally's own pages
       if (page === 'final') { if (enter || code === 'Backspace') { endRally(); return true; } return arrows || code === 'KeyV'; }
       if (page === 'podium') { if (enter || code === 'Backspace') go('final'); return true; }
       if (page === 'service' && svcAsk) { if (enter) askDo(svcAsk === 'fix' ? 'fixgo' : 'tyrego'); else if (code === 'Backspace' || code === 'Escape') askDo('back'); return true; } // (the question box)
-      if (code === 'Backspace') { if (page === 'grid' && event && !event.legs.length) go('service'); else endRally(); return true; }
+      if (code === 'Backspace') { if (event && !event.legs.length) go(page === 'grid' ? 'service' : 'car'); else leaveRally(); return true; }
       if (enter) { if (page === 'service') serviceGo(); else startStage(); return true; }
       if (page === 'service' && arrows) { stepTyre(left ? -1 : right ? 1 : up ? -2 : 2); return true; } // (the tyres for the next stage)
       if (page === 'service' && /^(Digit|Numpad)[012]$/.test(code)) { setSpares(+code.slice(-1)); showMenu(); drawWx(); return true; } // (step 37: the spare wheels)
@@ -1094,13 +1142,16 @@ export function createRally(o) {
       go(page === 'car' ? 'stage' : 'main'); return true;
     }
     if (page === 'stage') {
-      if (up || down) { stageSel = (stageSel + (down ? 1 : allStages.length - 1)) % allStages.length; showMenu(); return true; }
+      const C = RALLIES.map((R) => rallyStages(allStages, R.id).map((T) => allStages.indexOf(T))), cx = Math.max(0, C.findIndex((c) => c.includes(stageSel))), cy = C[cx].indexOf(stageSel); // (step 101: two columns)
+      if (up || down) { stageSel = C[cx][(cy + (down ? 1 : C[cx].length - 1)) % C[cx].length]; showMenu(); return true; }
+      if (left || right) { const c = C[(cx + 1) % C.length]; stageSel = c[Math.min(cy, c.length - 1)]; showMenu(); return true; }
+      if (code === 'KeyF') { setFreeRoam(!freeRoam); showMenu(); return true; }
       if (enter) { pickStage(stageSel); return true; }
     } else if (page === 'car' || page === 'garage') {
       if (arrows || code === 'KeyV') { if (!(event && event.car)) stepCar(left ? -1 : right || code === 'KeyV' ? 1 : up ? -2 : 2); return true; }
       if (enter) { if (page === 'garage') setup(); else if (event) go('service'); else go('tyres'); return true; }
     } else if (page === 'standings') {
-      if (left || right) { const n = allStages.length + 1, v = ((viewStage === -1 ? allStages.length : viewStage) + (right ? 1 : n - 1)) % n; viewStage = v === allStages.length ? -1 : v; showMenu(); return true; }
+      if ((left || right) && resView === 'stage') { viewStage = (viewStage + (right ? 1 : allStages.length - 1)) % allStages.length; showMenu(); return true; }
     }
     return arrows || enter;
   }
