@@ -331,6 +331,12 @@ function applySaved() {
   if (typeof s.abs === 'boolean' && (!RALLY || (handling === 'planted' ? rev >= 45 : rev < 45 || rev >= 52))) P.abs = s.abs;
 }
 applySaved();
+// (step 104) the setup a run is driven with: 'boost' = more grip or power, or less damage, than the standard car (such a run is no record),
+// 'own' = other values changed, 'std' = the standard car
+function setupKind() {
+  if (['grip', 'hsGrip', 'engineScale'].some((k) => P[k] > DEF.P[k] + 1e-6) || P.damageScale < DEF.P.damageScale - 1e-6 || SURF_PARAMS.some((sp, i) => sp.mu > DEF.mu[i] + 1e-6)) return 'boost';
+  return SLIDERS.some((q) => q[1] && Math.abs(P[q[1]] - DEF.P[q[1]]) > 1e-6) || SURF_PARAMS.some((sp, i) => Math.abs(sp.mu - DEF.mu[i]) > 1e-6) || P.drive !== DEF.P.drive || P.abs !== DEF.P.abs ? 'own' : 'std';
+}
 function setHandling(m) {
   if (!RALLY || !HANDLING[m] || m === handling) return;
   applyHandling(m, handling); handling = m;
@@ -376,7 +382,7 @@ function buildSimple() {
   addSlider('Front suspension: soft - stiff', () => P.kF, (v) => { P.kF = v; }, 15000, 60000, 500, (v) => pct(v, DEF.P.kF));
   addSlider('Rear suspension: soft - stiff', () => P.kR, (v) => { P.kR = v; }, 15000, 60000, 500, (v) => pct(v, DEF.P.kR));
   addSlider('Steering: calm - quick', () => P.steerRate, (v) => (P.steerRate = v), 1.5, 5, 0.1, (v) => pct(v, DEF.P.steerRate));
-  addSlider('Tyre grip: real - easy', () => P.grip, (v) => (P.grip = v), 1, 1.6, 0.01, (v) => (v < 1.005 ? 'real' : '+' + Math.round((v - 1) * 100) + ' % (easier)')); // (step 46: more grip on every surface; the rivals' times do not change)
+  addSlider('Tyre grip: hard - easy', () => P.grip, (v) => (P.grip = v), 1, 1.6, 0.01, (v) => (Math.abs(v - DEF.P.grip) < 0.006 ? 'standard' : pct(v, DEF.P.grip) + (v > DEF.P.grip ? ' (boosted)' : ' (harder)'))); // (step 46: more grip on every surface; the rivals' times do not change)
   addSlider('Stability at speed (anti-spin)', () => P.yawDamp, (v) => (P.yawDamp = v), 0, 3, 0.05, (v) => (v < 0.05 ? 'off' : v < 1 ? 'light' : v < 2 ? 'medium' : 'strong'));
   addSlider('Engine power', () => P.engineScale, (v) => (P.engineScale = v), 0.6, 1.4, 0.01, (v) => pct(v, DEF.P.engineScale));
   addSlider('Brakes: strength', () => P.brakeTorque, (v) => (P.brakeTorque = v), 2500, 6500, 100, (v) => pct(v, DEF.P.brakeTorque));
@@ -450,13 +456,14 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyO') { photo = !photo; }
   else if (e.code === 'KeyG') swapCar();
   else if (e.code === 'KeyV' && !stageBusy) { setBody(BODY_NAMES[(BODY_NAMES.indexOf(bodyName) + 1) % BODY_NAMES.length]); carMesh.reset(); carMesh.sync(car); if (rally) rally.refresh(); }
-  else if (e.code === 'KeyT') { if (rally && rally.state === 'ready') rally.setup(); else panel.classList.toggle('open'); } // (rally menus: the setup panel docks on the right)
+  else if (e.code === 'KeyT') { if (rally && rally.state === 'ready') rally.setup(); else if (rally && (rally.state === 'run' || rally.state === 'count')) hudUI.announce('LOCKED', 'The car setup stays as it is until the finish', 'bad'); else panel.classList.toggle('open'); } // (rally menus: the setup panel docks on the right)
   else if (e.code === 'KeyH') { if (!RALLY) $('help').classList.toggle('hide'); else menu.open('Controls'); } // (rally: the keys are in the menu)
   else if (e.code === 'KeyN') audio.setMuted(!audio.muted);
   else if (e.code === 'KeyP' && radio) { radio.next(e.shiftKey ? -1 : 1); radioSay(); } // (step 40: the next radio station)
   else if (e.code === 'KeyP' && !RALLY) { paused = !paused; $('paused').classList.toggle('hide', !paused); } // (rally game: no P; Esc pauses and opens the menu, where the car and its setup are)
   else if (e.code === 'KeyK') fx.clearSkids();
   else if (e.code === 'KeyX' && !RALLY) { setMirror(!mirror.enabled); swapSay('Rear-view mirror ' + (mirror.enabled ? 'on' : 'off'), 1.4); }
+  else if (/^Bracket/.test(e.code) && rally && (rally.state === 'run' || rally.state === 'count')) { /* (step 104: the light stays as the stage has it) */ }
   else if (e.code === 'BracketLeft') { hourSet = true; sc.setTimeOfDay((sc.state.hour + 23) % 24); }
   else if (e.code === 'BracketRight') { hourSet = true; sc.setTimeOfDay((sc.state.hour + 1) % 24); }
   else if (/^Digit[1-4]$/.test(e.code)) { applyQuality(['low', 'medium', 'high', 'ultra'][Number(e.code.slice(5)) - 1], true); }
@@ -1309,7 +1316,7 @@ function start() {
       cars: BODY_NAMES.map((id) => ({ id, name: (RALLY_CARS[id] || [id])[0], desc: (RALLY_CARS[id] || ['', ''])[1], credit: __RALLY__ ? glbCredit(id) : undefined })),
       carId: () => bodyName, setCar: (id) => { setBody(id); carMesh.reset(); carMesh.sync(car); },
       setup: (v) => { panel.classList.toggle('dock', v); panel.classList.toggle('open', v); }, get setupOpen() { return panel.classList.contains('dock'); },
-      openSettings: () => menu.open('Settings'), openMap: () => hudUI.openMap(true), leave: (go) => { leaveSnap = go; setTimeout(() => { if (leaveSnap === go) { leaveSnap = null; go(); } }, 500); }, startLights: (n, go) => { if (stageFx) stageFx.startLights(n, go); const v = go ? 99 : n; if (v !== soundState.lights) { if (go) audio.beep(true); else if (n > 0) audio.beep(false); soundState.lights = v; } }, getDamage, setDamage, freeInfo, replay: { ready: () => !!replay && replay.ready, play: startReplay }, suitOf: (id) => (__RALLY__ ? glbSuit(id) : 0) });
+      setupKind, openSettings: () => menu.open('Settings'), openMap: () => hudUI.openMap(true), leave: (go) => { leaveSnap = go; setTimeout(() => { if (leaveSnap === go) { leaveSnap = null; go(); } }, 500); }, startLights: (n, go) => { if (stageFx) stageFx.startLights(n, go); const v = go ? 99 : n; if (v !== soundState.lights) { if (go) audio.beep(true); else if (n > 0) audio.beep(false); soundState.lights = v; } }, getDamage, setDamage, freeInfo, replay: { ready: () => !!replay && replay.ready, play: startReplay }, suitOf: (id) => (__RALLY__ ? glbSuit(id) : 0) });
     $('help').classList.add('hide'); helpShown = false; // (no keyboard box over the screen: the game opens on the main menu, the keys are its Controls page)
   }
   // every body the player can switch to (V, or swapping into a traffic car) is built and its shaders compiled now, behind the loading screen

@@ -43,7 +43,7 @@ export function createGhost({ scene, shapeFor }) {
     pos[n * 3] = car.px; pos[n * 3 + 1] = car.y; pos[n * 3 + 2] = car.pz; ang[n * 3] = car.yaw; ang[n * 3 + 1] = car.pitch; ang[n * 3 + 2] = car.roll; n++;
   }
   function save(run) {
-    if (!run || n < HZ * 3 || (G && G.t <= run.t)) return false;
+    if (!run || run.su === 'boost' || n < HZ * 3 || (G && G.t <= run.t)) return false;
     const o = { v: 1, t: run.t, car: run.car, name: run.name, date: run.date, n, d: encode(pos, ang, n) };
     try { localStorage.setItem(KEY + stageId, JSON.stringify(o)); return true; } catch (e) { return false; } // (storage full: the old ghost stays)
   }
@@ -58,7 +58,8 @@ export function createGhost({ scene, shapeFor }) {
   function update(rally, dt, car, stage, hide) {
     const st = rally ? rally.state : '';
     if (st === 'count' && was !== 'count') { // the countdown: a fresh recording, the stage's ghost loaded
-      stageId = stage ? stage.id : ''; n = 0; recT = 0; acc = 0; playT = 0; G = stageId ? load(stageId) : null;
+      stageId = stage ? stage.id + (rally.recKind === 'dry' ? '' : '_' + rally.recKind) : ''; // (step 104: a ghost of its own for rain and for winter)
+      n = 0; recT = 0; acc = 0; playT = 0; G = stageId ? load(stageId) : null;
       if (G) { if (!shapes[G.car]) shapes[G.car] = shapeFor(G.car); mesh.geometry = shapes[G.car]; }
     }
     if (st === 'run') {

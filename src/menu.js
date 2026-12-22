@@ -67,7 +67,7 @@ export function createMenu(api) {
     if (!RALLY_UI) return api.dockTune ? ['Resume', 'Map', 'Car', 'Car setup', 'Graphics', 'World', 'Camera', 'Controls'] : ['Resume', 'Map', 'Car', 'Graphics', 'World', 'Camera', 'Controls'];
     const inStage = api.inStage();
     const inEv = api.inEvent && api.inEvent(); // (step 29: a rally stage cannot be restarted; R costs 10 s, the roadside repair 60 s)
-    return [inStage ? 'Resume' : 'Back'].concat(inStage ? (inEv ? [] : ['Restart stage']).concat(['Back on the road (+10 s)', 'Roadside repair (+60 s)']) : [], inStage ? ['Map'] : [], ['Settings', 'Car setup', 'Radio', 'Controls', 'Credits'], inStage ? ['Main menu'] : []);
+    return [inStage ? 'Resume' : 'Back'].concat(inStage ? (inEv ? [] : ['Restart stage']).concat(['Back on the road (+10 s)', 'Roadside repair (+60 s)']) : [], inStage ? ['Map'] : [], ['Settings'].concat(api.running && api.running() ? [] : ['Car setup'], ['Radio', 'Controls', 'Credits']), inStage ? ['Main menu'] : []);
   };
   el.innerHTML = `<div class="side"></div><div class="body"></div>`;
   document.body.appendChild(el);
@@ -100,14 +100,14 @@ export function createMenu(api) {
       body.innerHTML = `<h3>Graphics quality</h3><div class="grid">${Object.entries(QUAL).map(([k, [n, d]]) => `<button class="opt ${s.quality === k ? 'on' : ''}" data-q="${k}">${n}<small>${d}</small></button>`).join('')}</div>
       <div class="row">Frame rate: <b>${s.fps || '–'}</b></div>
       <h3>Camera</h3><div class="grid">${['Chase', 'Far chase', 'Close'].map((n, i) => `<button class="opt ${s.camMode === i ? 'on' : ''}" data-cam="${i}">${n}</button>`).join('')}<button class="opt ${s.pace ? 'on' : ''}" data-act="pace">${s.pace ? 'Pace notes on' : 'Pace notes off'}<small>The next bends, top centre</small></button>${s.ghost !== undefined ? `<button class="opt ${s.ghost ? 'on' : ''}" data-act="ghost">${s.ghost ? 'Ghost car on' : 'Ghost car off'}<small>Your best run on the stage, see-through</small></button>` : ''}</div>
-      <h3>Time of day</h3><div class="row"><span>00</span><input id="mhour" type="range" min="0" max="24" step="0.25" value="${s.hour}"><span>24</span><b id="mhv">${fmtH(s.hour)}</b></div>
+      ${api.running && api.running() ? '' : `<h3>Time of day</h3><div class="row"><span>00</span><input id="mhour" type="range" min="0" max="24" step="0.25" value="${s.hour}"><span>24</span><b id="mhv">${fmtH(s.hour)}</b></div>`}
       <div class="note">The weather is not set here: every stage has its own forecast (shown before the start) and may change during the run.</div>
       <h3>Sound</h3><div class="grid"><button class="opt ${s.muted ? '' : 'on'}" data-act="mute">${s.muted ? 'Sound off' : 'Sound on'}<small>Key N does the same</small></button><button class="opt ${s.music ? 'on' : ''}" data-act="music">${s.music ? 'Music on' : 'Music off'}<small>Radio or the garage loop</small></button><button class="opt" data-t="Radio">Radio<small>Five stations · key P: next</small></button></div>`;
     } else if (tab === 'Radio') { // (step 40) the five stations
       body.innerHTML = radioHtml() + `<div class="note">${s.music ? 'Music is on.' : 'Music is OFF (Settings > Sound): pick a station to switch it on.'} Lege FM is a real station; the other four play music only. Without internet the garage loop plays.</div>`;
     } else if (tab === 'Main menu') { // (20 Nov) asked before a running stage is thrown away
       const ev = api.inEvent && api.inEvent();
-      body.innerHTML = `<h3>Quit the stage?</h3><div class="note" style="margin-top:0">${ev ? 'The time of this stage is lost and the rally is given up: the event ends here.' : 'The time of this run is lost.'}</div>
+      body.innerHTML = `<h3>Quit the stage?</h3><div class="note" style="margin-top:0">${ev ? 'This stage counts as retired: the slowest time + 5:00. The rally is saved and goes on from the next service park (Continue).' : 'The time of this run is lost.'}</div>
       <div class="grid"><button class="opt" data-act="quit">Yes, quit<small>Back to the main menu</small></button><button class="opt on" data-act="stay">No, keep driving<small>Back to the stage</small></button></div>`;
     } else if (tab === 'Car') {
       body.innerHTML = `<h3>Choose a car</h3>${lock ? `<div class="note" style="margin-top:0">${lock}</div>` : ''}<div class="grid" style="${lock ? 'opacity:.45;pointer-events:none' : ''}">${Object.entries(CARS).filter(([k]) => !api.bodies || api.bodies.includes(k)).map(([k, [n, d]]) => `<button class="opt ${s.body === k ? 'on' : ''}" data-car="${k}">${n}<small>${d}</small></button>`).join('')}</div>
