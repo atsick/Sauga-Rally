@@ -4,6 +4,7 @@ import { createWorld, SURF_NAMES, SURF } from './world.js';
 import { createCar, DEFAULTS, HANDLING_CLASSIC } from './car.js';
 import { SURF_PARAMS, WEATHER, SURF_C_OLD } from './tire.js';
 import { createScene, QUALITY, setSnowShaders } from './scene.js';
+import { stepWith, CHARS } from './carchar.js';
 import { createCarMesh, BODY_NAMES as ALL_BODIES, TYRE_LOOK } from './carmesh.js';
 import { createGlbCarMesh, isGlbCar, glbCredit, glbSuit, ghostGeometry } from './carglb.js';
 import { createGhost } from './ghost.js';
@@ -139,6 +140,7 @@ if (RALLY) { Object.assign(P, ATS_SETUP); SURF_PARAMS.forEach((sp, i) => { sp.mu
 // tarmac or gravel never; off the road at 60-140 km/h into the ditch, sideways off at 75+, sideways into a low boulder at 60: it goes over.
 if (RALLY) { P.rollOver = 2.5; P.rollAirW = 2.2; }
 applyHandling(handling);
+let carChar = true; try { carChar = localStorage.getItem('rally_carchar') !== '0'; } catch (e) { /* private mode */ } // (step 116)
 let carMesh = null, bodyName = RALLY ? BODY_NAMES[0] : 'rally';
 const bodyMeshes = {}; // each body is built once and then only shown or hidden (swapping cars would otherwise build, and leak, a mesh every time)
 const showMesh = (m, v) => { m.root.visible = v; for (const w of m.wheels) w.group.visible = v; };
@@ -378,6 +380,7 @@ function buildSimple() {
   b.style.margin = '4px 0 8px'; panel.appendChild(b);
   const pct = (v, d) => (v === d ? 'standard' : (v > d ? '+' : '') + Math.round((v / d - 1) * 100) + ' %');
   addHeader('Car');
+  if (RALLY) addCheck('Each car drives its own way (off: all like the Nitsubishi)', () => carChar, (v) => { carChar = v; try { localStorage.setItem('rally_carchar', v ? '1' : '0'); } catch (e) { /* private mode */ } if (rally) rally.refresh(); });
   addSlider('Ride height, all round', () => P.lfree, (v) => (P.lfree = v), 0.28, 0.42, 0.005, (v) => { const cm = Math.round((v - DEF.P.lfree) * 100); return cm === 0 ? 'standard' : (cm > 0 ? '+' : '') + cm + ' cm'; });
   const cmF = (v) => { const cm = Math.round(v * 100); return cm === 0 ? 'standard' : (cm > 0 ? '+' : '') + cm + ' cm'; };
   addSlider('Ride height front', () => P.rideF, (v) => (P.rideF = v), -0.05, 0.06, 0.005, cmF);
@@ -1188,7 +1191,7 @@ function frame(now) {
       while (accT >= STEP && steps < 20) {
         const n0 = care ? care.before() : 0;
         const chg = tyres && tyres.change; // (step 37: during a wheel change the car stands on the handbrake and the clock runs 4x)
-        car.step(STEP, chg ? holdKeys : done && care && !rally.retired ? care.autoStop(input) : keys);
+        stepWith(car, RALLY && carChar ? CHARS[bodyName] : null, STEP, chg ? holdKeys : done && care && !rally.retired ? care.autoStop(input) : keys);
         if (care) care.after(n0);
         if (breakage) breakage.after(n0);
         if (tyres) { if (chg) { if (running) rally.addTime(STEP * (TYRE.changeSpeed - 1)); tyres.changeStep(STEP * TYRE.changeSpeed); } else tyres.step(STEP, running); }
@@ -1320,7 +1323,7 @@ function start() {
     const RALLY_CARS = { ridgeN: ['Nitsubishi', '90s four-door turbo saloon, red slash, big wing'], cubN: ['Vini', 'Small 60s two-door, white roof, spotlights'], sapphireN: ['Dubaru', '2000s four-door turbo saloon, gold wheels, crescents'], trioN: ['Jancia', 'Boxy 80s five-door hatch, lamp pod'], solarN: ['Oudi', 'Short 80s Group B coupé, flared arches, big wing'], savannaN: ['Wazda', '70s GT coupé, bull bar, snorkel'] };
     rally = createRally({ world, car, hud: hudUI, stages: STAGES, stageIndex, onRestart: restartStage, onStart: () => { if (tyres) { tyres.cancelChange(); tyres.setSpares(rally.spares); } }, /* (step 37) spares go in the boot */ weather: wxLabel(weatherKind, wxPlan.rainK), wxPlan, wxSet, get wxNow() { return wxNow; }, get roadWet() { return roadWet; },
       tyre: () => tyreId, setTyre,
-      cars: BODY_NAMES.map((id) => ({ id, name: (RALLY_CARS[id] || [id])[0], desc: (RALLY_CARS[id] || ['', ''])[1], credit: __RALLY__ ? glbCredit(id) : undefined })),
+      cars: BODY_NAMES.map((id) => ({ id, name: (RALLY_CARS[id] || [id])[0], desc: (RALLY_CARS[id] || ['', ''])[1], get feel() { return carChar ? (CHARS[id] ? CHARS[id].text : 'Balanced: the car you know') : ''; }, credit: __RALLY__ ? glbCredit(id) : undefined })),
       carId: () => bodyName, setCar: (id) => { setBody(id); carMesh.reset(); carMesh.sync(car); },
       setup: (v) => { panel.classList.toggle('dock', v); panel.classList.toggle('open', v); }, get setupOpen() { return panel.classList.contains('dock'); },
       setupKind, openSettings: () => menu.open('Settings'), openMap: () => hudUI.openMap(true), leave: (go) => { leaveSnap = go; setTimeout(() => { if (leaveSnap === go) { leaveSnap = null; go(); } }, 500); }, startLights: (n, go) => { if (stageFx) stageFx.startLights(n, go); const v = go ? 99 : n; if (v !== soundState.lights) { if (go) audio.beep(true); else if (n > 0) audio.beep(false); soundState.lights = v; } }, getDamage, setDamage, freeInfo, replay: { ready: () => !!replay && replay.ready, play: startReplay }, suitOf: (id) => (__RALLY__ ? glbSuit(id) : 0) });
