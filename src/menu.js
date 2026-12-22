@@ -102,7 +102,8 @@ export function createMenu(api) {
       <h3>Camera</h3><div class="grid">${['Chase', 'Far chase', 'Close'].map((n, i) => `<button class="opt ${s.camMode === i ? 'on' : ''}" data-cam="${i}">${n}</button>`).join('')}<button class="opt ${s.pace ? 'on' : ''}" data-act="pace">${s.pace ? 'Pace notes on' : 'Pace notes off'}<small>The next bends, top centre</small></button>${s.ghost !== undefined ? `<button class="opt ${s.ghost ? 'on' : ''}" data-act="ghost">${s.ghost ? 'Ghost car on' : 'Ghost car off'}<small>Your best run on the stage, see-through</small></button>` : ''}</div>
       ${api.running && api.running() ? '' : `<h3>Time of day</h3><div class="row"><span>00</span><input id="mhour" type="range" min="0" max="24" step="0.25" value="${s.hour}"><span>24</span><b id="mhv">${fmtH(s.hour)}</b></div>`}
       <div class="note">The weather is not set here: every stage has its own forecast (shown before the start) and may change during the run.</div>
-      <h3>Sound</h3><div class="grid"><button class="opt ${s.muted ? '' : 'on'}" data-act="mute">${s.muted ? 'Sound off' : 'Sound on'}<small>Key N does the same</small></button><button class="opt ${s.music ? 'on' : ''}" data-act="music">${s.music ? 'Music on' : 'Music off'}<small>Radio or the garage loop</small></button><button class="opt" data-t="Radio">Radio<small>Five stations · key P: next</small></button></div>`;
+      <h3>Sound</h3><div class="grid"><button class="opt ${s.muted ? '' : 'on'}" data-act="mute">${s.muted ? 'Sound off' : 'Sound on'}<small>Key N does the same</small></button><button class="opt ${s.music ? 'on' : ''}" data-act="music">${s.music ? 'Music on' : 'Music off'}<small>Radio or the garage loop</small></button><button class="opt" data-t="Radio">Radio<small>Five stations · key P: next</small></button>${s.voice !== undefined ? `<button class="opt ${s.voice ? 'on' : ''}" data-act="voice">${s.voice ? 'Co-driver on' : 'Co-driver off'}<small>Reads the pace notes aloud</small></button>` : ''}</div>
+      ${s.voice ? `<div class="row">Co-driver volume <input id="mcvol" type="range" min="0.2" max="1.6" step="0.1" value="${s.voiceVol}"><b id="mcvv">${Math.round(s.voiceVol * 100)} %</b></div>` : ''}`;
     } else if (tab === 'Radio') { // (step 40) the five stations
       body.innerHTML = radioHtml() + `<div class="note">${s.music ? 'Music is on.' : 'Music is OFF (Settings > Sound): pick a station to switch it on.'} Lege FM is a real station; the other four play music only. Without internet the garage loop plays.</div>`;
     } else if (tab === 'Main menu') { // (20 Nov) asked before a running stage is thrown away
@@ -129,7 +130,7 @@ export function createMenu(api) {
       <h3>View</h3><div class="keys"><div><kbd>C</kbd></div><div>Camera distance</div><div><kbd>B</kbd> (hold)</div><div>Look behind</div><div><kbd>Q</kbd> <kbd>Z</kbd> / mouse drag</div><div>Look around the car</div><div><kbd>O</kbd></div><div>Photo mode</div><div><kbd>[</kbd><kbd>]</kbd></div><div>Time of day</div><div><kbd>1</kbd>–<kbd>4</kbd></div><div>Graphics Low / Medium / High / Ultra</div><div><kbd>N</kbd></div><div>Sound on / off</div><div><kbd>P</kbd></div><div>Next radio station</div><div><kbd>L</kbd></div><div>Watch the replay (on the result card)</div></div><br>
       `;
     } else if (tab === 'Credits') {
-      body.innerHTML = `<h3>Credits</h3>${FAMILY_CREDITS}<div style="opacity:.8;font-size:13px;line-height:1.6">${__RALLY__ ? glbCars().map(glbCredit).concat([figureCredit + ' (marshals, photographers and cameramen on the stages)', treeCredit, ...stageCredits(), 'Fonts: Barlow and Barlow Condensed by The Barlow Project Authors (SIL Open Font License 1.1)']).join('<br>') : ''}</div>`;
+      body.innerHTML = `<h3>Credits</h3>${FAMILY_CREDITS}<div style="opacity:.8;font-size:13px;line-height:1.6">${__RALLY__ ? glbCars().map(glbCredit).concat([figureCredit + ' (marshals, photographers and cameramen on the stages)', treeCredit, ...stageCredits(), 'Co-driver voice: made with Kokoro-82M by hexgrad (Apache 2.0)', 'Fonts: Barlow and Barlow Condensed by The Barlow Project Authors (SIL Open Font License 1.1)']).join('<br>') : ''}</div>`;
     } else if (tab === 'Controls') {
       body.innerHTML = `<h3>Driving</h3><div class="keys"><div><kbd>W</kbd><kbd>↑</kbd></div><div>Throttle</div><div><kbd>S</kbd><kbd>↓</kbd></div><div>Brake / reverse</div><div><kbd>A</kbd><kbd>D</kbd></div><div>Steer</div><div><kbd>Space</kbd></div><div>Handbrake</div></div><br>
       <h3>Game</h3><div class="keys"><div><kbd>Esc</kbd></div><div>This menu</div><div><kbd>M</kbd></div><div>Full map, click to set a waypoint</div><div><kbd>R</kbd></div><div>Back on the road</div><div><kbd>F</kbd></div><div>Repair</div>${RALLY_UI ? "<div><kbd>J</kbd></div><div>Change a punctured wheel (standing still, with a spare: 30-45 s)</div>" : ""}<div><kbd>V</kbd></div><div>Next car</div><div><kbd>C</kbd></div><div>Camera distance</div><div><kbd>X</kbd></div><div>Rear-view mirror on / off</div><div><kbd>E</kbd></div><div>Rain on / off</div><div><kbd>[</kbd><kbd>]</kbd></div><div>Time of day</div><div><kbd>1</kbd>–<kbd>4</kbd></div><div>Graphics Low / Medium / High / Ultra</div><div><kbd>N</kbd></div><div>Sound on / off</div><div><kbd>T</kbd></div><div>Tuning panel</div><div><kbd>P</kbd></div><div>Pause</div></div>`;
@@ -171,13 +172,15 @@ export function createMenu(api) {
     if (a === 'mute') api.mute();
     if (a === 'music') api.music();
     if (a === 'pace' && api.setPace) api.setPace(!api.state().pace);
+    if (a === 'voice' && api.setVoice) api.setVoice(!api.state().voice); // (step 108)
     if (a === 'ghost' && api.setGhost) api.setGhost(!api.state().ghost); // (step 90)
     if (a === 'quit') { close(); api.toMain(); return; }
     if (a === 'stay') return close();
     if (a === 'photo') { close(); api.photo(); return; }
     render();
   });
-  el.addEventListener('input', (e) => { if (e.target.id === 'mrvol' && api.setRadioVol) { api.setRadioVol(+e.target.value); el.querySelector('#mrvv').textContent = Math.round(+e.target.value * 100) + ' %'; } if (e.target.id === 'mhour') { api.setHour(+e.target.value); el.querySelector('#mhv').textContent = fmtH(+e.target.value); } });
+  el.addEventListener('input', (e) => { if (e.target.id === 'mrvol' && api.setRadioVol) { api.setRadioVol(+e.target.value); el.querySelector('#mrvv').textContent = Math.round(+e.target.value * 100) + ' %'; } if (e.target.id === 'mcvol') { api.setVoiceVol(+e.target.value); el.querySelector('#mcvv').textContent = Math.round(+e.target.value * 100) + ' %'; } if (e.target.id === 'mhour') { api.setHour(+e.target.value); el.querySelector('#mhv').textContent = fmtH(+e.target.value); } });
+  el.addEventListener('change', (e) => { if (e.target.id === 'mcvol') api.voiceTest(); });
   function key(code) { // (step 101) the rally's menu by keys; true = used
     if (!RALLY_UI) return false;
     const T = tabsNow(), up = code === 'ArrowUp' || code === 'KeyW', down = code === 'ArrowDown' || code === 'KeyS';

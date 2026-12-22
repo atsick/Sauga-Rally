@@ -7,6 +7,9 @@ import { createScene, QUALITY, setSnowShaders } from './scene.js';
 import { createCarMesh, BODY_NAMES as ALL_BODIES, TYRE_LOOK } from './carmesh.js';
 import { createGlbCarMesh, isGlbCar, glbCredit, glbSuit, ghostGeometry } from './carglb.js';
 import { createGhost } from './ghost.js';
+import { createCoDriver } from './codriver.js';
+import * as CODRIVER_DATA from './codriver_data.js';
+const CODRIVER = __RALLY__ ? CODRIVER_DATA : null; // (left out of the open-world build)
 import { makePlan, tyreGrip, tyreById, wxLabel, WINTER } from './weather.js';
 import { createHud } from './hud.js';
 import { createFx } from './fx.js';
@@ -958,6 +961,8 @@ if (stageFx && paceNotes) {
   if (hc) { const n = paceNotes.find((x) => Math.abs(x.s - hc.s) < 30 && (x.kind === 'crest' || (x.pre && x.kind === 'corner'))); if (n) { n.caution = true; if (n.kind === 'crest') n.hidden = true; else n.pre = 'over hidden crest'; } else paceNotes.push({ s: hc.s - 6, s1: hc.s + 6, kind: 'crest', hidden: true, caution: true }); }
   addNotes(paceNotes, stageFx.heroes.fords.map((f) => ({ s: f.s0 - 4, s1: f.s1, kind: 'water' })));
 }
+// (step 108) the co-driver reads the notes aloud (codriver.js); 'rally_voice' = '0' turns the voice off
+const codriver = RALLY && paceNotes ? createCoDriver(audio, paceNotes, CODRIVER) : null;
 let inWater = 0;
 function waterSplash(dt) {
   if (!stageFx || (!stageFx.heroes.fords.length && !inQuarry) || !rally || rally.state === 'ready') { inWater = 0; return; }
@@ -1247,6 +1252,7 @@ function frame(now) {
   audio.quiet(paused || menuPaused || hudUI.mapOpen || !!(rally && rally.quiet));
   waterSplash(clamp(rawDt, 0, 0.1));
   if (faults) faults.update(clamp(rawDt, 0, 0.1), !!rally && rally.state === 'run', rally ? rally.progress : 0, world.stage ? world.stage.finishS : 1);
+  if (codriver) codriver.update(clamp(rawDt, 0, 0.1), rally ? rally.progress : 0, car.speed, !inQuarry && !!rally && (rally.state === 'run' || (rally.state === 'count' && rally.countLeft < 3.6)) && !hudUI.mapOpen && !photo && !menu.isOpen && !paused && !menuPaused);
   if (paceHud) paceHud.update(paceNotes, rally ? rally.progress : 0, car.speed, paceOn && !inQuarry && !!rally && (rally.state === 'run' || rally.state === 'count' || rally.state === 'free') && !hudUI.mapOpen && !photo && !menu.isOpen);
   if (music) { // (step 40) the radio, or the garage loop when 'Garage loop' is chosen or no station can be reached
     const menuOn = musicOn && !!(rally && rally.quiet) && !photo, stageOn = musicOn && !!rally && !rally.quiet && !photo && radioStage !== 'off';
@@ -1362,7 +1368,7 @@ function teleport(frac, speedKmh, side) {
 }
 const menu = createMenu({
   bodies: BODY_NAMES,
-  state: () => ({ handling: RALLY ? handling : '', pace: paceOn, ghost: ghost ? ghost.on : undefined, tyre: tyreId, wxNow, body: bodyName, quality: sc.quality, hour: sc.state.hour, wet: sc.wetTarget, weather: weatherKind, muted: audio.muted, music: musicOn, camMode, fps: hud.fps.textContent, mirror: mirror.enabled }),
+  state: () => ({ handling: RALLY ? handling : '', pace: paceOn, voice: codriver ? codriver.on : undefined, voiceVol: codriver ? codriver.vol : 1, ghost: ghost ? ghost.on : undefined, tyre: tyreId, wxNow, body: bodyName, quality: sc.quality, hour: sc.state.hour, wet: sc.wetTarget, weather: weatherKind, muted: audio.muted, music: musicOn, camMode, fps: hud.fps.textContent, mirror: mirror.enabled }),
   setBody: (n) => { setBody(n); carMesh.reset(); carMesh.sync(car); },
   setQuality: (q) => applyQuality(q, true),
   setHour: (h) => { hourSet = true; sc.setTimeOfDay(h); },
@@ -1380,7 +1386,7 @@ const menu = createMenu({
   mute: () => audio.setMuted(!audio.muted),
   music: () => setMusic(!musicOn),
   radio: () => (radio ? { station: radio.station, state: radio.state, stations: radio.stations, stage: radioStage, vol: radioVol } : null),
-  setPace: (v) => setPace(v), setHandling: (m) => setHandling(m), setGhost: (v) => { if (ghost) ghost.setOn(v); },
+  setPace: (v) => setPace(v), setVoice: (v) => { if (codriver) { codriver.setOn(v); if (v) codriver.test(); } }, setVoiceVol: (v) => { if (codriver) codriver.setVol(v); }, voiceTest: () => { if (codriver) codriver.test(); }, setHandling: (m) => setHandling(m), setGhost: (v) => { if (ghost) ghost.setOn(v); },
   setStation: (id) => { if (radio) { radio.setStation(id); if (!musicOn) setMusic(true); } }, setRadioStage, setRadioVol,
   photo: () => { photo = true; },
   openMap: () => hudUI.openMap(true),
@@ -1389,5 +1395,5 @@ const menu = createMenu({
   running: () => !!(rally && (rally.state === 'run' || rally.state === 'count')), inEvent: () => !!(rally && rally.event),
   restart: () => { if (rally) rally.restart(); }, toMain: () => { if (rally) rally.toMain(); },
 });
-window.__game = { get rally() { return rally; }, ghost, get qGames() { return qGames; }, get quarry() { return quarry; }, enterQuarry, get inQuarry() { return inQuarry; }, replay, tyres, breakage, audio, radio, paceNotes, paceHud, faults, get heroes() { return stageFx && stageFx.heroes; }, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
+window.__game = { get rally() { return rally; }, ghost, codriver, get qGames() { return qGames; }, get quarry() { return quarry; }, enterQuarry, get inQuarry() { return inQuarry; }, replay, tyres, breakage, audio, radio, paceNotes, paceHud, faults, get heroes() { return stageFx && stageFx.heroes; }, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
 setTimeout(start, 30);

@@ -1182,7 +1182,7 @@ export function createRally(o) {
   reset();
   try { if (sessionStorage.getItem('rally_continue')) { sessionStorage.removeItem('rally_continue'); if (!event) continueRally(); } } catch (e) { /* no session storage */ } // (step 91)
   return {
-    retire, get retired() { return retired; }, recKind: cls0,
+    get countLeft() { return cd; }, retire, get retired() { return retired; }, recKind: cls0,
     get sweep() { if (state !== 'run' && state !== 'count') return 1; const p = myRoadPos(); return sweepGrip(p, wetPlan()); }, get roadPos() { return myRoadPos(); },
     update, input, key, reset, start() { if (!event) page = 'car'; startStage(); }, go, startRally, get event() { return event; }, setDriver, confirmName, get page() { return page; }, get driver() { return driver; }, refresh() { if (state === 'ready') showMenu(); },
     // (20 Nov) for main.js: the garage behind the menu pages, the camera round the car at the start line, the car sounds off in menus,
