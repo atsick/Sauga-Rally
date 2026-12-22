@@ -1998,12 +1998,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.125, 0.085), mudK * 0.9);`
       const brake = A.brk > .05, on = night > .35 ? 1 : 0;
       uni.uBrake.value = brake ? 1 : 0; uni.uTail.value = on ? 1 : .25; uni.uHeadOn.value = on ? 7 : 0;
       uni.uDRL.value = on ? 2.2 : 1.4;
-      // (step 65) a night rally stage (night = 2 from main.js): the same two beams reach much further (main beam + the driving lamps of a
-      // rally car at night): brighter, slower fall-off, longer range. No new lights, so nothing to recompile and no cost on Low.
-      const far = night > 1.5;
-      for (const L of beams) { L.distance = far ? 190 : 90; L.decay = far ? 0.85 : 1.2; }
-      beams[0].intensity = on * ((A.parts.lightL || 0) === 0 && !(A.fault && A.fault.lights) ? (far ? 300 : 220) : 0);
-      beams[1].intensity = on * ((A.parts.lightR || 0) === 0 && !(A.fault && A.fault.lights) ? (far ? 300 : 220) : 0);
+      setBeams(beams, on && (A.parts.lightL || 0) === 0 && !(A.fault && A.fault.lights), on && (A.parts.lightR || 0) === 0 && !(A.fault && A.fault.lights), night > 1.5);
     }
     function reset() { lastDents = -1; for (const k in parts) parts[k].state = -1; uni.uHL.value = 0; uni.uHR.value = 0; uni.uGlassF.value = 0; uni.uGlassR.value = 0; }
     function setDirt(v) { uni.uDirt.value = v; }
@@ -2013,6 +2008,14 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.125, 0.085), mudK * 0.9);`
   };
 })();
 
+// (step 65, step 113) the two beams of a car. By default two dipped beams. far (a night rally stage: main.js passes night = 2): one is the wide
+// flood that shows the verges and the inside of a hairpin, the other the long pencil of the lamp pod that reaches the next bend; both fade
+// softly at their edges. With one lamp broken the other does half of both. No new lights: nothing recompiles, no cost on Low.
+export function setBeams(b, okL, okR, far) {
+  const set = (L, ok, I, ang, pen, dec, dist, x, y) => { L.intensity = ok ? I : 0; L.angle = ang; L.penumbra = pen; L.decay = dec; L.distance = dist; if (L.userData.x === undefined) L.userData.x = L.target.position.x; L.target.position.set(x === undefined ? L.userData.x : x, y, -30); };
+  if (!far) { set(b[0], okL, 220, 0.5, 0.5, 1.2, 90, undefined, 0.3); set(b[1], okR, 220, 0.5, 0.5, 1.2, 90, undefined, 0.3); return; }
+  if (okL && okR) { set(b[0], 1, 210, 1.0, 1, 1, 140, 0, 0.1); set(b[1], 1, 46, 0.34, 1, 0.12, 360, 0, 0.62); } else { set(b[0], okL, 110, 0.62, 1, 0.5, 220, 1, 0.4); set(b[1], okR, 110, 0.62, 1, 0.6, 200, -1, 0.4); }
+}
 export const BODY_NAMES = Mo;
 // a random number plate in the Estonian pattern: three digits, three letters (no I, O or Q, which are easy to misread)
 function randomPlate() { const A = 'ABCDEFGHJKLMNPRSTUVWXYZ', r = (n) => Math.floor(Math.random() * n); return String(r(10)) + r(10) + r(10) + ' ' + A[r(A.length)] + A[r(A.length)] + A[r(A.length)]; }

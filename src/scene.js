@@ -257,10 +257,10 @@ export function createScene(world, renderer) {
   scene.add(inMirror(sky));
   const su = sky.material.uniforms;
   // the stock sky shader outputs radiance several times above 1; scale it into the range our exposure expects
-  su.skyScale = { value: 0.22 }; su.uOver = { value: 0 };
+  su.skyScale = { value: 0.22 }; su.uOver = { value: 0 }; su.uNight = { value: 0 };
   sky.material.onBeforeCompile = (sh) => {
-    sh.uniforms.skyScale = su.skyScale; sh.uniforms.uOver = su.uOver;
-    sh.fragmentShader = 'uniform float skyScale; uniform float uOver;\n' + sh.fragmentShader.replace('gl_FragColor = vec4( texColor, 1.0 );', 'vec3 skyC = texColor * skyScale; float skyL = dot(skyC, vec3(0.3, 0.55, 0.15)); skyC = mix(skyC, vec3(0.86, 0.9, 0.96) * min(skyL * 0.9 + 0.12, 1.4), uOver); gl_FragColor = vec4( min( skyC, vec3( 3.2 ) ), 1.0 );');
+    sh.uniforms.skyScale = su.skyScale; sh.uniforms.uOver = su.uOver; sh.uniforms.uNight = su.uNight;
+    sh.fragmentShader = 'uniform float skyScale; uniform float uOver; uniform float uNight;\n' + sh.fragmentShader.replace('gl_FragColor = vec4( texColor, 1.0 );', 'vec3 skyC = texColor * skyScale; float skyL = dot(skyC, vec3(0.3, 0.55, 0.15)); skyC = mix(skyC, vec3(0.86, 0.9, 0.96) * min(skyL * 0.9 + 0.12 * (1.0 - uNight), 1.4), uOver); if (uNight > 0.0) { float up = pow(clamp(1.0 - direction.y, 0.0, 1.0), 4.0); skyC += uNight * mix(mix(vec3(0.0035, 0.0065, 0.017), vec3(0.021, 0.031, 0.05), up), mix(vec3(0.005, 0.006, 0.009), vec3(0.017, 0.019, 0.023), up), uOver); } gl_FragColor = vec4( min( skyC, vec3( 3.2 ) ), 1.0 );');
   };
   su.turbidity.value = 1.7; su.rayleigh.value = 2.3; su.mieCoefficient.value = 0.0012; su.mieDirectionalG.value = 0.86;
   su.cloudCoverage.value = 0.45; su.cloudDensity.value = 0.55; su.cloudScale.value = 0.00022;
@@ -303,21 +303,23 @@ export function createScene(world, renderer) {
   }
   // stars for the night
   const stars = (() => {
-    const n = 1400, pos = new Float32Array(n * 3);
+    const n = 1400, pos = new Float32Array(n * 3), col = new Float32Array(n * 3); // (step 113, the stages: few bright stars, many faint ones)
     for (let i = 0; i < n; i++) {
       const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u);
       pos.set([Math.cos(a) * r * 900, Math.abs(u) * 900 + 20, Math.sin(a) * r * 900], i * 3);
+      const b = 0.1 + 0.9 * Math.pow(Math.random(), 5), w = Math.random() * 0.25; col.set([b * (1 - w), b * (1 - w * 0.5), b], i * 3);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const m = new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false });
+    if (world.stage) g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const m = new THREE.PointsMaterial({ color: 0xffffff, vertexColors: !!world.stage, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false });
     const pts = new THREE.Points(g, m);
     pts.frustumCulled = false; pts.renderOrder = -9;
     scene.add(pts);
     return pts;
   })();
 
-  let wet = 0, wetTarget = 0, lastEnvWet = 0, sunBase = 3, ambBase = 0.3, skyBase = 0.2;
+  let starOp = 0, wet = 0, wetTarget = 0, lastEnvWet = 0, sunBase = 3, ambBase = 0.3, skyBase = 0.2;
   let slowDry = false; // (step 76: the rally game's road dries slowly once the rain stops: main.js setSlowDry)
   let mist = 0; // (29 Nov) morning mist of a stage: shorter, paler fog
   let over = 0, overTarget = 0, ovNow = 0, snowOn = false, weatherKind = 'sun', snowOver = 0.9, snowFallK = 1; // (16 Nov) cloud cover, how overcast it is now, snow, which weather
@@ -345,7 +347,8 @@ export function createScene(world, renderer) {
     ambient.color.copy(hemi.color); ambient.intensity = ambBase = 0.16 + 0.62 * day * (0.55 + 0.45 * Math.min(1, alt * 2.5));
     if (houseFx) houseFx.setNight(state.night);
     foliageFill.value.copy(hemi.color).multiplyScalar(0.08 + 0.4 * day * (0.55 + 0.45 * Math.min(1, alt * 2.5)));
-    stars.material.opacity = Math.max(0, 1 - day * 1.6) * 0.9;
+    stars.material.opacity = starOp = Math.max(0, 1 - day * 1.6) * 0.9;
+    su.uNight.value = world.stage ? smooth((state.night - 0.8) / 0.2) : 0; // (step 113) a night stage: a deep blue sky, darker than anything the lamps light; the cloud cover no longer glows grey
     envDirty = true;
   }
 
@@ -1021,7 +1024,7 @@ export function createScene(world, renderer) {
     ambient.intensity = ambBase * (1 + 0.45 * ov);
     su.skyScale.value = skyBase * (1 - 0.3 * ov);
     su.cloudCoverage.value = 0.45 + 0.55 * ov; su.cloudDensity.value = 0.55 + 0.45 * ov;
-    su.uOver.value = Math.min(1, ov * 1.15);
+    su.uOver.value = Math.min(1, ov * 1.15); if (world.stage) stars.material.opacity = starOp * Math.max(0, 1 - ov * 1.8); // (step 113: no stars through the clouds)
     if (Math.abs(ov - lastEnvWet) > 0.04) { lastEnvWet = ov; envDirty = true; }
     fog.near = Q.drawDist * 0.1 * (1 - 0.65 * fogK) * (1 - 0.92 * mist); fog.far = Q.drawDist * 1.05 * (1 - 0.5 * fogK) * (1 - 0.8 * mist);
     const lm = 1 - 0.18 * wet;

@@ -8,7 +8,7 @@
 // writing reads the right way round), top, and front / rear - so it opens and falls off with the doors and bonnet and needs no UVs.
 import * as THREE from 'three';
 import { unzlibSync } from 'fflate';
-import { installTyreShader } from './carmesh.js';
+import { installTyreShader, setBeams } from './carmesh.js';
 import { Mesher } from './mesher.js';
 import { human, animateHumans, humanUniforms } from './people.js';
 import { drawLogo, logoIcon } from './adverts.js';
@@ -743,12 +743,7 @@ export function createGlbCarMesh(opts) {
     const brake = A.brk > .05, on = night > .35 ? 1 : 0;
     uni.uBrake.value = brake ? 1 : 0; uni.uTail.value = on ? 1 : .25; uni.uHeadOn.value = on ? 7 : 0;
     uni.uDRL.value = on ? 2.2 : 1.4;
-    // (step 65) a night rally stage (night = 2 from main.js): the same two beams reach much further (main beam + the driving lamps of a
-    // rally car at night): brighter, slower fall-off, longer range. No new lights, so nothing to recompile and no cost on Low.
-    const far = night > 1.5;
-    for (const L of beams) { L.distance = far ? 190 : 90; L.decay = far ? 0.85 : 1.2; }
-    beams[0].intensity = on * ((A.parts.lightL || 0) === 0 ? (far ? 300 : 220) : 0);
-    beams[1].intensity = on * ((A.parts.lightR || 0) === 0 ? (far ? 300 : 220) : 0);
+    setBeams(beams, on && (A.parts.lightL || 0) === 0, on && (A.parts.lightR || 0) === 0, night > 1.5);
   }
   function reset() { lastDents = -1; for (const k in parts) parts[k].state = -1; uni.uHL.value = 0; uni.uHR.value = 0; uni.uGlassF.value = 0; uni.uGlassR.value = 0; uni.uBrkA.value.set(0, 0, 0, 0); uni.uBrkB.value.set(0, 0, 0, 0); uni.uWin.value.set(0, 0); }
   function setDirt(v) { uni.uDirt.value = v; }

@@ -93,7 +93,7 @@ export function makePlan(force) {
 // one run of a stage: does the weather turn, and where (a share of the stage length)
 export function drawOutcome(plan) { return plan.alt && Math.random() < plan.p ? { to: plan.alt, at: 0.25 + 0.5 * Math.random() } : null; }
 const rainWord = (k) => (k > 0.8 ? 'heavy rain' : k > 0.6 ? 'rain' : 'light rain');
-export const wxLabel = (kind, rainK) => (kind === 'rain' ? rainWord(rainK).replace(/^./, (c) => c.toUpperCase()) : WX_NAMES[kind]);
+export const wxLabel = (kind, rainK, night) => (kind === 'rain' ? rainWord(rainK).replace(/^./, (c) => c.toUpperCase()) : night && kind === 'sun' ? 'Clear' : WX_NAMES[kind]);
 // the forecast in words: [headline, the line about the change]
 export function forecastText(plan) {
   const now = wxLabel(plan.start, plan.rainK);

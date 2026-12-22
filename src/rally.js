@@ -507,10 +507,11 @@ export function createRally(o) {
   function mapKey() { if (closePreview()) return true; const S = previewStage(); if (!S) return false; openPreview(S); return true; }
   // ---------- weather forecast + tyres ----------
   const dots = (v) => { const n = v >= 0.99 ? 3 : v >= 0.9 ? 2 : 1; return '<span style="letter-spacing:1px">' + '\u25cf'.repeat(n) + '<span style="opacity:.25">' + '\u25cf'.repeat(3 - n) + '</span></span>'; };
+  const isNight = (S) => S.hour >= 22, wxIcon = (w, S) => (w === 'sun' && isNight(S) ? '\u263e' : WX_ICON[w]); // (step 113: no sun on a night stage)
   function forecastHtml(P, S, tShare) { // the forecast card: weather at the start, the chance of a change, the stage's surface
-    const [hd, ln] = forecastText(P), gr = Math.round((1 - tShare) * 100);
+    const [hd0, ln] = forecastText(P), hd = isNight(S) ? hd0.replace(/sunny/i, 'Clear') : hd0, gr = Math.round((1 - tShare) * 100);
     return `<div style="display:flex;gap:14px;align-items:center;background:#16202b;border:1px solid #2c3644;border-radius:10px;padding:7px 12px;margin-top:8px">
-      <div style="font-size:38px;line-height:1">${WX_ICON[P.start]}${P.alt ? `<span style="font-size:22px;opacity:.75;vertical-align:middle"> &rarr; ${WX_ICON[P.alt]}</span>` : ''}</div>
+      <div style="font-size:38px;line-height:1">${wxIcon(P.start, S)}${P.alt ? `<span style="font-size:22px;opacity:.75;vertical-align:middle"> &rarr; ${WX_ICON[P.alt]}</span>` : ''}</div>
       <div style="flex:1"><div style="font-size:13px;letter-spacing:.12em;color:#9fc7ff">WEATHER FORECAST · ${S.short} ${S.name.toUpperCase()}</div><div style="font-size:20px;font-weight:bold">At the start: ${hd}</div><div style="opacity:.85">${ln}</div>${typeof S.hour === 'number' ? `<div style="opacity:.7;font-size:14px">Start ${String(Math.floor(S.hour)).padStart(2, '0')}:${String(Math.round((S.hour % 1) * 60)).padStart(2, '0')}${S.light ? ' · ' + S.light : ''}</div>` : ''}</div>
       <div style="text-align:right;font-size:14px;white-space:nowrap"><span style="opacity:.6">ROAD</span><br><b>${gr ? 'Gravel ' + gr + ' %' : ''}${gr && gr < 100 ? ' · ' : ''}${gr < 100 ? 'Tarmac ' + (100 - gr) + ' %' : ''}</b><br><span style="opacity:.6">${S.km ? S.km.toFixed(2) + ' km' : ''}</span></div></div>`;
   }
@@ -843,7 +844,7 @@ export function createRally(o) {
         <div><div style="font:700 60px/1 ${COND}">${fmt(run.t)}</div>${run.jump ? `<div style="color:#ff8a6a">includes the ${JUMP_PEN} s jump-start penalty</div>` : ''}</div>
         <div style="text-align:right"><div style="font:700 44px/1 ${COND};color:${P === 1 ? '#7fe08a' : P <= 3 ? '#f2c14e' : '#fff'}">P${P} <span style="font-size:22px;opacity:.75">of ${done.length + 1}</span></div>
           <div style="font-size:17px;margin:3px 0 2px">${F1 ? (P === 1 ? `Fastest, <b>${(F1.t - run.t).toFixed(1)} s</b> ahead of ${nm(F1.id)}` : `<b>+${(run.t - F1.t).toFixed(1)} s</b> to ${nm(F1.id)}`) : ''}</div>
-          <div style="opacity:.8">${carLabel(run.car)} · ${tyreChip(run.tyre)} · ${WX_ICON[run.wx] || ''} ${wxLabel(run.wx, run.wx === plan.start ? plan.rainK : plan.altRainK)}${turned ? ' (turned during the stage)' : ''}</div>
+          <div style="opacity:.8">${carLabel(run.car)} · ${tyreChip(run.tyre)} · ${wxIcon(run.wx, STG) || ''} ${wxLabel(run.wx, run.wx === plan.start ? plan.rainK : plan.altRainK, isNight(STG))}${turned ? ' (turned during the stage)' : ''}</div>
           </div>
       </div>
       <div style="margin:0 0 8px;padding:6px 10px;border-radius:8px;background:#16202b;display:flex;justify-content:space-between;gap:12px;font-size:14.5px"><span>${(() => { if (!inEv) return ''; const T = totalsAfter(event.legs.length), k = T.findIndex((r) => r.me), q = event.legs.length > 1 ? totalsAfter(event.legs.length - 1).findIndex((r) => r.me) : k; return `Rally after ${st.short}: <b style="color:#f2c14e">P${k + 1}</b>${q > k ? ` <span style="color:#7fe08a">up ${q - k}</span>` : q < k ? ` <span style="color:#ff8a6a">down ${k - q}</span>` : ''}${k ? ` · +${(T[k].t - T[0].t).toFixed(1)} s to ${esc(T[0].name)}` : T[1] && !T[1].dnf ? ` · leading by ${(T[1].t - T[0].t).toFixed(1)} s` : ''}`; })()}</span>
@@ -948,7 +949,7 @@ export function createRally(o) {
     const ns = nextSplit < st.splits.length ? st.splits[nextSplit] : L, left = Math.max(0, ns - prog);
     eNext.textContent = (nextSplit < st.splits.length ? 'Split ' + (nextSplit + 1) : 'Finish') + ' in ' + (left >= 1000 ? (left / 1000).toFixed(1) + ' km' : Math.round(left / 10) * 10 + ' m');
   }
-  function drawWx() { const w = o.wxNow || plan.start; eWx.textContent = ' · ' + WX_ICON[w] + ' ' + wxLabel(w, w === plan.start ? plan.rainK : plan.altRainK) + ' · ' + tyreById(tyre()).short + ' tyres'; }
+  function drawWx() { const w = o.wxNow || plan.start; eWx.textContent = ' · ' + wxIcon(w, STG) + ' ' + wxLabel(w, w === plan.start ? plan.rainK : plan.altRainK, isNight(STG)) + ' · ' + tyreById(tyre()).short + ' tyres'; }
   // where the record run was at time tt (straight lines between its checkpoints)
   function recordAt(tt) {
     const r = recOf(st.id, cls0); if (!r || !r.splits) return null;
