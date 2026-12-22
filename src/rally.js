@@ -291,8 +291,8 @@ export function createRally(o) {
     o.setDamage(D); event.cs = D; event.svc = event.svc || []; event.svc[event.next] = Math.ceil(Math.max(0, used - BUDGET) / 60) * 10; saveEvent();
   }
   // (step 38) the page for another stage loads behind a picture of this garage (main.js o.leave: taken right after the next frame is drawn)
-  const toStage = (k, pg) => {
-    try { sessionStorage.setItem('rally_page', pg); sessionStorage.setItem('rally_snap_txt', allStages[k] ? allStages[k].short + ' ' + allStages[k].name : ''); } catch (e) { /* no session storage */ }
+  const toStage = (k, pg, race) => {
+    try { if (race) sessionStorage.setItem('rally_race', JSON.stringify(race)); else sessionStorage.removeItem('rally_race'); sessionStorage.setItem('rally_page', pg); sessionStorage.setItem('rally_snap_txt', allStages[k] ? allStages[k].short + ' ' + allStages[k].name : ''); } catch (e) { /* no session storage */ }
     const q = new URLSearchParams(location.search); q.set('stage', k); const go = () => { location.search = q.toString(); };
     if (o.leave) o.leave(go); else go();
   };
@@ -643,7 +643,7 @@ export function createRally(o) {
       h = head('SINGLE STAGE') + H1('Choose the stage')
         + `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 12px">${[[false, 'Against the clock', 'Countdown, splits, your record'], [true, 'Free drive', 'No clock: jumps, hidden places, the quarry']].map(([v, t, d]) => btn(`data-free="${v ? 1 : 0}"`, freeRoam === v, `<b style="font-size:16px">${t}</b><div style="opacity:.75;font-size:14px">${d}</div>`)).join('')}</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">${RALLIES.map((R) => `<div style="min-width:0"><div style="font:600 16px ${COND};letter-spacing:.05em;opacity:.85;margin-bottom:5px">${R.name}</div><div style="display:grid;grid-template-columns:minmax(0,1fr);gap:6px">${rallyStages(allStages, R.id).map(row).join('')}</div></div>`).join('')}</div>`
-        + footer('', MAP_BTN, primary('data-picked', `Next: the car ${KBD('Enter', true)}`))
+        + footer('', second('data-paste', 'Race a shared time'), MAP_BTN, primary('data-picked', `Next: the car ${KBD('Enter', true)}`))
         + hint(`${KBD('&uarr;')} ${KBD('&darr;')} ${KBD('&larr;')} ${KBD('&rarr;')} stage &nbsp; ${KBD('F')} clock / free drive`);
       dk = [mapView(S, 270, 170)];
     } else if (page === 'car' || page === 'garage') {
@@ -657,6 +657,7 @@ export function createRally(o) {
             + hint(`${KBD('&larr;')} ${KBD('&rarr;')} choose`));
     } else if (page === 'tyres') { // the start line of a single stage
       h = head(freeRoam ? 'FREE DRIVE' : 'SINGLE STAGE') + stepsHtml() + `${H1(title(st))}<div style="opacity:.75;font-size:14px">${(L / 1000).toFixed(2)} km · ${surfMix(st)} · car: <b>${carLabel(cid)}</b> · record ${recLine(st)}</div>`
+        + (() => { const g = freeRoam ? null : sharedNow(); return g ? `<div style="display:flex;align-items:center;gap:12px;margin-top:8px;padding:6px 12px;border:1px solid #a8681c;border-radius:9px;background:#2a2012"><span style="flex:1">Racing <b>${esc(g.name)}</b>'s time <b style="color:#ffb04a">${fmt(g.t)}</b> · ${esc(carLabel(g.car))} · the amber ghost</span>${second('data-dropshared', 'Remove')}</div>` : ''; })()
         + forecastHtml(plan, st, tarmacShare) + TYRE_HEAD + tyresHtml(tyre()) + sparesHtml()
         + footer('', SETUP_BTN(), MAP_BTN, primary('data-go', `Start ${st.short} ${KBD('Enter', true)}`))
         + hint(`${KBD('&larr;')} ${KBD('&rarr;')} ${KBD('&uarr;')} ${KBD('&darr;')} tyres &nbsp; ${KBD('0')}-${KBD('2')} spare wheels`);
@@ -668,7 +669,7 @@ export function createRally(o) {
       if (resView === 'champ') h += `<div style="opacity:.8;font-size:14px;margin-bottom:6px">Each rally 25-17-15-12-10-8-6-4-2-1, plus 5-4-3-2-1 for Super Sunday and for the Power Stage. The latest result of each rally counts.</div>${champHtml(true)}${seasonsHtml()}`;
       else if (resView === 'rally') h += RALLIES.map((R) => `<div style="font:600 18px ${COND};margin:8px 0 2px;color:#f2c14e">${R.name}</div>${eventStandingsHtml(null, evAll.concat(R.id === RALLY.id ? evBest : []).filter((r, k, A) => (r.rally || 'uru') === R.id && A.findIndex((q) => q.id === r.id) === k).sort((a, b) => a.total - b.total).slice(0, 10))}`).join('');
       else h += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin-bottom:10px">${RALLIES.map((R) => `<div style="min-width:0"><div style="font:600 15px ${COND};opacity:.8;margin-bottom:4px">${R.name}</div><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:4px">${rallyStages(allStages, R.id).map((T) => { const k = allStages.indexOf(T); return `<button data-view="${k}" title="${T.name}" style="cursor:pointer;font:700 16px ${COND};padding:5px 0;border-radius:7px;color:${k === viewStage ? '#111' : '#dfe6ee'};background:${k === viewStage ? '#f2c14e' : '#1b232d'};border:1px solid ${k === viewStage ? '#f2c14e' : '#2c3644'}">${T.short}</button>`; }).join('')}</div></div>`).join('')}</div>
-        <div style="font:700 24px/1.2 ${COND};margin-bottom:4px">${title(S)}</div>${standingsHtml(null, S.id, 12)}`;
+        <div style="font:700 24px/1.2 ${COND};margin-bottom:4px">${title(S)}</div>${standingsHtml(null, S.id, 12)}${o.ghost ? footer('', second('data-paste', 'Race a shared time'), ...['dry', 'wet', 'winter'].filter((c) => o.ghost.has(S.id + SFX[c])).map((c) => second(`data-sharebest="${c}"`, `Share my best ${CLS[c]}`))) : ''}`;
       h += hint(`${KBD('Tab')} next tab${resView === 'stage' ? ` &nbsp; ${KBD('&larr;')} ${KBD('&rarr;')} stage` : ''}`);
     } else if (page === 'service' && event) {
       // SERVICE PARK: before every stage of the rally (SS1 too). The next stage, its forecast, the tyres, the setup; repairs will go here.
@@ -731,6 +732,42 @@ export function createRally(o) {
       drv.addEventListener('change', () => setDriver(drv.value));
     }
   }
+  // ---------- (step 117) A SHARED TIME: a run as a code (sharecode.js, ghost.js) to copy or save as a file; a code taken in is raced on its stage ----------
+  const SFX = { dry: '', wet: '_wet', winter: '_winter' }, stageOf = (id) => allStages.findIndex((S) => S.id === id.replace(/_(wet|winter)$/, ''));
+  const box = document.createElement('div'); box.style.cssText = 'position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(4,7,11,.66)'; document.body.appendChild(box);
+  const closeBox = () => { box.style.display = 'none'; box.innerHTML = ''; };
+  function openBox(html) { box.innerHTML = `<div style="${PANEL_BASE};position:relative;width:min(640px,92vw);background:#0e141b">${html}<div data-msg style="min-height:22px;margin-top:8px;color:#f2c14e"></div></div>`; box.style.display = 'flex'; const t = box.querySelector('textarea'); if (t) { t.focus(); t.select(); } }
+  const AREA = (v, ro) => `<textarea ${ro ? 'readonly' : ''} spellcheck="false" style="width:100%;height:130px;box-sizing:border-box;margin-top:10px;resize:none;font:13px/1.35 ui-monospace,Consolas,monospace;color:#cfe3ff;background:#16202b;border:1px solid #2c3644;border-radius:8px;padding:8px;word-break:break-all">${v}</textarea>`;
+  let boxCode = '', boxFile = '';
+  function shareBox(code, name, tm, S) {
+    if (!code) return; boxCode = code; boxFile = `${S.rally === 'tartu' ? 'Tartu' : 'Uru'}_${S.short}_${fmt(tm).replace(':', '.')}.txt`;
+    openBox(head('SHARE A TIME') + H1(`${S.short} ${S.name} · ${fmt(tm)}`) + `<div style="opacity:.85">${esc(name)}'s time and drive as a code. The other player opens Single stage > Race a shared time and pastes it: your ghost drives beside them in the same weather.</div>${AREA(code, true)}<div style="font-size:13px;opacity:.7;margin-top:4px">${Math.ceil(code.length / 1000)} 000 characters: if your message does not take it all, send the file.</div>`
+      + footer('', second('data-x', `Close ${KBD('Esc')}`), second('data-file', 'Save as a file'), primary('data-copy', 'Copy the code')));
+  }
+  function pasteBox() { openBox(head('RACE A SHARED TIME') + H1('Paste the code') + `<div style="opacity:.85">The time's stage opens in the same weather, with its ghost (amber) beside you.</div>${AREA('')}<input data-pick type="file" accept=".txt,text/plain" style="display:none">` + footer('', second('data-x', `Close ${KBD('Esc')}`), second('data-open', 'Open a file'), primary('data-race', 'Race it'))); }
+  function raceIt(text) {
+    const d = o.ghost.take(text, (id) => stageOf(id) >= 0), m = box.querySelector('[data-msg]'); if (d.error) { m.textContent = d.error; return; }
+    const k = stageOf(d.run.stage); m.textContent = `${d.run.name} · ${allStages[k].short} ${allStages[k].name} · ${fmt(d.run.t)}`; if (event) { event = null; saveEvent(); } setFreeRoam(false);
+    toStage(k, 'car', { stage: allStages[k].id, w: d.run.w, rk: d.run.rk });
+  }
+  box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') closeBox(); }); box.addEventListener('keyup', (e) => e.stopPropagation());
+  box.addEventListener('click', (e) => {
+    if (e.target === box) { closeBox(); return; } const b = e.target.closest('button'); if (!b) return; const D = b.dataset, m = box.querySelector('[data-msg]'), ta = box.querySelector('textarea');
+    if (D.x !== undefined) closeBox();
+    else if (D.copy !== undefined) { const ok = () => { m.textContent = 'Copied: paste it into a message.'; }, old = () => { ta.focus(); ta.select(); if (document.execCommand('copy')) ok(); else m.textContent = 'Press Ctrl + C (Mac: Cmd + C) to copy.'; }; if (navigator.clipboard) navigator.clipboard.writeText(boxCode).then(ok, old); else old(); }
+    else if (D.file !== undefined) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([boxCode], { type: 'text/plain' })); a.download = boxFile; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); m.textContent = 'Saved: ' + boxFile; }
+    else if (D.open !== undefined) { const f = box.querySelector('[data-pick]'); f.onchange = () => { if (f.files[0]) f.files[0].text().then((t) => { ta.value = t; raceIt(t); }); }; f.click(); }
+    else if (D.race !== undefined) raceIt(ta.value);
+  });
+  const sharedNow = () => (o.ghost && !event ? o.ghost.shared(st.id + SFX[cls0]) : null); // (the time somebody sent for this stage in this weather)
+  function shareClick(D) { // the buttons on the pages
+    if (D.paste !== undefined) pasteBox();
+    else if (D.sharerun !== undefined) shareBox(o.ghost.codeLast(lastRun), lastRun.name, lastRun.t, st);
+    else if (D.sharebest !== undefined) { const S = allStages[viewStage], id = S.id + SFX[D.sharebest], b = (best[S.id].runs || []).find((r) => clean(r) && wxOf(r) === D.sharebest); shareBox(o.ghost.codeBest(id), b ? b.name : driver, b ? b.t : 0, S); }
+    else if (D.dropshared !== undefined) { o.ghost.drop(st.id + SFX[cls0]); showMenu(); }
+    else return false;
+    return true;
+  }
   const SETUP_PAGES = new Set(['car', 'garage', 'service', 'tyres']);
   function setup(v) { if (!o.setup) return; const on = v === undefined ? !o.setupOpen : !!v; if (on && !(state === 'ready' && SETUP_PAGES.has(page))) return; o.setup(on); if (state === 'ready') showMenu(); }
   function go(p) {
@@ -770,6 +807,7 @@ export function createRally(o) {
     if (e.target.closest('input')) return;
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.back !== undefined) { key('Backspace'); return; }
+    if (o.ghost && shareClick(b.dataset)) return; // (step 117)
     if (state === 'done') { if (b.dataset.rtab !== undefined) { resultTab(+b.dataset.rtab - resTab); return; } if (b.dataset.go !== undefined) onward(); else if (b.dataset.menu !== undefined) quitResults(); else if (b.dataset.othercar !== undefined) again('car'); else if (b.dataset.replay !== undefined) { if (o.replay) o.replay.play(); } else if (b.dataset.free !== undefined) freeDrive(); else if (b.dataset.save !== undefined) confirmName(); return; }
     if (state !== 'ready') return;
     if (b.dataset.rally !== undefined) { const k = +b.dataset.rally; if (k === ralSel) startRally(RALLIES[k].id); else { ralSel = k; showMenu(); } }
@@ -854,10 +892,11 @@ export function createRally(o) {
       ${listed && !nameDone ? `<div style="margin:14px 0 2px;padding:10px 12px;border:2px solid #f2c14e;border-radius:9px;background:#3a2f12;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>Your name for the standings:</b> <input data-name maxlength="16" value="${esc(nameDraft !== null ? nameDraft : driver)}" placeholder="type your name" style="flex:1;min-width:140px;font:bold 17px ${FONT};color:#fff;background:#0e141b;border:1px solid #6a5a2a;border-radius:6px;padding:5px 9px"> <button data-save style="cursor:pointer;font:bold 15px ${FONT};color:#111;background:#f2c14e;border:0;border-radius:7px;padding:7px 14px">Save ${KBD('Enter', true)}</button></div>` : pos ? `<div style="margin:12px 0 0;color:#7fe08a">Saved in the standings as <b>${esc(run.name)}</b>.</div>` : ''}
       ${run.pens && run.pens.length ? `<div style="margin:8px 0 0;color:#ff8a6a">Penalties: ${run.pens.map(([w, v]) => esc(w) + ' +' + v + ' s').join(' · ')}</div>` : ''}
       ${run.stops && run.stops.length ? `<div style="margin:6px 0 0;color:#f2c14e">Roadside: ${run.stops.map(([w, v]) => esc(w) + ' ' + v + ' s').join(' · ')} (in the time)</div>` : ''}`;
-    const B0 = `<div style="margin-top:12px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">${lastLeg ? '' : second('data-menu', `${inEv && !lastLeg ? 'Save and exit' : 'Main menu'} ${KBD('Backspace')}`)}${REPLAY_BTN()}${inEv ? '' : second('data-othercar', 'Another car')}${primary('data-go', `${inEv ? (lastLeg ? 'Rally result' : 'On to the service park') : 'Drive again'}${listed && !nameDone ? '' : ' ' + KBD('Enter', true)}`)}</div>`;
+    const SG = sharedNow(), SR = SG ? `<div style="margin:0 0 8px;padding:6px 10px;border-radius:8px;border:1px solid #a8681c;background:#2a2012;font-size:15px">${run.t < SG.t ? `<b style="color:#7fe08a">You beat ${esc(SG.name)}'s time</b> (${fmt(SG.t)}) by ${(SG.t - run.t).toFixed(1)} s` : `<b style="color:#ffb04a">${esc(SG.name)}'s time ${fmt(SG.t)} stands</b>: you were ${(run.t - SG.t).toFixed(1)} s slower`}</div>` : ''; // (step 117)
+    const B0 = `<div style="margin-top:12px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">${lastLeg ? '' : second('data-menu', `${inEv && !lastLeg ? 'Save and exit' : 'Main menu'} ${KBD('Backspace')}`)}${REPLAY_BTN()}${clean(run) && o.ghost ? second('data-sharerun', 'Share this time') : ''}${inEv ? '' : second('data-othercar', 'Another car')}${primary('data-go', `${inEv ? (lastLeg ? 'Rally result' : 'On to the service park') : 'Drive again'}${listed && !nameDone ? '' : ' ' + KBD('Enter', true)}`)}</div>`;
     // (step 38, Ats: 'the lists need scrolling: fit one screen, the data in parts') the card in tabs: the result, the stage classification,
     // the rally standings, your runs; Left / Right (or Tab, or a click) for the next one. The buttons are always on it.
-    const tabs = [['Result', R0], [`${st.short} classification`, classHtml(run.t)], inEv ? [`Rally after ${st.short}`, classHtml(0, totalsAfter(event.legs.length))] : null, ['Your runs', standingsHtml(run, null, 10)]].filter(Boolean);
+    const tabs = [['Result', SR + R0], [`${st.short} classification`, classHtml(run.t)], inEv ? [`Rally after ${st.short}`, classHtml(0, totalsAfter(event.legs.length))] : null, ['Your runs', standingsHtml(run, null, 10)]].filter(Boolean);
     resTabN = tabs.length; if (resTab >= resTabN) resTab = 0;
     panel.innerHTML = `<div class="fitIn">${T0}${tabRow(tabs.map((x) => x[0]), resTab, 'data-rtab', `${KBD('&larr;')} ${KBD('&rarr;')} more`)}<div style="margin-top:8px">${tabs[resTab][1]}</div>${B0}</div>`;
     resArgs = [run, prevAll];
@@ -994,7 +1033,7 @@ export function createRally(o) {
     state = 'done';
     if (jump) t += JUMP_PEN;
     const m = mine(), name = carId(), su = o.setupKind ? o.setupKind() : 'std', ok = su !== 'boost', prevAll = recOf(st.id, cls0), prevCar = m.byCar[name];
-    const run = { t, car: name, name: driver || 'Driver', splits: splits.slice(), jump, pens: pens.slice(), stops: stops.slice(), spares: spares(), tyre: tyre(), wx: o.wxNow || plan.start, w0: plan.start, su, date: (() => { const d = new Date(); return d.getDate() + '.' + (d.getMonth() + 1) + '.' + d.getFullYear(); })() };
+    const run = { t, car: name, name: driver || 'Driver', splits: splits.slice(), jump, pens: pens.slice(), stops: stops.slice(), spares: spares(), tyre: tyre(), wx: o.wxNow || plan.start, w0: plan.start, rk: plan.rainK, su, date: (() => { const d = new Date(); return d.getDate() + '.' + (d.getMonth() + 1) + '.' + d.getFullYear(); })() };
     if (ok && (!m.all || t < m.all.t)) m.all = { t, car: name, name: run.name, splits: splits.slice() };
     if (ok && (!prevCar || t < prevCar)) m.byCar[name] = t;
     m.runs.push(run); m.runs.sort((a, b) => a.t - b.t); { const n = {}; m.runs = m.runs.filter((r) => { const k = wxOf(r) + clean(r); return (n[k] = (n[k] || 0) + 1) <= 20; }); } // (the 20 best of each kind)

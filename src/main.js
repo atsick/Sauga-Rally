@@ -72,6 +72,7 @@ const wxPlan = (() => {
   // (a rally in progress wins over the URL switches: the URL keeps them from stage to stage, the forecast shown at the service park must hold)
   // (28 Nov) also before SS1: the plan made for the season chosen on the rally page
   try { const ev = JSON.parse(sessionStorage.getItem('rally_event_v1') || 'null'); const li = rallyStages(STAGES, rallyIdOf(STAGES[stageIndex])).indexOf(STAGES[stageIndex]); if (ev && ev.wx && ev.wxFor === li && ev.next === li && (ev.rally || 'uru') === rallyIdOf(STAGES[stageIndex]) && ev.legs && (ev.legs.length || ev.season)) return ev.wx; } catch (e) { /* no session storage */ }
+  try { const rr = JSON.parse(sessionStorage.getItem('rally_race') || 'null'); if (rr && rr.stage === STAGES[stageIndex].id && !f.start) return makePlan({ start: rr.w, rainK: rr.rk || undefined, change: 'none' }); } catch (e) { /* no session storage */ } // (step 117: a shared time is raced in its own weather)
   return makePlan(f);
 })();
 const weatherKind = wxPlan.start, WINTER_NOW = WINTER[weatherKind]; // (28 Nov) a winter stage: snow / frozen / slush
@@ -869,7 +870,7 @@ gate = RALLY ? buildGate(scene, world) : null; // (step 62: the tunnel to the ol
 // (step 52) the replay after a stage (replay.js): recorded during the run, played on the result card with L
 let replayDirt = 0, replayDebris = null;
 // (step 90) the ghost car of the best run on this stage (ghost.js): the record holder's car, at rest height (wheel centres at wheelR)
-const ghost = RALLY ? createGhost({ scene, shapeFor: (id) => ghostGeometry(id, car.wheels, -(P.cgHeight - P.wheelR)) }) : null;
+const ghost = RALLY ? createGhost({ scene, shapeFor: (id) => ghostGeometry(BODY_NAMES.includes(id) ? id : BODY_NAMES[0], car.wheels, -(P.cgHeight - P.wheelR)) }) : null;
 const replay = RALLY ? createReplay({ car, world, cabin: () => (carMesh.cabin ? { body: carMesh.body, p: carMesh.cabin } : null), // (step 66: the onboard shot)
   crewHQ: (v) => { if (carMesh.setCrewHQ) carMesh.setCrewHQ(v); }, // (step 68: the detailed crew while the onboard shot is on)
   knock: { fall: (b) => knock(b, true), stand: (b) => world.breakables.unfold(b), settle: (b) => world.breakables.fold(scene, b) },
@@ -1326,7 +1327,7 @@ function start() {
       cars: BODY_NAMES.map((id) => ({ id, name: (RALLY_CARS[id] || [id])[0], desc: (RALLY_CARS[id] || ['', ''])[1], get feel() { return carChar ? (CHARS[id] ? CHARS[id].text : 'Balanced: the car you know') : ''; }, credit: __RALLY__ ? glbCredit(id) : undefined })),
       carId: () => bodyName, setCar: (id) => { setBody(id); carMesh.reset(); carMesh.sync(car); },
       setup: (v) => { panel.classList.toggle('dock', v); panel.classList.toggle('open', v); }, get setupOpen() { return panel.classList.contains('dock'); },
-      setupKind, openSettings: () => menu.open('Settings'), openMap: () => hudUI.openMap(true), leave: (go) => { leaveSnap = go; setTimeout(() => { if (leaveSnap === go) { leaveSnap = null; go(); } }, 500); }, startLights: (n, go) => { if (stageFx) stageFx.startLights(n, go); const v = go ? 99 : n; if (v !== soundState.lights) { if (go) audio.beep(true); else if (n > 0) audio.beep(false); soundState.lights = v; } }, getDamage, setDamage, freeInfo, replay: { ready: () => !!replay && replay.ready, play: startReplay }, suitOf: (id) => (__RALLY__ ? glbSuit(id) : 0) });
+      setupKind, ghost, openSettings: () => menu.open('Settings'), openMap: () => hudUI.openMap(true), leave: (go) => { leaveSnap = go; setTimeout(() => { if (leaveSnap === go) { leaveSnap = null; go(); } }, 500); }, startLights: (n, go) => { if (stageFx) stageFx.startLights(n, go); const v = go ? 99 : n; if (v !== soundState.lights) { if (go) audio.beep(true); else if (n > 0) audio.beep(false); soundState.lights = v; } }, getDamage, setDamage, freeInfo, replay: { ready: () => !!replay && replay.ready, play: startReplay }, suitOf: (id) => (__RALLY__ ? glbSuit(id) : 0) });
     $('help').classList.add('hide'); helpShown = false; // (no keyboard box over the screen: the game opens on the main menu, the keys are its Controls page)
   }
   // every body the player can switch to (V, or swapping into a traffic car) is built and its shaders compiled now, behind the loading screen
