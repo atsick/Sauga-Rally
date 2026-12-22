@@ -935,7 +935,42 @@ Ats wants a WRC-style rally game on the same base: timed stages on REAL routes h
 - CHECKED: the flow by keyboard (rally -> season -> car -> service -> SS1 done -> save and exit -> new rally looked at, save still there -> Continue), 1440 x 790 and 1100 x 620. MEASURED (perf4 Low, Ridge): Uru SS1 105 / 215,964, SS6 114 / 263,049, Tartu SS6 159 / 344,962 = unchanged; Tartu SS1 105 / 183,602. Unit tests 130 / 130. The open world loads (its menu unchanged).
 - NOT CHECKED: on his Mac; driving by hand; the podium / final pages after a whole rally in the new look; the pause menu during a rally stage by eye.
 
-## NEXT: his playtest of 98-101 (all stages, the menu). Still offered: the SS6 landmarks (Raekoda, the university main building, Inglisild / Kuradisild, the Toomkirik ruins), cobbles drawn as cobbles, paved verges in town.
+## Rally steps 102-104 DONE (23 Dec): THE HUD TIDIED; THE RESULT CARD TELLS YOUR PLACE; FAIR TIMES - src/hud.js, src/rally.js, src/menu.js, src/main.js, src/ghost.js, build.mjs and others (font)
+- HIS ASK: 'GO ahead with steps: 102, 103, 104, 108 only when it's not super expensive to make and it has to be right, 109, 110, 111 and the ceremony has to be made well, not stick figures like right now, 113, 115, 116, 117' (from the three-expert review, Project doc claude/REVIEW_AND_PLAN.md).
+- 102: warning lamp labels readable, the surface name inside the dial, rival bubbles off the 'Leading' line, Barlow everywhere; Controls page has J, P, L, R +10 s, F +60 s; Enter in a single-stage run asks (twice within 4 s).
+- 103: the card: place, gap, what it did to the rally; the name is asked once.
+- 104: car setup, T and [ ] locked in a run; runs save weather (w0) and setup (su std / own / boost); one record each for dry / rain / winter; a boosted run is listed, never a record or ghost; a rally stage left in the middle (reload, quit) = Super Rally +5:00, the rally kept.
+
+## Rally step 108 DONE (23 Dec): THE CO-DRIVER READS THE NOTES ALOUD - NEW src/codriver.js, src/codriver_data.js (111 clips, 693 KB), tools/codriver.py, tools/codriver_phrases.mjs, test/codriver108.test.mjs
+- A synthetic English voice (Kokoro, Apache 2.0), spoken 3.4 s before the bend, louder than the engine; Settings: on / off, volume. Every clip was heard back by speech recognition; timing tested on all 12 stages. If pacenotes.js gets a new phrase: run tools/codriver_phrases.mjs, then codriver.py.
+
+## Rally steps 109-110 DONE (23 Dec): THREE SETS OF TYRES A RALLY, SLICKS THAT PAY; SERVICE ONLY AFTER SS2 AND SS4 ON HARD / EXPERT - NEW src/tyresets.js, src/weather.js, src/tyres.js, src/rally.js, src/rivals.js, test/tyresets109.test.mjs
+- Dry slicks on tarmac 1.00 -> 1.08 (faster on Uru SS2 by 4.6 s and Tartu SS6 by 6.8 s with the scripted driver, elsewhere within 3 s). Between services on Hard / Expert a regroup page: no repairs, no new set.
+
+## Rally step 111 DONE (23 Dec): A REAL CEREMONY, NEXT RALLY, CHAMPION, NEW SEASON - NEW src/crew.js, src/podium.js, src/props/crews.js (604 KB), tools/crewmodels.py, src/points.js (season), src/garage.js (old figures out), src/audio.js (cork), test/season111.test.mjs
+- PEOPLE: MakeHuman bodies (CC0, 4 men + 1 woman, 21k triangles, 25 bones posed in code), race suits in the crew's colour with names, flag, sponsors, cap. Rebuild: `python3 tools/crewmodels.py <makehuman data> src/props/crews.js`.
+- CEREMONY (22 s, then a loop): evening stage, screen, light beams, three steps, his car, photographers with flashes; trophies up, close-up, champagne, waving and clapping; five camera shots. Built only when shown, garage layer only: nothing on the stages.
+- FLOW: podium -> final result (place first) -> 'Next: Rally Tartu / Uru Rally' (the one not driven this season) -> after both 'The champion's ceremony' (page 'crown') -> 'New season'. Results > Championship lists the seasons. localStorage rally_champ_v1 = { rallies, closed, seasons }.
+
+## Rally step 113 DONE (23 Dec): THE NIGHT STAGE - src/scene.js (uNight), src/carmesh.js (setBeams), src/carglb.js, src/rally.js, src/weather.js
+- The cloud cover no longer glows grey: a deep blue sky, lighter at the horizon so the forest stands out; stars of different brightness, none through clouds. One lamp is a wide flood, the other a long soft beam (reach 190 -> 360 m); with one lamp broken the other does half of both. 'Clear' instead of 'Sunny' at night.
+
+## Rally step 115 DONE (23 Dec): TARTU'S LANDMARKS - NEW src/tartu.js, src/stages.js (`libAt`, `toome`), src/stagefx.js
+- Raekoda with the clock tower and the Kissing Students' fountain, the university main building (six columns), Inglisild (Otium reficit vires) and Kuradisild (1613-1913) over Lossi tn, driven under; the Toomkirik ruins. On their ETAK footprints. Drawn from memory of the buildings: details and colours are not measured. Street-lamp runs over 450 m away are no longer drawn, which pays for it.
+
+## Rally step 116 DONE (23 Dec): CAR CHARACTERS - NEW src/carchar.js, src/main.js, src/rally.js, test/carchar116.test.mjs
+- The Nitsubishi is untouched (test: the same line to the digit), car.js / tire.js untouched: the other five scale a few values during the physics step only. Vini light and quick to turn, Dubaru calm, Jancia nimble with short gears, Oudi most power and long gears, Wazda rear-biased. Scripted driver: each within 0.9 % of the Nitsubishi over each rally. Car setup > 'Each car drives its own way' turns it off.
+
+## Rally step 117 DONE (23 Dec): A TIME AND ITS GHOST AS A CODE - NEW src/sharecode.js, src/ghost.js, src/rally.js, src/main.js, test/share117.test.mjs
+- Result card > Share this time (or Results > Stage times > Share my best): a code to copy or a .txt file (under 16,000 characters for 5 minutes). Single stage > Race a shared time: opens the stage in the same weather, the sender's ghost amber beside your own pale one; the card says who won. Cut or changed codes are refused. localStorage rally_shared_v1_<stage>. Not proof against cheating.
+
+## Steps 102-117: MEASURED AND NOT CHECKED
+- MEASURED (perf4 Low, Ridge, draw calls / triangles): Uru SS1 105 / 215,964, SS2 144 / 175,139, SS3 137 / 232,084, SS4 120 / 210,311, SS5 96 / 191,482, SS6 114 / 263,049; Tartu SS1 105 / 183,602, SS2 116 / 210,575, SS3 125 / 175,685, SS4 139 / 225,155, SS5 121 / 187,403: unchanged. Tartu SS6 159 / 344,962 -> 157 / 330,556. Rally HTML 15.6 -> 17.2 MB. Tests 150 / 150. The open world loads and drives.
+- NOT CHECKED: the voice, cork and crowd by ear; anything in Safari; driving by hand (night, the bridges, the five cars); the ceremony's frame rate on his Mac (about 130k triangles of people); a code sent through a real messenger.
+
+## NEXT: his playtest of 102-117. Left from the review: 105 rival pace from reference times (needs his Results > Stage times), 106 hay-bale chicanes (his OK), 107 pace-note timing, 112 rally school at Raadi, 114 winter, 118 gamepad and keys (small car.js hook, his OK), 119 Estonian menus.
+
+## (older) NEXT after 101: his playtest of 98-101 (all stages, the menu). Still offered: the SS6 landmarks (Raekoda, the university main building, Inglisild / Kuradisild, the Toomkirik ruins), cobbles drawn as cobbles, paved verges in town.
 
 ## (older) NEXT after 99: his playtest of 98-99 (SS1 airfield barriers and big arrows, SS3 poles and ditches, the rollovers). Still offered: the SS6 landmarks (Raekoda, the university main building, Inglisild / Kuradisild, the Toomkirik ruins), cobbles drawn as cobbles, paved verges in town.
 

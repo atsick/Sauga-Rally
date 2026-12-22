@@ -8,7 +8,7 @@ An offline browser rally game built with three.js, set on real roads in the Esto
 
 ## What's in it
 
-- **Sauga Rally**: four stages on real routes (SS1 Uru, SS2 Kõidama, SS3 Suure-Jaani, SS4 Vastemõisa), with times added up against 11 rival crews.
+- **Sauga Rally**: two rallies of six stages on real routes (Uru Rally, Rally Tartu), with times added up against 11 rival crews.
 - **Seasons and weather**: summer (sun, cloud, rain, which can change during a stage) or winter (snow, ice, slush), with a forecast before each stage.
 - **Tyres**: four compounds, wear, punctures, and 0–2 spare wheels with a roadside wheel change.
 - **Service park** before every stage: tyre choice, spares, repairs within 30 minutes of service time.
