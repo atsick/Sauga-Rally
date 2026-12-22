@@ -25,4 +25,5 @@ export const FLAGS = {
 };
 // Things the rear-view mirror shows carry this layer as well as layer 0. The main camera only looks at layer 0, so nothing changes for it.
 export const MIRROR_LAYER = 2, MIRROR_MASK = 1 << MIRROR_LAYER;
+export const GARAGE_LAYER = 3; // (the rally menus' hall and the ceremony: garage.js, podium.js)
 export const flagSummary = () => Object.keys(FLAGS).filter((k) => typeof FLAGS[k] === 'boolean' && k !== 'old' && k !== 'bench').map((k) => k + (FLAGS[k] ? '+' : '-')).join(' ');

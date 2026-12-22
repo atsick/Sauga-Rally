@@ -32,3 +32,17 @@ export function champTable(done, ids, crews) {
   });
   return rows.sort((a, b) => b.total - a.total || a.bestPos - b.bestPos || a.name.localeCompare(b.name));
 }
+
+// (step 111) A SEASON: every rally once. c = the saved championship { rallies, closed, seasons: [{ champ, pos, pts, at }] }.
+export const seasonDone = (c, ids) => ids.every((id) => !!c.rallies[id]);
+export const nextRally = (c, ids) => (c.closed ? null : ids.find((id) => !c.rallies[id]) || null);
+// the champion is crowned: the season goes into the history (once); rows = champTable(...)
+export function closeSeason(c, rows, at) {
+  if (c.closed) return c;
+  const k = rows.findIndex((r) => r.me);
+  return { ...c, closed: 1, seasons: (c.seasons || []).concat([{ champ: rows[0].name, pos: k + 1, pts: rows[k].total, at }]) };
+}
+export const newSeason = (c) => ({ rallies: {}, seasons: c.seasons || [] });
+// a finished rally's result; after a closed season it is the first of a new one
+export function addRally(c, id, rec) { const b = c.closed ? newSeason(c) : c; return { ...b, rallies: { ...b.rallies, [id]: rec } }; }
+export const titles = (c) => (c.seasons || []).filter((s) => s.pos === 1).length;

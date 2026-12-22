@@ -6,9 +6,10 @@
 import * as THREE from 'three';
 import { Mesher } from './mesher.js';
 import { drawAd } from './adverts.js';
-import { human, randomLook, animateHumans, humanUniforms } from './people.js';
+import { GARAGE_LAYER } from './flags.js';
+import { createPodium } from './podium.js';
 
-export const GARAGE_LAYER = 3;
+export { GARAGE_LAYER };
 const W = 26, D = 20, H = 6.6; // inside size of the hall (m)
 
 function bannerTex(lines, bg, fg, stripe) {
@@ -247,56 +248,20 @@ export function createGarage(eventName) {
   group.traverse((o) => o.layers.set(GARAGE_LAYER));
   group.visible = true;
 
-  // (step 30) THE PODIUM after the rally when you finish in the top 3: three steps by the right wall (the team banner behind them), the
-  // three crews on them (driver and co-driver, medals, the winners with a trophy) cheering, gold and white confetti; the camera looks at
-  // it from beside the turntable. setPodium(rows) builds it ([{ name, suit, me }] 1st..3rd), setPodium(null) takes it away.
-  const pod = new THREE.Group(); pod.visible = false; group.add(pod);
-  const podU = humanUniforms(); podU.uCheer.value = 1;
-  let podMesh = null, podKey = '', conf = null;
-  const PX = 8.4, STEP = [[0, 1.0, 0xf2c14e], [-1.75, 0.68, 0xc8ccd2], [1.75, 0.44, 0xc8823a]]; // (z, height, medal colour) for 1st, 2nd, 3rd
-  function setPodium(rows) {
-    const key = rows ? rows.map((r) => r.name + r.suit).join('|') : '';
-    if (key === podKey) return; podKey = key; pod.visible = !!rows;
-    if (podMesh) { pod.remove(podMesh); podMesh.geometry.dispose(); podMesh = null; }
-    if (!rows) return;
-    const m = new Mesher({ anim: true }); let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-    STEP.forEach(([z, h, medal], k) => {
-      m.box(PX, h / 2, z, 1.4, h, 1.7, 0, 0x1b2a44); m.box(PX - 0.71, h * 0.55, z, 0.02, h * 0.5, 0.7, 0, medal); // the step and its plate
-      m.box(PX - 0.72, h * 0.55, z, 0.02, h * 0.22, 0.14, 0, 0x101418); // (the number's dark centre)
-      const r = rows[k]; if (!r) return;
-      for (const [dz, co] of [[-0.38, false], [0.38, true]]) {
-        const look = randomLook(rnd, { pose: 'down' }); look.kid = false; look.H = 1.72 + rnd() * 0.16; look.b = 0.95 + rnd() * 0.15; look.hair = rnd() < 0.5 ? 'short' : 'cap';
-        look.cols.jacket = r.suit; look.cols.trousers = r.suit; look.cols.hat = r.suit; look.shorts = false;
-        human(m, Object.assign(look, { x: PX, y: h, z: z + dz, face: -Math.PI / 2, medal, ph: k * 2 + (co ? 1 : 0) }));
-      }
-      if (k === 0) { m.cone(PX - 0.35, h + 1.1, z, 0.06, 0.13, 0.2, 10, 0xf2c14e); m.cone(PX - 0.35, h + 0.95, z, 0.03, 0.03, 0.15, 8, 0xd8b040); } // the trophy
-    });
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.05 }); animateHumans(mat, podU);
-    podMesh = new THREE.Mesh(m.build(), mat); podMesh.layers.set(GARAGE_LAYER); pod.add(podMesh);
-    if (!conf) { // confetti: 260 flakes falling and swirling over the podium (one small Points draw)
-      const n = 260, g = new THREE.BufferGeometry(), P = new Float32Array(n * 3), C = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { P[i * 3] = PX + (Math.random() - 0.5) * 3; P[i * 3 + 1] = Math.random() * 5; P[i * 3 + 2] = (Math.random() - 0.5) * 5.5; const c = [[1, 0.82, 0.3], [1, 1, 1], [0.9, 0.2, 0.2], [0.3, 0.5, 1]][i % 4]; C.set(c, i * 3); }
-      g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3));
-      conf = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.07, vertexColors: true })); conf.layers.set(GARAGE_LAYER); conf.frustumCulled = false; pod.add(conf);
-    }
-  }
+  // (step 111) THE CEREMONY (podium.js) stands in the hall's place while it is shown: setPodium(show) = { kicker, title, big, rows: [{ name,
+  // short, suit, me }] 1st..3rd } or null. (It replaced step 30's drawn figures on three boxes.)
+  const pod = __RALLY__ ? createPodium() : null; if (pod) group.add(pod.group);
+  function setPodium(show) { if (!pod) return; pod.set(show); for (const o of group.children) if (o !== pod.group) o.visible = !show; }
 
   // the camera: slowly round the car, a little above it; the car turns on its table
   let t = Math.random() * 10;
   function update(dt, A, camera, floorY) {
     t += dt;
     group.position.set(A.px, floorY, A.pz);
-    if (pod.visible) { // the podium: the camera beside the turntable looking at the steps, drifting slowly; confetti falls
-      podU.uTime.value += dt;
-      const P = conf.geometry.attributes.position; for (let i = 0; i < P.count; i++) { let y = P.getY(i) - dt * (0.5 + (i % 7) * 0.08); if (y < 0) y += 5; P.setY(i, y); P.setX(i, P.getX(i) + Math.sin(t * 2 + i) * dt * 0.15); } P.needsUpdate = true;
-      const a = Math.sin(t * 0.18) * 0.35;
-      camera.position.set(A.px + PX - 5.2 * Math.cos(a), floorY + 1.75, A.pz - 5.2 * Math.sin(a) + 0.4);
-      camera.lookAt(A.px + PX, floorY + 1.55, A.pz);
-      return;
-    }
+    if (pod && pod.group.visible) { const ev = pod.update(dt); pod.camera(camera, A.px, floorY, A.pz, (f) => { camera.fov = f; camera.updateProjectionMatrix(); }); return ev; }
     const a = 0.6 + t * 0.07, r = 7.4, cx = A.px + Math.sin(a) * r, cz = A.pz + Math.cos(a) * r;
     camera.position.set(cx, floorY + 1.55 + Math.sin(t * 0.21) * 0.25, cz);
     camera.lookAt(A.px, floorY + 0.7, A.pz);
   } // (the picture is shifted right by main.js, which knows where the menu panel is)
-  return { group, update, setPodium, get yaw() { return -t * 0.22; } };
+  return { group, update, setPodium, get yaw() { return pod && pod.group.visible ? pod.yaw : -t * 0.22; }, pod };
 }

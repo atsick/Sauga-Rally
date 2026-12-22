@@ -1233,7 +1233,7 @@ function frame(now) {
       const fY = car.wheels.reduce((a, w) => a + w.h, 0) / 4;
       for (const wm of carMesh.wheels) wm.group.position.y = fY + car.P.wheelR;
       garage.setPodium(rally.podium); // (step 30: the podium after a top-3 rally)
-      garage.update(dt, car, camera, fY - 0.028);
+      if (garage.update(dt, car, camera, fY - 0.028) === 'pop') { audio.cork(); audio.cheer(1, 6); }
       if (window.__camOverride) { const o = window.__camOverride; camera.position.set(o.pos[0], o.pos[1], o.pos[2]); camera.lookAt(o.target[0], o.target[1], o.target[2]); } // (tests: look round the hall)
     }
     const rough = car.wheels.reduce((a, w) => a + SURF_PARAMS[w.surf].rough, 0) / 4;
@@ -1269,6 +1269,7 @@ function frame(now) {
   if (gOn) { // garage light: the same lights as on the stage (same shaders), set for a hall: high soft sun through the roof, more fill, no fog
     hemiL.intensity = 0.62; ambL.intensity = 0.55; sc.sun.intensity = 2.4; sc.sun.color.setRGB(1, 0.95, 0.88);
     sc.sun.position.set(focus.x + 28, focus.y + 85, focus.z + 40); sc.sun.target.position.set(focus.x, focus.y, focus.z);
+    if (rally.podium) { hemiL.intensity = 0.8; sc.sun.intensity = 3.1; sc.sun.position.set(focus.x + 9, focus.y + 17, focus.z + 26); } // (step 111: the stage lights come from the front)
     scene.environmentIntensity = 0.55; scene.fog.near = 400; scene.fog.far = 3000;
   }
   if (RALLY) { // (15 Nov) the tyre choice: grip multiplier by tyre x surface x weather; snow keeps the old base grip (like pouring rain)
@@ -1395,5 +1396,5 @@ const menu = createMenu({
   running: () => !!(rally && (rally.state === 'run' || rally.state === 'count')), inEvent: () => !!(rally && rally.event),
   restart: () => { if (rally) rally.restart(); }, toMain: () => { if (rally) rally.toMain(); },
 });
-window.__game = { get rally() { return rally; }, ghost, codriver, get qGames() { return qGames; }, get quarry() { return quarry; }, enterQuarry, get inQuarry() { return inQuarry; }, replay, tyres, breakage, audio, radio, paceNotes, paceHud, faults, get heroes() { return stageFx && stageFx.heroes; }, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
+window.__game = { get garage() { return garage; }, get rally() { return rally; }, ghost, codriver, get qGames() { return qGames; }, get quarry() { return quarry; }, enterQuarry, get inQuarry() { return inQuarry; }, replay, tyres, breakage, audio, radio, paceNotes, paceHud, faults, get heroes() { return stageFx && stageFx.heroes; }, get crowdSound() { return crowdOut; }, music, get musicOn() { return musicOn; }, get tyre() { return tyreId; }, setTyre, get wxPlan() { return wxPlan; }, get wxNow() { return wxNow; }, get roadWet() { return roadWet; }, wxSet, WEATHER, stageFx, post, mirror, setMirror, get photo() { return photo; }, setPhoto(v) { photo = v; }, flags: FLAGS, get bench() { return bench; }, traffic, police, swap: swapCar, swapBlocked, get swapCool() { return swapCool; }, setDirt(v) { dirtAmt = v; }, teleport, setPaused(v) { paused = v; }, world, car, sc, hud: hudUI, get carMesh() { return carMesh; }, get body() { return bodyName; }, setBody, input, fx, renderer, camera, get camMode() { return camMode; }, setCam(m) { camMode = m; }, recover, makeRaycaster: () => new THREE.Raycaster() };
 setTimeout(start, 30);

@@ -424,6 +424,12 @@ export function createAudio() {
     for (let i = 0; i < 3; i++) tone({ at: t + rnd(0.2, 1.5), f: rnd(2400, 3000), path: [[0.4, 3300], [1, 2500]], dur: 0.5, gain: 0.05 * k, pan: rnd(-0.6, 0.6), dest: crowdBus });
     tone({ at: t + 0.4, f: 360, wave: 'sawtooth', dur: 1, hold: 0.8, gain: 0.05 * k, lp: 2200, dest: crowdBus });
   }
+  // (step 111) the champagne: the cork and the hiss of the spray
+  function cork() {
+    if (!started || muted) return; const t = ctx.currentTime;
+    for (const [at, f] of [[0, 520], [0.16, 610], [0.42, 470]]) { burst({ at: t + at, f, q: 3, dur: 0.06, gain: 0.3, dest: crowdBus }); tone({ at: t + at, f: f * 1.6, path: [[1, f * 0.6]], dur: 0.05, gain: 0.12, dest: crowdBus }); }
+    burst({ at: t + 0.1, type: 'highpass', f: 3500, dur: 3.5, gain: 0.07, dest: crowdBus });
+  }
   function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.55; }
   // quiet(true): the car sounds fade out (menus, pause, map, results), quiet(false) fades them back in. Called every frame; acts on a change.
   function quiet(q) {
@@ -432,5 +438,5 @@ export function createAudio() {
   }
   // (step 51) driving into the water splash: a whoosh and a slap, louder with speed
   function splash(k) { if (!ctx || muted) return; const t = ctx.currentTime, g = Math.min(1, k); burst({ type: 'lowpass', f: 2400, f2: 300, dur: 0.7, gain: 0.35 * g, at: t }); burst({ type: 'bandpass', f: 900, q: 0.7, dur: 0.25, gain: 0.25 * g, at: t + 0.04 }); burst({ type: 'highpass', f: 4000, dur: 0.5, gain: 0.12 * g, at: t + 0.1 }); }
-  return { splash, start, update, impact, part, beep, cheer, setCar, siren, setMuted, quiet, get muted() { return muted; }, get ctx() { return ctx; }, get out() { return master; } };
+  return { splash, start, update, impact, part, beep, cheer, cork, setCar, siren, setMuted, quiet, get muted() { return muted; }, get ctx() { return ctx; }, get out() { return master; } };
 }
