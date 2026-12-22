@@ -177,7 +177,7 @@ export function createReplay({ car, world, heroes, onEnd, dirt, redent, knock, c
   const look = { x: 0, y: 0, z: 0, fov: 30, heli: null, init: false, p: null, side: 1, orb: 0, near: 0, kind: '' };
   // the screen: REPLAY in the corner, the TV caption, the keys
   const el = document.createElement('div');
-  el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:30;display:none;font-family:system-ui,Segoe UI,Arial,sans-serif;color:#fff';
+  el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:30;display:none;font-family:Barlow,system-ui,Segoe UI,Arial,sans-serif;color:#fff';
   el.innerHTML = `<div style="position:absolute;left:26px;top:22px;font-weight:bold;font-size:22px;letter-spacing:2px;text-shadow:0 2px 6px #000"><span data-dot style="color:#ff3b30">&#9679;</span> REPLAY</div>
     <div style="position:absolute;left:26px;bottom:34px;display:flex;align-items:stretch;box-shadow:0 4px 18px #0008">
       <div style="background:#c8102e;padding:8px 12px;font-weight:bold;font-size:17px;display:flex;align-items:center" data-st></div>

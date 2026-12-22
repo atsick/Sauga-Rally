@@ -39,7 +39,7 @@ const html = `<!doctype html>
   #loading .ldBar i{display:block;height:100%;width:0;background:#f2c14e;animation:ldFill linear forwards}
   #loading .ldS{font:500 13px Barlow,system-ui,sans-serif;opacity:.7;margin-top:6px}
   @keyframes ldFill{0%{width:0}70%{width:80%}100%{width:96%}}
-  #tune{position:fixed;z-index:40;left:0;top:0;bottom:0;width:300px;overflow-y:auto;background:rgba(10,14,20,.88);padding:12px 14px;font-size:12.5px;transform:translateX(-102%);transition:transform .2s;backdrop-filter:blur(4px)}
+  #tune{position:fixed;z-index:40;left:0;top:0;bottom:0;width:300px;overflow-y:auto;background:rgba(10,14,20,.88);padding:12px 14px;font-size:12.5px;font-family:Barlow,system-ui,sans-serif;transform:translateX(-102%);transition:transform .2s;backdrop-filter:blur(4px)}
   #tune.open{transform:none}
   #tune .ttl{font-size:16px;font-weight:700;margin-bottom:4px}#tune .ttl small{font-weight:400;opacity:.6;font-size:11px}
   #tune h4{margin:14px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#f2c14e}
@@ -47,7 +47,7 @@ const html = `<!doctype html>
   #tune label input[type=range]{grid-column:1/3;width:100%;margin:2px 0 0}
   #tune label b{font-weight:600;font-variant-numeric:tabular-nums}
   #tune select{background:#1d2530;color:#fff;border:1px solid #394555;border-radius:4px;padding:2px 4px}
-  #tune .btns{display:flex;gap:8px;margin:14px 0 30px}#tune button{flex:1;background:#27415f;color:#fff;border:0;border-radius:6px;padding:8px;cursor:pointer}
+  #tune .btns{display:flex;gap:8px;margin:14px 0 30px}#tune button{font:inherit;flex:1;background:#27415f;color:#fff;border:0;border-radius:6px;padding:8px;cursor:pointer}
 </style></head><body>
 <canvas id="view"></canvas>
 <div id="fps"></div>

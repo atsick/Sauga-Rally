@@ -110,7 +110,7 @@ export function noteText(n) {
 export function createPaceHud() {
   const el = document.createElement('div');
   el.id = 'paceNotes';
-  el.style.cssText = 'position:fixed;left:max(calc(50vw - 230px), 450px);top:18px;z-index:30;display:none;gap:8px;align-items:center;pointer-events:none;font:700 17px system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000';
+  el.style.cssText = 'position:fixed;left:max(calc(50vw - 230px), 450px);top:18px;z-index:30;display:none;gap:8px;align-items:center;pointer-events:none;font:700 17px Barlow,system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000';
   document.body.appendChild(el);
   let last = '';
   const col = (n) => (n.kind !== 'corner' ? '#9fd3ff' : n.grade === 'H' || n.grade === 'sq' || n.grade <= 2 ? '#ff6a55' : n.grade <= 4 ? '#f2c14e' : '#ffffff');

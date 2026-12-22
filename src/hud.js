@@ -54,7 +54,7 @@ const CSS = `
 #ui.rally #dmg.hurt{opacity:1}
 #ui.rally #dmg .t{font-size:14px;letter-spacing:.08em;text-transform:uppercase}
 #ui.rally #dmg.hurt .t{color:#ff8a6a}
-#ui.rally #dmg{top:0}#ui.rally #dsvg{height:108px}#tyreTxt{display:none;font:600 11px/1.15 system-ui,sans-serif;text-align:center;white-space:nowrap;margin-top:-1px}#ui.rally #tyreTxt{display:block}
+#ui.rally #dmg{top:0}#ui.rally #dsvg{height:108px}#tyreTxt{display:none;font:600 11px/1.15 Barlow,system-ui,sans-serif;text-align:center;white-space:nowrap;margin-top:-1px}#ui.rally #tyreTxt{display:block}
 #banner{position:absolute;left:50%;top:23%;transform:translateX(-50%) scale(var(--s));text-align:center;opacity:0;transition:opacity .35s;z-index:2;white-space:nowrap}
 #banner.on{opacity:1}
 #banner .t{font-size:68px;font-weight:800;letter-spacing:.14em;line-height:1;padding-left:.14em}
@@ -420,7 +420,7 @@ export function createHud({ world, car, P, SURF_NAMES }) {
     }
     f.font = `600 ${15 * s}px ${FONT}`; f.textAlign = 'center'; f.textBaseline = 'middle';
     for (let n = 0; n <= RPM_MAX / 1000; n++) { const a = ang(n * 1000), x = cx + Math.cos(a) * 67 * s, y = cy + Math.sin(a) * 67 * s; f.fillStyle = n * 1000 >= P.redline ? '#ff7a6a' : 'rgba(255,255,255,.88)'; f.fillText(String(n), x, y); }
-    f.font = `500 ${8 * s}px ${FONT}`; f.fillStyle = 'rgba(255,255,255,.45)'; f.fillText('x1000 rpm', cx, cy - 46 * s);
+    f.font = `500 ${9 * s}px ${FONT}`; f.fillStyle = 'rgba(255,255,255,.45)'; f.fillText('x1000 rpm', cx, cy - 46 * s);
     return face;
   }
   const WARN = [['TEMP', 'temp'], ['BRAKE', 'brakes'], ['GEARS', 'gearbox'], ['TYRE', 'tyre'], ['ENGINE', 'engine'], ['LAMPS', 'lights']];
@@ -457,22 +457,22 @@ export function createHud({ world, car, P, SURF_NAMES }) {
     g.font = `800 ${50 * s}px ${FONT}`; g.shadowColor = 'rgba(0,0,0,.85)'; g.shadowBlur = 8 * s;
     g.fillStyle = lim ? '#ff4a36' : '#ffffff'; g.fillText(gear, cx, cy + 46 * s);
     g.font = `700 ${23 * s}px ${FONT}`; g.fillStyle = '#ffffff'; g.fillText(String(kmh), cx, cy + 71 * s);
-    g.shadowBlur = 0; g.font = `600 ${7.5 * s}px ${FONT}`; g.fillStyle = 'rgba(255,255,255,.6)'; g.fillText('KM/H', cx, cy + 80 * s);
+    g.shadowBlur = 0; g.font = `600 ${9.5 * s}px ${FONT}`; g.fillStyle = 'rgba(255,255,255,.7)'; g.fillText('KM/H', cx, cy + 81 * s);
     g.textAlign = 'left'; g.fillText(drive, cx + 18 * s, cy + 22 * s);
     // the pedals: brake left, throttle right, inside the bottom of the dial
     const bar = (x, v, col) => { const h = 34 * s, y0 = cy + 84 * s; g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(x, y0 - h, 4.5 * s, h); g.fillStyle = col; g.fillRect(x, y0 - h * Math.min(1, v), 4.5 * s, h * Math.min(1, v)); };
     bar(cx - 44 * s, brk, '#ff4a3a'); bar(cx + 40 * s, thr, '#47e27a');
     // the warning lights: a row of small dash lamps under the dial, dark until something is wrong (red ones blink)
-    g.font = `700 ${6.2 * s}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const pw = 33 * s, gap = 3 * s, y = 224 * s, x0 = cx - (WARN.length * pw + (WARN.length - 1) * gap) / 2;
+    g.font = `700 ${10 * s}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; // (step 102: readable; was 6 px, with the surface squeezed under it)
+    const pw = 35.5 * s, gap = 2 * s, y = 230 * s, x0 = 3 * s; // (from the left: the last 4 px of the canvas are off the window)
     WARN.forEach(([lb, k], i) => {
       const st = warn[k] || 0, x = x0 + i * (pw + gap); // (0 off, 1 amber, 2 red)
       const lit = st === 2 ? blink : st === 1, col = st === 2 ? '#ff3b2f' : '#ffb020';
-      g.beginPath(); g.roundRect ? g.roundRect(x, y - 6 * s, pw, 12 * s, 3 * s) : g.rect(x, y - 6 * s, pw, 12 * s);
+      g.beginPath(); g.roundRect ? g.roundRect(x, y - 7.5 * s, pw, 15 * s, 3 * s) : g.rect(x, y - 7.5 * s, pw, 15 * s);
       g.fillStyle = lit ? col : 'rgba(20,22,26,.78)'; g.shadowBlur = lit ? 8 * s : 0; g.shadowColor = col; g.fill(); g.shadowBlur = 0;
-      g.fillStyle = lit ? '#1a0d06' : 'rgba(255,255,255,.22)'; g.fillText(lb, x + pw / 2, y + 0.5 * s);
+      g.fillStyle = lit ? '#1a0d06' : 'rgba(255,255,255,.38)'; g.fillText(lb, x + pw / 2, y + 0.5 * s);
     });
-    g.textBaseline = 'alphabetic'; g.font = `600 ${9 * s}px ${FONT}`; g.fillStyle = surfCol; g.textAlign = 'center'; g.globalAlpha = 0.85; g.fillText(surfTxt.toUpperCase(), cx, 239 * s); g.globalAlpha = 1;
+    g.textBaseline = 'alphabetic'; g.font = `600 ${11 * s}px ${FONT}`; g.fillStyle = surfCol; g.textAlign = 'center'; g.fillText(surfTxt.toUpperCase(), cx, cy - 27 * s); // (step 102: in the dial; it was cut by the bottom edge)
   }
   const SURF_SHOW = ['Asphalt', 'Gravel', 'Dirt', 'Grass', 'Mud'];
   const SURF_COL = ['#f4f1e8', '#f4f1e8', '#ee9a3a', '#cfe8a8', '#ee8a2a'];

@@ -199,7 +199,7 @@ try { radioStage = localStorage.getItem('rally_radio_stage') || 'quiet'; radioVo
 function setRadioStage(v) { radioStage = v; try { localStorage.setItem('rally_radio_stage', v); } catch (e) { /* private mode */ } }
 function setRadioVol(v) { radioVol = v; try { localStorage.setItem('rally_radio_vol', String(v)); } catch (e) { /* private mode */ } }
 const radioToast = document.createElement('div');
-radioToast.style.cssText = 'position:fixed;left:50%;bottom:34px;transform:translateX(-50%);z-index:60;padding:7px 16px;border-radius:8px;background:rgba(10,14,20,.82);color:#fff;font:600 15px system-ui,sans-serif;pointer-events:none;opacity:0;transition:opacity .3s';
+radioToast.style.cssText = 'position:fixed;left:50%;bottom:34px;transform:translateX(-50%);z-index:60;padding:7px 16px;border-radius:8px;background:rgba(10,14,20,.82);color:#fff;font:600 15px Barlow,system-ui,sans-serif;pointer-events:none;opacity:0;transition:opacity .3s';
 document.body.appendChild(radioToast);
 let toastT = 0;
 const RADIO_STATE = { connecting: 'tuning in…', playing: '', click: 'click or press a key to start the sound', failed: 'no signal: the garage loop instead', off: '' };
@@ -820,7 +820,7 @@ function rollCare(dt) {
 // prompt says J changes it (or that there is no spare). The change itself shows the crew out at the wheel (carMesh.setWheelChange).
 const holdKeys = { up: false, down: false, left: false, right: false, hand: true };
 const tyreMsg = document.createElement('div');
-tyreMsg.style.cssText = 'position:fixed;z-index:15;left:50%;bottom:21%;transform:translateX(-50%);pointer-events:none;font:600 15px system-ui,sans-serif;color:#fff;white-space:nowrap;padding:8px 16px;border-radius:9px;background:rgba(14,18,24,.84);border:1px solid rgba(255,255,255,.22);display:none;text-align:center';
+tyreMsg.style.cssText = 'position:fixed;z-index:15;left:50%;bottom:21%;transform:translateX(-50%);pointer-events:none;font:600 15px Barlow,system-ui,sans-serif;color:#fff;white-space:nowrap;padding:8px 16px;border-radius:9px;background:rgba(14,18,24,.84);border:1px solid rgba(255,255,255,.22);display:none;text-align:center';
 document.body.appendChild(tyreMsg);
 let tyreMsgKey = '';
 const KJ = '<kbd style="background:#f2c14e;color:#111;border-radius:4px;padding:1px 7px;margin-right:6px">J</kbd>';
@@ -1019,7 +1019,7 @@ function autoQuality(dt, fps) {
   if (slowT > 4) {
     const next = sc.quality === 'ultra' ? 'high' : sc.quality === 'high' ? 'medium' : 'low';
     applyQuality(next); slowT = 0; warm = 0;
-    if (!toastEl) { toastEl = document.createElement('div'); toastEl.style.cssText = 'position:fixed;left:50%;top:140px;transform:translateX(-50%);background:rgba(20,22,26,.85);color:#fff;font:13px system-ui;padding:8px 14px;border-radius:8px;z-index:9;transition:opacity .6s'; document.body.appendChild(toastEl); }
+    if (!toastEl) { toastEl = document.createElement('div'); toastEl.style.cssText = 'position:fixed;left:50%;top:140px;transform:translateX(-50%);background:rgba(20,22,26,.85);color:#fff;font:13px Barlow,system-ui;padding:8px 14px;border-radius:8px;z-index:9;transition:opacity .6s'; document.body.appendChild(toastEl); }
     toastEl.textContent = 'Running slowly, switched graphics to ' + next + '. Press 1 / 2 / 3 to change.'; toastEl.style.opacity = 1;
     setTimeout(() => { toastEl.style.opacity = 0; }, 6000);
   }
@@ -1068,7 +1068,7 @@ function updateFound(dt) {
 // car drives the same, as with V.
 const SWAP_NAMES = { rally: 'rally car', muscle: 'muscle car', sedan: 'sedan', hatch: 'hatchback', suv: 'SUV', van: 'van', estate: 'estate', pickup: 'pickup', coupe: 'coupé', mini: 'small hatchback', lada: 'old saloon', niva: 'little 4x4', jeep: 'field car', loaf: 'loaf van', truck: 'hay truck' };
 let swapCool = 0, swapMsgT = 0, tagState = '';
-const swapCss = 'position:fixed;z-index:15;pointer-events:none;font:600 13px system-ui,sans-serif;color:#fff;white-space:nowrap;';
+const swapCss = 'position:fixed;z-index:15;pointer-events:none;font:600 13px Barlow,system-ui,sans-serif;color:#fff;white-space:nowrap;';
 const swapTag = document.createElement('div');
 swapTag.style.cssText = swapCss + 'display:none;transform:translate(-50%,-100%);padding:5px 10px;border-radius:8px;background:rgba(14,18,24,.8);border:1px solid rgba(255,255,255,.3)';
 const swapMsg = document.createElement('div');

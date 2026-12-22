@@ -40,7 +40,7 @@ export function createFaults({ car, hud, rnd = Math.random }) {
   let stress = 0, front = 0, side = 0, off = 0, lastHundred = -1, count = 0, heat = 0, wasRun = false;
   const F = car.fault;
   const el = document.createElement('div');
-  el.style.cssText = 'position:fixed;right:18px;bottom:270px;z-index:22;display:none;padding:5px 10px;border-radius:7px;background:rgba(40,10,8,.78);color:#ffb19c;font:600 13px system-ui,sans-serif;pointer-events:none;text-align:right;line-height:1.35';
+  el.style.cssText = 'position:fixed;right:18px;bottom:270px;z-index:22;display:none;padding:5px 10px;border-radius:7px;background:rgba(40,10,8,.78);color:#ffb19c;font:600 13px Barlow,system-ui,sans-serif;pointer-events:none;text-align:right;line-height:1.35';
   document.body.appendChild(el);
   let shown = '';
   function draw() {

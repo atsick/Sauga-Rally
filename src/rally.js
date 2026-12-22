@@ -818,7 +818,7 @@ export function createRally(o) {
   bar.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between"><span data-clock style="font:800 40px/1 ${FONT};font-variant-numeric:tabular-nums;letter-spacing:.01em">0:00.0</span><span style="display:flex;align-items:center;gap:7px"><span data-live style="font:800 22px/1 ${FONT};padding:3px 7px;border-radius:5px;background:rgba(255,255,255,.12);display:none"></span><span data-gap style="font:800 22px/1 ${FONT};font-variant-numeric:tabular-nums;padding:3px 8px;border-radius:5px;display:none"></span></span></div>
     <div style="display:flex;justify-content:space-between;margin:6px 0 2px"><span><b>${st.short} ${st.name}</b><span data-wx style="opacity:.75"></span></span><span data-next style="font-weight:700;color:#f2c14e"></span></div>
     <div style="display:flex;justify-content:space-between;margin-bottom:4px;font-size:13.5px"><span data-near style="font-weight:600"></span><span data-km style="opacity:.85">0.00 / ${(L / 1000).toFixed(2)} km</span></div>
-    <div style="position:relative;height:30px;margin:0 6px">
+    <div style="position:relative;height:30px;margin:11px 6px 0">
       <div style="position:absolute;left:0;right:0;top:1px;height:6px;border-radius:3px;background:rgba(255,255,255,.18)"></div>
       <div data-fill style="position:absolute;left:0;top:1px;height:6px;width:0;border-radius:3px;background:linear-gradient(90deg,#e8913a,#f2c14e)"></div>
       <div style="position:absolute;left:0;top:-5px;width:3px;height:16px;background:#7fe08a"></div><div style="position:absolute;right:0;top:-5px;width:3px;height:16px;background:#fff"></div>
@@ -968,7 +968,7 @@ export function createRally(o) {
   let freeDone = false, freeT = 0, freeRoam = false;
   try { freeRoam = sessionStorage.getItem('rally_freeroam') === '1'; } catch (e) { /* private mode */ }
   const freeEl = document.createElement('div'); // (in place of the timing bar: no clock)
-  freeEl.style.cssText = 'position:fixed;left:20px;top:16px;z-index:20;display:none;padding:10px 16px;border-radius:10px;background:rgba(12,17,24,.82);color:#fff;font:15px system-ui,Segoe UI,Arial,sans-serif;pointer-events:none';
+  freeEl.style.cssText = 'position:fixed;left:20px;top:16px;z-index:20;display:none;padding:10px 16px;border-radius:10px;background:rgba(12,17,24,.82);color:#fff;font:15px Barlow,Segoe UI,Arial,sans-serif;pointer-events:none';
   document.body.appendChild(freeEl);
   function drawFree() {
     const I = o.freeInfo ? o.freeInfo() : null; // (steps 60-61: the jumps)
@@ -1082,6 +1082,7 @@ export function createRally(o) {
     t += sec; pens.push([why, sec]); hud.announce('+' + sec + ' s', why, 'bad'); drawClock(true); return true;
   }
   function stepCar(dir) { const k = cars.findIndex((c) => c.id === carId()); setCar(cars[(k + dir + cars.length) % cars.length].id); showMenu(); }
+  let askT = -1e9; // (step 102: Enter in the middle of a run asks first)
   function key(code) {
     const enter = code === 'Enter' || code === 'NumpadEnter';
     if (state === 'done') {
@@ -1094,7 +1095,7 @@ export function createRally(o) {
       return false;
     }
     if (state === 'free') { if (code === 'Backspace') { endFree(false); return true; } return false; } // (step 55: the free drive ends)
-    if (state === 'run' || state === 'count') { if (enter) { if (!event) again(); return true; } return false; } // (a rally stage cannot be restarted)
+    if (state === 'run' || state === 'count') { if (enter) { if (!event) { if (performance.now() - askT < 3000) { askT = -1e9; again(); } else { askT = performance.now(); hud.announce('RESTART?', 'Enter once more: back to the start line', 'bad'); } } return true; } return false; } // (a rally stage cannot be restarted)
     // the menus
     if (code === 'Tab' && page === 'standings') { const V = ['champ', 'stage', 'rally']; resView = V[(V.indexOf(resView) + 1) % 3]; showMenu(); return true; } // (step 101)
     if (code === 'Tab') { if (dockN > 1) { dockTab = (dockTab + 1) % dockN; showMenu(); } return true; } // (step 38: the dock's next view)

@@ -22,7 +22,7 @@ export function createQuarryGames({ announce, quarry }) {
   if (!Array.isArray(best.found)) best.found = [];
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(best)); } catch (e) { /* private mode */ } };
   const el = typeof document !== 'undefined' ? document.createElement('div') : null;
-  if (el) { el.style.cssText = 'position:fixed;top:14px;right:16px;z-index:30;pointer-events:none;display:none;text-align:center;font:600 13px/1.25 system-ui,Arial,sans-serif;color:#fff;background:rgba(10,12,16,.58);border-radius:10px;padding:6px 16px 7px;text-shadow:0 1px 2px #000;min-width:170px'; document.body.appendChild(el); }
+  if (el) { el.style.cssText = 'position:fixed;top:14px;right:16px;z-index:30;pointer-events:none;display:none;text-align:center;font:600 13px/1.25 Barlow,system-ui,Arial,sans-serif;color:#fff;background:rgba(10,12,16,.58);border-radius:10px;padding:6px 16px 7px;text-shadow:0 1px 2px #000;min-width:170px'; document.body.appendChild(el); }
   const B = GAMES.bowl, C = GAMES.climb;
   // ---- state ----
   let t = 0, px = null, pz = null;
@@ -111,8 +111,8 @@ export function createQuarryGames({ announce, quarry }) {
     climb.prevD = P.d; px = lx; pz = lz;
     // ---------- the clock at the top ----------
     let h = '';
-    if (climb.on) h = `<div style="font-size:11px;letter-spacing:.08em;opacity:.8">MÄKITÕUS · gate ${Math.min(climb.next + 1, C.gates.length)} / ${C.gates.length}</div><div style="font:700 26px/1.1 system-ui,Arial">${fmt(t - climb.t0)}</div>${best.climb ? `<div style="opacity:.75">best ${fmt(best.climb)}</div>` : ''}`;
-    else if (lap.on || drift.on) h = `<div style="font-size:11px;letter-spacing:.08em;opacity:.8">RINGRADA</div>${lap.on ? `<div style="font:700 24px/1.1 system-ui,Arial">${fmt(t - lap.t0)}</div>` : ''}${drift.on ? `<div style="font:800 18px/1.2 system-ui,Arial;color:#ffd84a">DRIFT ${Math.round(drift.pts)}</div>` : ''}<div style="opacity:.75">${best.lap ? 'best lap ' + fmt(best.lap) : ''}${best.lap && best.drift ? ' · ' : ''}${best.drift ? 'best drift ' + best.drift : ''}</div>`;
+    if (climb.on) h = `<div style="font-size:11px;letter-spacing:.08em;opacity:.8">MÄKITÕUS · gate ${Math.min(climb.next + 1, C.gates.length)} / ${C.gates.length}</div><div style="font:700 26px/1.1 Barlow,system-ui,Arial">${fmt(t - climb.t0)}</div>${best.climb ? `<div style="opacity:.75">best ${fmt(best.climb)}</div>` : ''}`;
+    else if (lap.on || drift.on) h = `<div style="font-size:11px;letter-spacing:.08em;opacity:.8">RINGRADA</div>${lap.on ? `<div style="font:700 24px/1.1 Barlow,system-ui,Arial">${fmt(t - lap.t0)}</div>` : ''}${drift.on ? `<div style="font:800 18px/1.2 Barlow,system-ui,Arial;color:#ffd84a">DRIFT ${Math.round(drift.pts)}</div>` : ''}<div style="opacity:.75">${best.lap ? 'best lap ' + fmt(best.lap) : ''}${best.lap && best.drift ? ' · ' : ''}${best.drift ? 'best drift ' + best.drift : ''}</div>`;
     show(h);
   }
   return { update, reset, get best() { return best; }, get found() { return best.found; }, get state() { return { lap: { ...lap }, drift: { ...drift }, climb: { ...climb }, t }; } };
