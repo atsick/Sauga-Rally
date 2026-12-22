@@ -5,6 +5,7 @@ import { Mesher, splitByGrid } from './mesher.js';
 import { ADS, drawAd } from './adverts.js';
 import { human, randomLook, animateHumans, humanUniforms } from './people.js';
 import { figure, figureTex, figureNames } from './figures.js';
+import { createTartu } from './tartu.js';
 import { createHay, BALE, hayCredit } from './hay.js';
 import * as BARN from './models/barnold.js';
 import * as BRICK from './models/brickhouse.js';
@@ -321,6 +322,7 @@ export function createStageFx(world, scene) {
     else if (pr) roadSign(i, side, hw + 2.3, [[nw, 0.5, 2.0, pr]]);
   }
   if (shelters.length && (typeof __RALLY__ === 'undefined' || __RALLY__)) for (let k = 0; k < shelters.length; k += 3) libInstances(world.stage.shelters === 'busmodern' ? BUSMODERN : BUSSTOP, shelters.slice(k, k + 3), group); // (in threes along the road: the far ones are not drawn)
+  const lampRuns = []; // (step 115: a run over 450 m away is not drawn: a 10 cm post is a quarter of a pixel there)
   // (step 97, stage `streetLamps`: spacing m) the old cast-iron street lamp (his Sketchfab model) along a town stage, both sides in turn,
   // 1.6 m past the road edge, not on a side road's mouth or a bridge; a thin collider each (a post you can hit)
   if (world.stage.streetLamps && (typeof __RALLY__ === 'undefined' || __RALLY__)) {
@@ -333,7 +335,7 @@ export function createStageFx(world, scene) {
       lamps.push({ x, y: world.heightAt(x, z) - 0.05, z, rot: Math.atan2(-lx * side, -lz * side) });
       world.addWall(x - 0.12, z, x + 0.12, z, 0.14);
     }
-    for (let k = 0; k < lamps.length; k += 8) libInstances(LAMP, lamps.slice(k, k + 8), group); // (in runs of 8, ~300 m: only the runs in view are drawn)
+    for (let k = 0; k < lamps.length; k += 8) lampRuns.push(...libInstances(LAMP, lamps.slice(k, k + 8), group)); // (in runs of 8, ~300 m: only the runs in view are drawn)
   }
   // ---------- advert boards (stage note `ads`: [s, side, key], side +1 left / -1 right) ----------
   // Real ones stand well off the road, past the ditch, square to the oncoming traffic and turned a little towards the road so they can be
@@ -792,12 +794,14 @@ export function createStageFx(world, scene) {
       if (!h.lib) continue;
       if (h.lib.m === 'observatory') { obs.push({ x: h.x, y: h.y - 0.2, z: h.z, rot: h.lib.rot, s: 1.15 }); continue; } // (29.5 x 25.3 m model on the 38 x 25 m wing)
       if (h.lib.m === 'dome') { domes.push(h); continue; }
+      if (h.lib.m !== 'panel5') continue; // (step 115: tartu.js)
       const m = libCut(PANEL5, h.lib.L, 13.4, 0, h.lib.Ht, 2.4, 7.4);
       if (!byCut.has(m)) byCut.set(m, []);
       byCut.get(m).push({ x: h.x, y: h.y - 0.3, z: h.z, rot: h.lib.rot, s: [h.lib.D / PANEL5.H.size[0], 1, 1] });
     }
     for (const [m, items] of byCut) libInstances(m, items, group);
     if (obs.length) libInstances(OBSERVATORY, obs, group);
+    if (world.stage && world.stage.toome) for (const o of createTartu(world)) { group.add(o); landmarks.push(o); } // (step 115)
     // the small telescope domes of Tõravere (ETAK huts of ~30 m2): a white drum with a silver hemisphere and its dark slit, ONE mesh for all
     if (domes.length) {
       const parts = [];
@@ -917,5 +921,5 @@ export function createStageFx(world, scene) {
     const C = [P(0, -1, 0), P(1, -1, 0), P(1, 1, 0), P(0, 1, 0)];
     if (world.addWall) for (let k = 0; k < 4; k++) { const a = C[k], b = C[(k + 1) % 4]; world.addWall(a[0], a[2], b[0], b[2], 0.6); }
   }
-  return { group, startLights, crowdSpots, heroes, hay, landmarks, get furniture() { return furniture; }, update(dt, cx, cz, vx, vz) { if (hay && cx !== undefined) hay.update(cx, cz); if (cx !== undefined) for (const m of landmarks) m.visible = Math.hypot(m.position.x - cx, m.position.z - cz) < 700; uT.value += dt; hu.uTime.value += dt; if (cx !== undefined) hu.uCar.value.set(cx, 0, cz); if (vx !== undefined) hu.uCarV.value.set(vx, 0, vz); } };
+  return { group, startLights, crowdSpots, heroes, hay, landmarks, get furniture() { return furniture; }, update(dt, cx, cz, vx, vz) { if (hay && cx !== undefined) hay.update(cx, cz); if (cx !== undefined) for (const m of landmarks) m.visible = Math.hypot(m.position.x - cx, m.position.z - cz) < (m.userData.far || 700); if (cx !== undefined) for (const m of lampRuns) { const b = m.boundingSphere; m.visible = Math.hypot(b.center.x - cx, b.center.z - cz) < 450 + b.radius; } uT.value += dt; hu.uTime.value += dt; if (cx !== undefined) hu.uCar.value.set(cx, 0, cz); if (vx !== undefined) hu.uCarV.value.set(vx, 0, vz); } };
 }

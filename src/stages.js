@@ -2792,6 +2792,8 @@ const TARTU_STAGES = [
     paved: PAVED_TARTU6,        // (step 97) streets + pavements + squares + parking from ETAK (tools/stagegeo/streets.py): asphalt ground, no grass or trees
     pavedStyle: 'street',
     shelters: 'busmodern',      // (town stops: the modern glass shelter)
+    libAt: [[659185.6, 6474287.8, 'raekoda'], [659052.4, 6474400.9, 'ylikool'], [658819.4, 6474299.8, 'toomkirik'], [658797.0, 6474300.1, 'none']], // (step 115) the town's landmarks (tartu.js)
+    toome: [2451, 2586],        // (step 115) Kuradisild and Inglisild over Lossi tn
     streetLamps: 38,            // (step 97) the old cast-iron street lamp every ~38 m, both sides in turn
     halfW: 3.4,                 // ETAK widths: the streets 4-8 m, Riia 14-18 m
     startS: 5,
