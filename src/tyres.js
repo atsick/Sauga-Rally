@@ -51,7 +51,7 @@ export function createTyres(car, opts = {}) {
     const v = car.speed;
     for (let k = 0; k < 4; k++) {
       const t = T[k], w = W[k], d = v * dt;
-      if (w.grounded) t.wear = Math.min(TYRE.wearMax, t.wear + (d / 1000) * TYRE.wearPerKm[w.surf] * (1 + TYRE.slipWear * Math.max(0, (w.slip || 0) - 0.6)));
+      if (w.grounded) t.wear = Math.min(TYRE.wearMax, t.wear + (d / 1000) * TYRE.wearPerKm[w.surf] * (opts.wearK ? opts.wearK(w.surf) : 1) * (1 + TYRE.slipWear * Math.max(0, (w.slip || 0) - 0.6)));
       if (t.leak > 0 && t.air > 0) { t.air = Math.max(0, t.air - t.leak * dt); if (t.air === 0) { t.state = 'flat'; t.leak = 0; events.push({ type: 'flat', k }); } }
       if (t.state === 'flat') { t.flatM += d * (0.5 + 0.5 * Math.min(1, v / 25)); if (t.flatM > t.rimAt) { t.state = 'rim'; t.wear = TYRE.wearMax; events.push({ type: 'rim', k }); } }
     }

@@ -19,6 +19,7 @@ import { BUILD } from './version.js';
 import { RIVALS, rivalById, idealProfile, stageResults, rivalPos, hashStr, DIFFICULTY, bioOf, traitsOf, titleNotes, sweepGrip, sweepTime, sweepText, evoText } from './rivals.js';
 import { RALLIES, CHAMP_NAME, rallyIdOf, rallyById, rallyStages } from './rallies.js';
 import { rallyPoints, champTable } from './points.js';
+import { MAX_SETS, startSets, setsLeft, setFor, fitSet } from './tyresets.js';
 import { WX_NAMES, TYRES, tyreById, drawTyre, forecastText, makePlan, drawOutcome, wxLabel, WX_ICON, tyreScore, tyresFor, tyreForPlan } from './weather.js';
 
 const KEY = 'rally_stage_best_v1', NAME_KEY = 'rally_driver', EV_KEY = 'rally_event_v1', SAVE_KEY = 'rally_event_save_v1', EVBEST_KEY = 'rally_event_best_v1', CHAMP_KEY = 'rally_champ_v1';
@@ -201,6 +202,12 @@ export function createRally(o) {
   // ---------- (step 29) the service park's repairs: 30 minutes of service time; more = 10 s for each minute (or part) over ----------
   const RIVAL_SUIT = { ogier: 0x16181c, evans: 0x1b3d99, tanak: 0xc41d27, movanpera: 0xd8d4c8, meuville: 0x1d3f8f, zolberg: 0x9a2a2a, bajari: 0x2f6b3a, wourmaux: 0xf2c230, kirves: 0x2a4a7a, gatsuta: 0x6a3a5a, nerderidis: 0x8a5a2a };
   const BUDGET = 30 * 60, PART_NAMES = { hood: 'bonnet', trunk: 'boot lid', doorL: 'left door', doorR: 'right door', bumperF: 'front bumper', bumperR: 'rear bumper', mirrorL: 'left mirror', mirrorR: 'right mirror', lightL: 'left head lamp', lightR: 'right head lamp', glassF: 'windscreen', glassR: 'rear window', lightTL: 'left tail lamp', lightTR: 'right tail lamp', glassSL: 'left side window', glassSR: 'right side window', flapFL: 'mudflap FL', flapFR: 'mudflap FR', flapRL: 'mudflap RL', flapRR: 'mudflap RR' }; // (step 63: the last eight)
+  // (step 109) the rally's tyre sets (tyresets.js); a rally begun before they came starts with the set it has on
+  const tset = () => { if (!event.ts) event.ts = startSets(event.legs.length ? event.legs[event.legs.length - 1].tyre || tyre() : tyre()); return event.ts; };
+  const tyNow = () => (event.legs.length && o.getDamage ? o.getDamage().ty : null);
+  const canFit = (id) => !event || !event.legs.length || setFor(tset(), id, null).kind !== 'none';
+  // (step 110) NO SERVICE before every other stage on Hard and Expert: only a regroup (after SS1, SS3 and SS5), so tyres and repairs last two
+  const noSvc = (k) => !!event && (k === undefined ? event.next : k) % 2 === 1 && !!(DIFFICULTY[event.diff || 'normal'] || {}).pairs;
   const r30 = (v) => Math.max(60, Math.round(v / 30) * 30);
   // (step 32: about 2.5x cheaper than step 29: an ordinary stage's damage fits in the 30 minutes, a heavy one is about 70 % fixable)
   function repairItems(D) {
@@ -213,9 +220,9 @@ export function createRally(o) {
     // (step 37) tyres: a NEW SET (3:00; a new compound is always a new set, so it is on the list and chosen by itself), or one wheel's
     // tyre (1:00) for a puncture, a flat or a wheel on the rim when no new set is chosen
     if (D.ty) {
-      const comp = svcTyre0 !== null && tyre() !== svcTyre0, wmax = Math.max(...D.ty.map((t) => t.wear)), bad = D.ty.map((t, k) => (t.state !== 'ok' ? k : -1)).filter((k) => k >= 0);
+      const F = setFor(tset(), tyre(), D.ty), comp = F.kind === 'new' || F.kind === 'used', left = setsLeft(tset()), wmax = Math.max(...D.ty.map((t) => t.wear)), bad = D.ty.map((t, k) => (t.state !== 'ok' ? k : -1)).filter((k) => k >= 0);
       if (comp) svcSel.add('tyres');
-      if (comp || wmax > 0.08 || bad.length) it.push({ key: 'tyres', label: comp ? 'New tyres: ' + tyreById(tyre()).short + ' (set of 4)' : 'New tyres (set of 4) · worn ' + Math.round(100 * D.ty.reduce((a, t) => a + t.wear, 0) / 4) + ' %', sec: 180, v: comp ? 0.3 : Math.min(1, wmax), forced: comp });
+      if (comp || (left > 0 && (wmax > 0.08 || bad.length))) it.push({ key: 'tyres', label: comp ? (F.kind === 'used' ? 'Fit your used ' + tyreById(tyre()).short + ' set' : 'New set: ' + tyreById(tyre()).short) : 'New ' + tyreById(tyre()).short + ' set · these ' + Math.round(100 * D.ty.reduce((a, t) => a + t.wear, 0) / 4) + ' % worn', sec: 180, v: comp ? 0.3 : Math.min(1, wmax), forced: comp });
       if (!svcSel.has('tyres')) for (const k of bad) it.push({ key: 'tw' + k, label: 'Tyre ' + ['FL', 'FR', 'RL', 'RR'][k] + ' (' + (D.ty[k].state === 'rim' ? 'off the rim' : D.ty[k].state === 'flat' ? 'flat' : 'puncture') + ')', sec: 60, v: 0.9 });
     }
     if (ps.length) it.push({ key: 'parts', label: ps.length === 1 ? (D.parts[ps[0]] > 1 ? 'New ' : 'Refit ') + (PART_NAMES[ps[0]] || ps[0]) : ps.length + ' parts: ' + ps.map((p) => PART_NAMES[p] || p).join(', '), sec: ps.reduce((a, p) => a + (/^flap/.test(p) ? 15 : D.parts[p] > 1 ? 60 : 30), 0), v: Math.max(...ps.map((p) => (D.parts[p] > 1 ? 0.8 : 0.4))) });
@@ -229,14 +236,14 @@ export function createRally(o) {
     if (!o.getDamage) return null;
     const it = forceTyres(repairItems(o.getDamage())), used = it.filter((x) => svcSel.has(x.key)).reduce((a, x) => a + x.sec, 0);
     let left = BUDGET - used; const fits = [];
-    for (const x of it) if (!svcSel.has(x.key) && x.sec <= left) { fits.push(x); left -= x.sec; }
+    for (const x of it) if (!svcSel.has(x.key) && x.key !== 'tyres' && x.sec <= left) { fits.push(x); left -= x.sec; }
     return fits.length ? { fits, left: BUDGET - used } : null;
   }
   function svcTyreAdvice() {
     if (!event || !event.legs.length) return null;
     const P = event.next === stageIndex ? plan : nextPlan(), last = event.legs[event.legs.length - 1].wx, tar = event.next === stageIndex ? tarmacShare : tarmacOf(stages[event.next]);
     if (!last || last === P.start || tyre() !== svcTyre0) return null; // (the weather stays, or he chose the tyres himself)
-    let best = null, bs = -1; for (const T of tyreList()) { const v = tyreForPlan(T.id, P, tar); if (v > bs) { bs = v; best = T.id; } }
+    let best = null, bs = -1; for (const T of tyreList()) { if (!canFit(T.id)) continue; const v = tyreForPlan(T.id, P, tar); if (v > bs) { bs = v; best = T.id; } }
     return best && best !== tyre() && bs - tyreForPlan(tyre(), P, tar) > 0.02 ? { best, from: last, to: P.start } : null;
   }
   function askHtml() {
@@ -260,6 +267,7 @@ export function createRally(o) {
   const mmss = (v) => Math.floor(v / 60) + ':' + String(Math.round(v % 60)).padStart(2, '0');
   function repairHtml() {
     if (!event || !event.legs.length || !o.getDamage) return '';
+    if (noSvc()) { const it = repairItems(o.getDamage()).filter((x) => x.key !== 'tyres'); return `<div style="margin-top:10px;font-size:14px;line-height:1.45"><span style="font-size:13px;letter-spacing:.12em;color:#f2c14e">THE CAR AS IT IS</span><br>${it.length ? it.map((x) => `<span style="color:${x.v > 0.5 ? '#ff8a6a' : x.v > 0.2 ? '#f0b52e' : '#c8c4b8'}">&#9679;</span> ${x.label}`).join(' &nbsp; ') : 'No damage.'}<br><span style="opacity:.75">F on the stage still repairs everything for +60 s.</span></div>`; }
     if (svcFor !== event.next) { svcFor = event.next; svcSel = new Set(); svcSkip = {}; svcAsk = null; svcTyre0 = tyre(); }
     const it = forceTyres(repairItems(o.getDamage())), used = it.filter((x) => svcSel.has(x.key)).reduce((a, x) => a + x.sec, 0), over = Math.max(0, used - BUDGET);
     if (!it.length) return `<div style="margin-top:10px;font-size:14px"><span style="font-size:13px;letter-spacing:.12em;color:#f2c14e">REPAIRS · 30:00 SERVICE TIME</span> <span style="opacity:.8">· no damage: nothing to fix</span></div>`;
@@ -269,6 +277,7 @@ export function createRally(o) {
   }
   function applyService() { // (on the way out of the service park) the chosen repairs, the time penalty, the car's state into the event
     if (!event || !event.legs.length || !o.getDamage) return;
+    if (noSvc()) { event.cs = o.getDamage(); saveEvent(); return; } // (step 110)
     const D = o.getDamage(), it = forceTyres(repairItems(D)), used = it.filter((x) => svcSel.has(x.key)).reduce((a, x) => a + x.sec, 0);
     for (const x of it) if (svcSel.has(x.key)) {
       if (x.key[0] === 'w') D.w[+x.key[1]] = 0;
@@ -276,7 +285,7 @@ export function createRally(o) {
       else if (x.key === 'eng') D.eh = 1;
       else if (x.key[0] === 'f' && D.fl) D.fl = D.fl.filter((k) => 'f' + k !== x.key);
       else if (x.key === 'parts') D.parts = {};
-      else if (x.key === 'tyres' && D.ty) D.ty = D.ty.map(() => ({ wear: 0, air: 1, leak: 0, state: 'ok', flatM: 0, rimAt: 0 }));
+      else if (x.key === 'tyres' && D.ty) D.ty = fitSet(tset(), tyre(), D.ty, true) || D.ty.map(() => ({ wear: 0, air: 1, leak: 0, state: 'ok', flatM: 0, rimAt: 0 }));
       else if (x.key.startsWith('tw') && D.ty) D.ty[+x.key[2]] = { wear: 0, air: 1, leak: 0, state: 'ok', flatM: 0, rimAt: 0 };
     }
     o.setDamage(D); event.cs = D; event.svc = event.svc || []; event.svc[event.next] = Math.ceil(Math.max(0, used - BUDGET) / 60) * 10; saveEvent();
@@ -495,15 +504,23 @@ export function createRally(o) {
     const rows = winter ? [['Snow', (id) => tyreForPlan(id, WP.snow, 0.5)], ['Ice', (id) => tyreForPlan(id, WP.frozen, 0.5)], ['Slush', (id) => tyreForPlan(id, WP.slush, 0.5) / 1.03], ['Tarmac', (id) => tyreScore(id, 'dry', 1)]]
       : [['Dry gravel', (id) => tyreScore(id, 'dry', 0)], ['Dry tarmac', (id) => tyreScore(id, 'dry', 1)], ['Wet', (id) => tyreScore(id, 'wet', 0.5)], ['Snow', (id) => tyreScore(id, 'snow', 0.5)]];
     const shown = season() === 'summer' ? rows.slice(0, 3) : rows;
-    return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:5px">${tyreList().map((T) => btn(`data-tyre="${T.id}" data-pad`, T.id === sel, `<div style="display:flex;gap:8px;align-items:center"><img src="${drawTyre(T.id)}" width="36" height="27" style="border-radius:4px;border:2px solid ${T.col};flex:none">
-      <div style="flex:1;min-width:0"><b style="font-size:14.5px;white-space:nowrap">${T.name}</b> <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${T.col};margin-left:2px"></span>
+    return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:5px">${tyreList().map((T) => btn(`data-tyre="${T.id}" data-pad${canFit(T.id) ? '' : ' disabled'}`, T.id === sel, `<div style="display:flex;gap:8px;align-items:center${canFit(T.id) ? '' : ';opacity:.4'}"><img src="${drawTyre(T.id)}" width="36" height="27" style="border-radius:4px;border:2px solid ${T.col};flex:none">
+      <div style="flex:1;min-width:0"><b style="font-size:14.5px;white-space:nowrap">${T.name}</b> <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${T.col};margin-left:2px"></span>${setNote(T.id)}
       <div style="display:grid;grid-template-columns:auto auto auto auto;justify-content:start;gap:0 5px;margin-top:1px;font-size:13px">${shown.map(([n, f]) => `<span style="${td}">${n}</span><span style="white-space:nowrap;font-size:14px">${dots(f(T.id))}</span>`).join('')}</div></div></div>`)).join('')}</div>`;
   }
+  function setNote(id) { // (step 109) on a tyre card in a rally: which set that would be
+    if (!event || !event.legs.length) return '';
+    const F = setFor(tset(), id, tyNow()), w = Math.round(100 * F.wear) + ' % worn';
+    return `<span style="float:right;font-size:13px;color:${F.kind === 'new' ? '#9fc7ff' : F.kind === 'none' ? '#ff8a6a' : F.wear > 0.8 ? '#ff8a6a' : '#7fe08a'}">${F.kind === 'on' ? 'on the car · ' + w : F.kind === 'used' ? 'your set · ' + w : F.kind === 'new' ? 'new set' : 'no set left'}</span>`;
+  }
+  const setsHtml = () => { const n = event.legs.length ? tset().list.length : 1; return `<span style="float:right;letter-spacing:0;color:#fff;opacity:.85">sets for the rally: ${'\u25a0'.repeat(n)}<span style="opacity:.35">${'\u25a0'.repeat(MAX_SETS - n)}</span> ${n} of ${MAX_SETS} used</span>`; };
   const TYRE_HEAD = `<div style="font-size:13px;letter-spacing:.12em;color:#9fc7ff;margin-top:9px">TYRES · ${KBD('&larr;')} ${KBD('&rarr;')} ${KBD('&uarr;')} ${KBD('&darr;')} or click</div>`;
   const tyreChip = (id) => { const T = tyreById(id); return `<span style="white-space:nowrap"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${T.col};margin-right:4px"></span>${T.name}</span>`; };
-  function stepTyre(dir) { const TL = tyreList(), k = Math.max(0, TL.findIndex((T) => T.id === tyre())); setTyre(TL[(k + dir + TL.length * 2) % TL.length].id); if (event && page === 'service') { event.tyre = tyre(); saveEvent(); } showMenu(); drawWx(); }
+  function stepTyre(dir) { const TL = tyreList(); let k = Math.max(0, TL.findIndex((T) => T.id === tyre())); for (let q = 0; q < TL.length; q++) { k = (k + dir + TL.length * 2) % TL.length; if (canFit(TL[k].id)) break; } setTyre(TL[k].id); if (event && page === 'service') { event.tyre = tyre(); saveEvent(); } showMenu(); drawWx(); }
   // the next stage's forecast in a rally, made once at the service park and handed to the next page load in the event (main.js reads it)
-  const nextPlan = () => { if (!event.wx || event.wxFor !== event.next) { event.wx = makePlan({ season: event.season }); event.wxFor = event.next; saveEvent(); } return event.wx; };
+  // (step 110: and the one after it when there is no service between them: event.wx2, for the stage event.wx2For)
+  const nextPlan = () => { if (!event.wx || event.wxFor !== event.next) { event.wx = event.wx2 && event.wx2For === event.next ? event.wx2 : makePlan({ season: event.season }); event.wxFor = event.next; saveEvent(); } return event.wx; };
+  const planAfter = () => { const k = event.next + 1; if (k >= stages.length || !noSvc(k)) return null; if (!event.wx2 || event.wx2For !== k) { event.wx2 = makePlan({ season: event.season }); event.wx2For = k; saveEvent(); } return event.wx2; };
   // (28 Nov, step 26) the season of the rally, chosen on the rally page: summer (sun, cloud, rain) or winter (each stage snow, frozen or a thaw)
   // (step 43) the difficulty: chosen on the rally page with the season (kept in the event), and used for a single stage too
   let diffSel = 'normal'; try { const d0 = localStorage.getItem('rally_diff'); if (DIFFICULTY[d0]) diffSel = d0; } catch (e) { /* private mode */ }
@@ -586,7 +603,7 @@ export function createRally(o) {
         return btn(`data-rally="${k}"`, k === ralSel, `<div style="padding:4px 4px 6px"><div style="font:700 29px/1.05 ${COND}">${R.name}</div><div style="opacity:.8;margin-top:2px">${R.place} · ${S.length} stages · ${km.toFixed(0)} km · ${Math.round(gr * 100)} % gravel</div>
           <div style="margin:10px 0 11px;display:grid;gap:3px">${S.map((x) => `<div style="display:flex;gap:9px;font-size:14.5px"><b style="font:700 16px/1.35 ${COND};color:#f2c14e;width:30px">${x.short}</b><span style="flex:1">${x.name}</span><span style="opacity:.7">${(x.km || 0).toFixed(1)} km</span></div>`).join('')}</div>
           <div style="border-top:1px solid #33404f;padding-top:8px;font-size:14.5px">${wait ? '<b style="color:#f2c14e">Under way</b>: Continue is in the main menu' : p ? `Last result: <b>${p.pos ? 'P' + p.pos : 'out'}</b> · <b style="color:#f2c14e">${p.total} points</b>` : '<span style="opacity:.75">Not driven yet</span>'}</div></div>`); };
-      h = head('RALLY') + H1('Choose the rally') + `<div style="opacity:.8;margin-top:2px">One car for all six stages, a service park before each one. Points count for the championship.</div>
+      h = head('RALLY') + H1('Choose the rally') + `<div style="opacity:.8;margin-top:2px">One car and three sets of tyres for all six stages. Points count for the championship.</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">${RALLIES.map(card).join('')}</div>`
         + footer(any ? `Championship: <b>you are P${mp + 1}</b> with <b style="color:#f2c14e">${T[mp].total}</b> points${mp ? ` · leader ${esc(T[0].name)} ${T[0].total}` : ''}` : 'Championship: no rally finished yet', second('data-champ', 'Championship table'), primary('data-startrally', `${RALLIES[ralSel].name} ${KBD('Enter', true)}`))
         + (sv ? `<div style="margin-top:8px;font-size:14px;opacity:.8">You have a rally under way. It is kept until you choose the season of a new one.</div>` : '');
@@ -639,11 +656,14 @@ export function createRally(o) {
       // (28 Nov, step 26) the order: the next stage in one line, its forecast, the tyres, the buttons: all of it on screen without scrolling;
       // the rally times, the map and the stage description underneath
       if (season() === 'summer' && tyre() === 'snow') { setTyre('gravel'); event.tyre = 'gravel'; saveEvent(); }
-      h = head(`${RALLY_NAME.toUpperCase()} · SERVICE PARK${season() === 'winter' ? ' · WINTER' : ''}`) + stepsHtml()
+      const ns = noSvc(), P2 = planAfter(), S2 = stages[event.next + 1];
+      h = head(`${RALLY_NAME.toUpperCase()} · ${ns ? 'REGROUP · NO SERVICE' : 'SERVICE PARK'}${season() === 'winter' ? ' · WINTER' : ''}`) + stepsHtml()
         + `<div><span style="font-size:13px;letter-spacing:.12em;color:#f2c14e">NEXT </span><b style="font-size:19px">${nx.short} ${nx.name}</b> <span style="opacity:.8;font-size:14px">· ${nx.km ? nx.km.toFixed(2) + ' km · ' : ''}${surfMix(nx)} · ${event.legs.length ? `rally <b style="color:#f2c14e">${fmt(evTotal())}</b> · <b style="color:#fff">P${totalsAfter(event.legs.length).findIndex((r) => r.me) + 1}</b> of ${totalsAfter(event.legs.length).filter((r) => !r.dnf).length}` : 'record ' + recLine(nx)}</span></div>`
-        + forecastHtml(here ? plan : nextPlan(), nx, here ? tarmacShare : tarmacOf(nx)) + TYRE_HEAD + tyresHtml(tyre()) + sparesHtml() + repairHtml() + askHtml()
+        + forecastHtml(here ? plan : nextPlan(), nx, here ? tarmacShare : tarmacOf(nx))
+        + (P2 ? `<div style="display:flex;gap:10px;align-items:center;background:#2a2412;border:1px solid #6b5a24;border-radius:9px;padding:4px 12px;margin-top:5px;font-size:14px"><span style="font-size:22px;line-height:1;white-space:nowrap">${WX_ICON[P2.start]}${P2.alt ? ` <span style="font-size:15px;opacity:.75">&rarr; ${WX_ICON[P2.alt]} ${Math.round(P2.p * 100)} %</span>` : ''}</span><span><b>Then ${S2.short} ${S2.name}, with no service before it.</b> ${wxLabel(P2.start, P2.rainK)} · ${surfMix(S2)} · ${(S2.km || 0).toFixed(1)} km</span></div>` : '')
+        + (ns ? `<div style="margin-top:9px;font-size:14.5px">On the car: <b>${tyreChip(tyre())}</b>${tyNow() ? ' · ' + Math.round(100 * setFor(tset(), tyre(), tyNow()).wear) + ' % worn' : ''} · <b>${spares()}</b> spare wheel${spares() === 1 ? '' : 's'}. ${event.next + 1 < stages.length ? `The next service is after ${nx.short}.` : 'This is the last stage.'}</div>` : TYRE_HEAD.replace('</div>', setsHtml() + '</div>') + tyresHtml(tyre()) + sparesHtml()) + repairHtml() + askHtml()
         + footer('', SETUP_BTN(), MAP_BTN, primary('data-next', `To the start of ${nx.short} ${KBD('Enter', true)}`))
-        + hint(`${KBD('&larr;')} ${KBD('&rarr;')} ${KBD('&uarr;')} ${KBD('&darr;')} tyres &nbsp; ${KBD('0')}-${KBD('2')} spare wheels`)
+        + (ns ? '' : hint(`${KBD('&larr;')} ${KBD('&rarr;')} ${KBD('&uarr;')} ${KBD('&darr;')} tyres &nbsp; ${KBD('0')}-${KBD('2')} spare wheels`))
 ;
       // (step 38) the details in the dock: the next stage's map, the rally standings, the stage times
       dk = [mapView(nx), event.legs.length ? [`Standings after ${stages[event.legs.length - 1].short}`, classMini(totalsAfter(event.legs.length))
@@ -703,10 +723,11 @@ export function createRally(o) {
     toStage(k, 'car'); // (another stage is another map: reload)
   }
   function serviceGo() { if (!event) return;
-    if (page === 'service' && event.legs.length) { // (step 32: the questions, once each per service)
+    if (page === 'service' && event.legs.length && !noSvc()) { // (step 32: the questions, once each per service)
       if (!svcSkip.fix && svcFixLeft()) { svcAsk = 'fix'; showMenu(); return; }
       if (!svcSkip.tyre && svcTyreAdvice()) { svcAsk = 'tyre'; showMenu(); return; }
     }
+    if (!event.legs.length) { event.ts = startSets(tyre()); saveEvent(); }
     applyService(); if (event.next === stageIndex) go('grid'); else nextStage(); } // (before SS1 the stage is here already)
   // (3 Dec, step 62) FREE DRIVE from the main menu: choose a stage and a car, then straight into the free drive (no countdown, no clock);
   // Backspace or the finish ends it (back to the stage list). The flag lives in sessionStorage, over the reload to another stage.
@@ -735,7 +756,7 @@ export function createRally(o) {
     else if (b.dataset.res !== undefined) { resView = ['champ', 'stage', 'rally'][+b.dataset.res]; showMenu(); }
     else if (b.dataset.main) { sel = MAIN.findIndex((x) => x[0] === b.dataset.main); mainPick(b.dataset.main); }
     else if (b.dataset.car) { if (!(event && event.car)) { setCar(b.dataset.car); showMenu(); } }
-    else if (b.dataset.tyre) { setTyre(b.dataset.tyre); if (event && page === 'service') { event.tyre = tyre(); saveEvent(); } showMenu(); drawWx(); }
+    else if (b.dataset.tyre) { if (!canFit(b.dataset.tyre)) return; setTyre(b.dataset.tyre); if (event && page === 'service') { event.tyre = tyre(); saveEvent(); } showMenu(); drawWx(); }
     else if (b.dataset.tyres !== undefined) { if (event) go('service'); else go('tyres'); }
     else if (b.dataset.gocar !== undefined) { if (page === 'rally' && event) chooseSeason(seasonSel); else go('car'); }
     else if (b.dataset.diff) setDiff(b.dataset.diff);
@@ -746,7 +767,7 @@ export function createRally(o) {
     else if (b.dataset.view !== undefined) { viewStage = Number(b.dataset.view); showMenu(); }
     else if (b.dataset.spares !== undefined) { setSpares(+b.dataset.spares); showMenu(); drawWx(); }
     else if (b.dataset.fix) { if (svcSel.has(b.dataset.fix)) svcSel.delete(b.dataset.fix); else svcSel.add(b.dataset.fix); showMenu(); }
-    else if (b.dataset.fixall !== undefined) { for (const x of repairItems(o.getDamage())) svcSel.add(x.key); showMenu(); }
+    else if (b.dataset.fixall !== undefined) { for (const x of repairItems(o.getDamage())) if (x.key !== 'tyres' || x.forced) svcSel.add(x.key); showMenu(); } // (step 109: a new set is always his own choice: there are three)
     else if (b.dataset.fixnone !== undefined) { svcSel.clear(); showMenu(); }
     else if (b.dataset.ask) askDo(b.dataset.ask);
     else if (b.dataset.next !== undefined) serviceGo();
@@ -1147,6 +1168,7 @@ export function createRally(o) {
       if (page === 'service' && svcAsk) { if (enter) askDo(svcAsk === 'fix' ? 'fixgo' : 'tyrego'); else if (code === 'Backspace' || code === 'Escape') askDo('back'); return true; } // (the question box)
       if (code === 'Backspace') { if (event && !event.legs.length) go(page === 'grid' ? 'service' : 'car'); else leaveRally(); return true; }
       if (enter) { if (page === 'service') serviceGo(); else startStage(); return true; }
+      if (page === 'service' && noSvc()) return arrows || code === 'KeyV' || /^(Digit|Numpad)/.test(code); // (step 110)
       if (page === 'service' && arrows) { stepTyre(left ? -1 : right ? 1 : up ? -2 : 2); return true; } // (the tyres for the next stage)
       if (page === 'service' && /^(Digit|Numpad)[012]$/.test(code)) { setSpares(+code.slice(-1)); showMenu(); drawWx(); return true; } // (step 37: the spare wheels)
       return arrows || code === 'KeyV'; // (the car cannot be changed during a rally; Esc, M and the rest still work)

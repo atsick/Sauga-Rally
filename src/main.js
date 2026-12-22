@@ -10,7 +10,7 @@ import { createGhost } from './ghost.js';
 import { createCoDriver } from './codriver.js';
 import * as CODRIVER_DATA from './codriver_data.js';
 const CODRIVER = __RALLY__ ? CODRIVER_DATA : null; // (left out of the open-world build)
-import { makePlan, tyreGrip, tyreById, wxLabel, WINTER } from './weather.js';
+import { makePlan, wearK, tyreGrip, tyreById, wxLabel, WINTER } from './weather.js';
 import { createHud } from './hud.js';
 import { createFx } from './fx.js';
 import { createAudio } from './audio.js';
@@ -985,7 +985,7 @@ let rally = null; // (made in start(), once everything it uses exists)
 // (step 29) the car's damage as plain data (a rally carries it from stage to stage; the service park fixes what is chosen)
 // (step 36) `bw` = bodywork-only damage (dents from small stones, stagecare.js): it costs service time but does not change how the car drives
 // (step 37) the tyres and wheels (tyres.js): wear, punctures, flats, the rim, the spare wheels and the roadside wheel change
-const tyres = RALLY ? createTyres(car) : null;
+const tyres = RALLY ? createTyres(car, { wearK: (surf) => wearK(tyreId, surf, roadWet, snowRoad) }) : null;
 car.tyreInfo = tyres; // (hud.js shows them in the damage panel)
 const care = RALLY ? createStageCare(car, world, tyres) : null;
 const breakage = RALLY ? createBreakage(car) : null; // (step 63: tail lamps, side windows, mudflaps)

@@ -104,8 +104,8 @@ export function idealProfile(world, startS, finishS) {
 export const DIFFICULTY = {
   easy: { name: 'Easy', k: 1.25, add: 0.07, floor: 1.04, d: 'The crews take it steady: a clean run wins' },
   normal: { name: 'Normal', k: 1, add: 0, floor: 1.02, d: 'A real fight: as the rally has always been' },
-  hard: { name: 'Hard', k: 0.8, add: -0.03, floor: 1.01, d: 'Every crew pushes: small mistakes cost places' },
-  expert: { name: 'Expert', k: 0.65, add: -0.05, floor: 0.995, d: 'The leaders drive the ideal line: perfect stages only' },
+  hard: { name: 'Hard', k: 0.8, add: -0.03, floor: 1.01, pairs: true, d: 'Every crew pushes; service only after SS2 and SS4' },
+  expert: { name: 'Expert', k: 0.65, add: -0.05, floor: 0.995, pairs: true, d: 'The leaders drive the ideal line; service only after SS2 and SS4' },
 };
 export const diffOf = (id) => DIFFICULTY[id] || DIFFICULTY.normal;
 export function stageResults(seed, ideal, gravel, wx, out, diff) {

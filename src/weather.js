@@ -25,7 +25,7 @@ export const isWinter = (kind) => !!WINTER[kind];
 export const TYRES = [
   { id: 'gravel', name: 'Gravel hard', short: 'Gravel', tread: 1, col: '#f2c230', desc: 'Block tread. Best on dry gravel, a little loose on tarmac' },
   { id: 'soft', name: 'Wet / mud soft', short: 'Soft', tread: 2, col: '#3d8ee8', desc: 'Deep chunky tread. Best in the rain on any road, soft in the dry' },
-  { id: 'slick', name: 'Tarmac slick', short: 'Slick', tread: 0, col: '#e0402e', desc: 'No tread. Best on dry tarmac, slides on gravel and in the wet' },
+  { id: 'slick', name: 'Tarmac slick', short: 'Slick', tread: 0, col: '#e0402e', desc: 'No tread. Much the best on dry tarmac, slides on gravel and in the wet' },
   { id: 'snow', name: 'Studded snow', short: 'Studs', tread: 3, col: '#f0f0f0', desc: 'Narrow blocks with steel studs. The only tyre for snow' },
 ];
 export const tyreById = (id) => TYRES.find((t) => t.id === id) || TYRES[0];
@@ -33,10 +33,13 @@ export const tyreById = (id) => TYRES.find((t) => t.id === id) || TYRES[0];
 // grip multipliers [on gravel / dirt / grass / mud, on tarmac] per condition. Dry gravel tyre on gravel and slick on dry tarmac = 1.
 // Wet blends in with the road wetness (full at 0.45). Snow sits on top of the snow base grip (main.js: WEATHER.wet = 1 in snow).
 const GRIP = {
-  dry: { gravel: [1.0, 0.92], soft: [0.95, 0.88], slick: [0.86, 1.0], snow: [0.9, 0.86] },
+  dry: { gravel: [1.0, 0.92], soft: [0.95, 0.88], slick: [0.86, 1.08], snow: [0.9, 0.86] }, // (step 109: slicks 1.0 -> 1.08 on dry tarmac, so they pay there; the gravel tyre is as it was)
   wet: { gravel: [1.0, 0.92], soft: [1.08, 1.08], slick: [0.84, 0.92], snow: [0.93, 0.88] },
   snow: { gravel: [0.84, 0.82], soft: [0.88, 0.86], slick: [0.78, 0.76], snow: [1.0, 0.98] },
 };
+// (step 109) how much faster a compound wears off its own ground: [on tarmac, on anything loose] x the wear of tyres.js; wet = the road's wetness
+const WEARK = { gravel: [1, 1], soft: [1.7, 1.2], slick: [1, 1.8], snow: [1.9, 1.3] };
+export const wearK = (id, surf, wet, snowy) => { const k = (WEARK[id] || WEARK.gravel)[surf === 0 ? 0 : 1]; return (id === 'soft' && wet > 0.2) || (id === 'snow' && snowy > 0) ? 1 : k; };
 // (28 Nov) the tyres allowed in a season (summer: no studs)
 export const tyresFor = (season) => (season === 'summer' ? TYRES.filter((t) => t.id !== 'snow') : TYRES);
 const GK = { Tarmac: 1, Gravel: 1, Dirt: 1, Grass: 1, Mud: 1 };

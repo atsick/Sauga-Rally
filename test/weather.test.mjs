@@ -6,7 +6,7 @@ import { tireForce, SURF_PARAMS, WEATHER } from '../src/tire.js';
 
 test('tyre grip: right tyre in the dry is exactly 1, wrong ones a bit less but never hugely', () => {
   let g = tyreGrip('gravel', false, 0); assert.equal(g.Gravel, 1); assert.equal(g.Dirt, 1);
-  g = tyreGrip('slick', false, 0); assert.equal(g.Tarmac, 1);
+  g = tyreGrip('slick', false, 0); assert.equal(g.Tarmac, 1.08); // (step 109: slicks pay on dry tarmac)
   for (const T of TYRES) for (const sn of [false, true]) for (const w of [0, 0.3, 0.6, 1]) {
     const k = tyreGrip(T.id, sn, w);
     for (const v of Object.values(k)) assert.ok(v >= 0.75 && v <= 1.1, T.id + ' ' + v);
@@ -61,5 +61,5 @@ test('seasons: summer without snow or studs; winter snow / frozen / slush and th
   const best = (kind) => { const p = { start: kind, rainK: 0.7 }; return W.TYRES.map((t) => [t.id, W.tyreForPlan(t.id, p, 0.5)]).sort((a, b) => b[1] - a[1])[0][0]; };
   assert.equal(best('snow'), 'snow'); assert.equal(best('frozen'), 'snow'); assert.equal(best('slush'), 'soft');
   // full snow as before (bit for bit), no snow = the old dry / wet grip
-  const a = W.tyreGrip('gravel', true, 0).Gravel, b = W.tyreGrip('gravel', 1, 0).Gravel; assert.equal(a, b); assert.equal(W.tyreGrip('slick', 0, 0).Tarmac, 1);
+  const a = W.tyreGrip('gravel', true, 0).Gravel, b = W.tyreGrip('gravel', 1, 0).Gravel; assert.equal(a, b); assert.equal(W.tyreGrip('slick', 0, 0).Tarmac, 1.08);
 });
