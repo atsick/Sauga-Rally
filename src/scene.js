@@ -7,7 +7,7 @@ import { SURF } from './world.js';
 import { hash2 } from './noise.js';
 import { createFoliage, foliageFill } from './foliage.js';
 import { createHouses } from './houses.js';
-import { makeDetailTexture, makeRoadTextures, makeGrassTexture, ROAD_TILE, ROAD_WIDTH_FACTOR } from './textures.js';
+import { makeDetailTexture, makeRoadTextures, makeStoneTextures, makeGrassTexture, ROAD_TILE, ROAD_WIDTH_FACTOR } from './textures.js';
 import { FLAGS, MIRROR_LAYER } from './flags.js';
 import { createPlaces } from './places.js';
 import { splitByGrid } from './mesher.js';
@@ -64,6 +64,19 @@ const GROUND_DETAIL = `{
   float moss = smoothstep(0.38, 0.62, b.g * 0.6 + a.g * 0.4);
   vec3 floorCol = mix(vec3(0.20, 0.135, 0.075), vec3(0.075, 0.15, 0.05), moss) * (0.55 + 0.9 * g1.g);
   diffuseColor.rgb = mix(diffuseColor.rgb, floorCol, vMask.y * 0.62);
+}`;
+// (step 121) a town's ground (stage pavedStyle 'street'): vMask.x 2 = asphalt pavement, 3 = stone paving, instead of the grass blades it used to get there
+const PAVE_DETAIL = `{
+  float pv = smoothstep(1.15, 1.7, vMask.x), st = smoothstep(2.2, 2.7, vMask.x);
+  if (pv > 0.001) {
+    vec2 p = vWPos.xz; float a = texture2D(detailMap, p * 0.31).r, b = texture2D(detailMap, p * 0.047).g, d = length(vViewPosition);
+    vec3 c = vColor.rgb * (0.8 + 0.4 * b) * (0.88 + 0.24 * a);
+    vec2 q = vec2(p.x * 0.94 + p.y * 0.34, p.y * 0.94 - p.x * 0.34) / vec2(0.42, 0.21); q.x += 0.5 * mod(floor(q.y), 2.0);
+    vec2 f = min(fract(q), 1.0 - fract(q)) * vec2(0.42, 0.21), w = fwidth(p) + 0.004; vec2 id = floor(q);
+    float jt = 1.0 - smoothstep(0.004, 0.012 + w.x + w.y, min(f.x, f.y)), nr = 1.0 - smoothstep(14.0, 42.0, d);
+    c *= 1.0 + st * nr * (0.2 * (fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5) - 0.5) - 0.4 * jt);
+    diffuseColor.rgb = mix(diffuseColor.rgb, c, pv);
+  }
 }`;
 const ROAD_DETAIL = `{
   vec2 p = vWPos.xz;
@@ -365,7 +378,7 @@ export function createScene(world, renderer) {
   };
   function puddleAt(x, z, w) { const pn = texel(x * 0.085 + 0.13, z * 0.085 + 0.58, 1) * 0.55 + texel(x * 0.19 + 0.7, z * 0.19 + 0.3, 0) * 0.45, lo = 0.71 - 0.07 * w; return smooth((pn - lo) / 0.06) * Math.min(1, w * 1.5); }
   const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
-  injectDetail(terrainMat, detailTex, 'ground', GROUND_DETAIL); terrainMat.name = 'terrain';
+  injectDetail(terrainMat, detailTex, 'ground', GROUND_DETAIL + (world.stage && (world.stage.pavedStyle === 'street' || world.stage.yards) ? PAVE_DETAIL : '')); terrainMat.name = 'terrain';
   const propMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
   injectDetail(propMat, detailTex, 'prop', PROP_DETAIL); propMat.name = 'prop';
   const roadMats = {};
@@ -373,6 +386,14 @@ export function createScene(world, renderer) {
     const t = makeRoadTextures(k, !!world.stage);
     roadMats[k] = new THREE.MeshStandardMaterial({ map: t.map, roughnessMap: t.orm, bumpMap: t.orm, bumpScale: k === 'tarmac' ? 1.2 : k === 'gravel' ? 3.0 : 2.5, roughness: 1.0, metalness: 0, alphaTest: 0.5, alphaToCoverage: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     injectDetail(roadMats[k], detailTex, 'road', ROAD_DETAIL, k === 'tarmac'); roadMats[k].name = 'road';
+  }
+
+  // (step 121) stage note `cobbles` [[s0, s1, 'cobble' | 'setts'], ...]: those stretches of asphalt are drawn as stone (the car drives them as asphalt)
+  const COB = (world.stage && world.stage.cobbles) || [], cobAt = (s) => { for (const c of COB) if (s >= c[0] && s < c[1]) return c[2]; return null; };
+  for (const k of new Set(COB.map((c) => c[2]))) {
+    const t = makeStoneTextures(k, 2 * world.halfW * ROAD_WIDTH_FACTOR);
+    roadMats[k] = new THREE.MeshStandardMaterial({ map: t.map, roughnessMap: t.orm, bumpMap: t.orm, bumpScale: k === 'cobble' ? 3.2 : 1.2, roughness: 1.0, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    injectDetail(roadMats[k], detailTex, 'road', ROAD_DETAIL, true); roadMats[k].name = 'road';
   }
 
   // ---------- terrain colour ----------
@@ -385,6 +406,7 @@ export function createScene(world, renderer) {
   function coverColor(x, z, cv, ny) {
     const n = N.n2(x / 37 + 5, z / 37 - 9) * 0.5 + 0.5;
     if (cv === 1) { // a crop field: one crop per field patch (the colour follows 90 m cells along the field), the rows in it from the shader
+      const cp = world.cropAt ? world.cropAt(x, z) : -1; if (cp >= 0) return [mix(FIELD[cp], GRASS_B, 0.12 * n), 0.85]; // (step 121) the real fields and what grew there on the aerial photo
       const hh = hash2(Math.floor((x * 0.9 + z * 0.43) / 90), Math.floor((-x * 0.43 + z * 0.9) / 90), 5);
       return [mix(FIELD[Math.floor(hh * 7) % FIELD.length], GRASS_B, 0.1 * n), 0.85];
     }
@@ -394,10 +416,14 @@ export function createScene(world, renderer) {
     if (cv === 7) return [mix(WET, HAY, 0.3 * n), 0];
     return [mix(mix(GRASS_A, GRASS_B, n), HAY, smooth((N.n2(x / 130 + 40, z / 130 + 10) - 0.15) / 0.4) * 0.55), 0];
   }
-  const STREET = !!(world.stage && world.stage.pavedStyle === 'street'), STREET_C = lin(0x82849b) /* (step 100: bluer: the ground's own texture is warm, the pavements came out as dirty grass) */;
-  const PAVED_C = lin(0x8d8b86), SAND_C = [lin(0xc9b48a), lin(0xa58f68)];
+  const YARD = !!(world.stage && world.stage.yards && world.yardAt);
+  const STREET = !!(world.stage && world.stage.pavedStyle === 'street'), STREET_C = lin(0x7d7d7e) /* (step 121: plain grey, PAVE_DETAIL draws it) */;
+  const STONE_C = lin(0x9c9087), PAVED_C = lin(0x8d8b86), SAND_C = [lin(0xc9b48a), lin(0xa58f68)], GRAVEL_C = lin(0x978c7c);
   function terrainColor(x, z, ny, mud, forest) {
-    if (world.pavedAt && world.pavedAt(x, z)) return STREET ? [STREET_C[0], STREET_C[1], STREET_C[2], 0] : [PAVED_C[0], PAVED_C[1], PAVED_C[2], 0]; // (step 97: a town's pavements and squares, asphalt grey) // (step 92) the runway's concrete (the slabs on top: stagefx.js)
+    if (STREET && world.stoneAt && world.stoneAt(x, z)) return [STONE_C[0], STONE_C[1], STONE_C[2], 3]; // (step 121: squares and stone streets)
+    if (YARD && world.yardAt(x, z)) { const k = world.courtAt(x, z), c = k >= 0 ? lin(k) : STREET_C; return [c[0], c[1], c[2], 2]; }
+    if (world.pavedAt && world.pavedAt(x, z)) return STREET ? [STREET_C[0], STREET_C[1], STREET_C[2], 2] : [PAVED_C[0], PAVED_C[1], PAVED_C[2], 0]; // (step 97: a town's pavements and squares, asphalt grey) // (step 92) the runway's concrete (the slabs on top: stagefx.js)
+    if (STREET && world.sandAt && world.sandAt(x, z)) return [GRAVEL_C[0], GRAVEL_C[1], GRAVEL_C[2], 2]; // (step 121: gravel yards: no grass blades)
     if (world.sandAt && world.sandAt(x, z)) { const c = SAND_C[(Math.floor(x * 0.3) + Math.floor(z * 0.37)) & 1]; return [c[0], c[1], c[2], 0]; } // its sand and gravel heaps
     let fieldAmt = 0;
     let c = mix(GRASS_A, GRASS_B, N.n2(x / 37 + 5, z / 37 - 9) * 0.5 + 0.5);
@@ -712,7 +738,7 @@ export function createScene(world, renderer) {
     const kindOf = (s) => ({ [SURF.TARMAC]: 'tarmac', [SURF.GRAVEL]: 'gravel', [SURF.DIRT]: 'dirt', [SURF.MUD]: 'mud' }[world.roadSurfAt(s)]);
     let start = 0;
     const flush = (a, b) => { // samples a..b inclusive (b may equal M, meaning sample 0)
-      const kind = kindOf(((a + b) / 2) * DS);
+      const kind = cobAt(((a + b) / 2) * DS) || kindOf(((a + b) / 2) * DS);
       const cnt = b - a + 1;
       // (20 Nov) gravel and dirt stretches of a stage have a crown: a third row of vertices down the middle, raised by world.crownA
       const cr = world.crownA && (kind === 'gravel' || kind === 'dirt') ? world.crownA : null, V = cr ? 3 : 2;
@@ -754,7 +780,7 @@ export function createScene(world, renderer) {
     for (let i = 1; i <= END; i++) {
       // (step 72) a long stretch of one surface is cut every ~1.2 km, so only the pieces in view are drawn (a 28 km stage drew
       // 17 km of asphalt ribbon wherever it was: 40k triangles for the road alone)
-      if (i === END || i - start >= 400 || world.roadSurfAt(i * DS + DS * 0.5) !== world.roadSurfAt(start * DS + DS * 0.5)) {
+      if (i === END || i - start >= 400 || world.roadSurfAt(i * DS + DS * 0.5) !== world.roadSurfAt(start * DS + DS * 0.5) || (COB.length && cobAt(i * DS + DS * 0.5) !== cobAt(start * DS + DS * 0.5))) {
         flush(start, i);
         start = i;
       }
@@ -1029,7 +1055,7 @@ export function createScene(world, renderer) {
     fog.near = Q.drawDist * 0.1 * (1 - 0.65 * fogK) * (1 - 0.92 * mist); fog.far = Q.drawDist * 1.05 * (1 - 0.5 * fogK) * (1 - 0.8 * mist);
     const lm = 1 - 0.18 * wet;
     foliage.leafMat.color.setScalar(lm); foliage.grassMat.color.setScalar(lm); foliage.barkMat.color.setScalar(1 - 0.25 * wet); foliage.setTint(lm, 1 - 0.25 * wet);
-    for (const k in roadMats) roadMats[k].bumpScale = (k === 'tarmac' ? 1.2 : k === 'gravel' ? 3.0 : 2.5) * (1 - 0.55 * wet);
+    for (const k in roadMats) roadMats[k].bumpScale = (k === 'tarmac' || k === 'setts' ? 1.2 : k === 'cobble' ? 3.2 : k === 'gravel' ? 3.0 : 2.5) * (1 - 0.55 * wet);
     rain.mesh.visible = slowDry ? wetTarget > 0.02 && wet > 0.02 : wet > 0.02;
     rain.uni.uTime.value += dt; rain.uni.uCam.value.copy(camera.position);
     rain.uni.uLight.value = 0.35 + 0.65 * (1 - state.night);

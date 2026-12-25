@@ -151,8 +151,10 @@ export function stageGround(o) {
     const R = ST.river;
     let bi = Math.round(R.s / DS);
     if (!R.exact) for (let i = Math.max(0, Math.round((R.s - 220) / DS)); i <= Math.min(M - 1, Math.round((R.s + 220) / DS)); i++) if (ry[i] < ry[bi]) bi = i; // (exact: the crossing is where the note says, e.g. a railway under a viaduct)
-    const pts = [];
-    if (R.via) { // a path read off the map: metres from the bridge (x east, z south), through [0, 0]; smoothed, with small meanders
+    const pts = [], GR = GD && ST.geo.river;
+    if (GR) { let bd = 1e18; const c = bi; for (let i = Math.max(0, c - Math.round(60 / DS)); i <= Math.min(M - 1, c + Math.round(60 / DS)); i++) for (let k = 0; k < GR.length - 2; k += 2) { const sx = GR[k + 2] - GR[k], sz = GR[k + 3] - GR[k + 1], t = clamp(((rx[i] - GR[k]) * sx + (rz[i] - GR[k + 1]) * sz) / (sx * sx + sz * sz), 0, 1), d = (GR[k] + sx * t - rx[i]) ** 2 + (GR[k + 1] + sz * t - rz[i]) ** 2; if (d < bd) { bd = d; bi = i; } } } // (the bridge where the river really crosses: 18 m off on Tartu SS3, 9 m on SS5)
+    if (GR) for (let k = 0; k < GR.length; k += 2) pts.push([GR[k], GR[k + 1]]); // (step 121) the river's own line on the map (tools/stagegeo/land.py)
+    else if (R.via) { // a path read off the map: metres from the bridge (x east, z south), through [0, 0]; smoothed, with small meanders
       const V = R.via.map(([x, z]) => [rx[bi] + x, rz[bi] + z]);
       let u = 0;
       for (let k = 0; k < V.length - 1; k++) {
@@ -201,7 +203,7 @@ export function stageGround(o) {
   }
 
   // ponds: small round hollows with water, placed by distance along the road, side and offset
-  const ponds = GD ? (ST.geo.ponds || []).map(([x, z, r]) => ({ x, z, r: Math.max(3, r), waterY: 0, geo: true })) : (ST.ponds || []).map((p) => {
+  const ponds = GD ? (ST.geo.ponds || []).filter((p) => !p[3]).map(([x, z, r]) => ({ x, z, r: Math.max(3, r), waterY: 0, geo: true })) : (ST.ponds || []).map((p) => {
     const i = Math.max(0, Math.min(M - 1, Math.round(p.s / DS))), sd = p.side || 1;
     const x = rx[i] + tz[i] * sd * p.off, z = rz[i] - tx[i] * sd * p.off; // (left of travel = (tz, -tx))
     return { x, z, r: p.r, waterY: 0 };
@@ -210,11 +212,12 @@ export function stageGround(o) {
   // (20 Nov) a LAKE traced as a polygon (stage note `lake: { ll: [[lat, lon], ...] }`): one flat water surface, the ground dug out under
   // it and lifted to just above the water at the shore, so the water's edge is the traced shore. sd(x, z) = metres to the shore, < 0 inside.
   const lakes = [];
-  for (const LK of GD ? ST.geo.lakes || [] : ST.lake ? [ST.lake] : []) {
+  // (step 121) ponds with their own outline from the map: small lakes with a short bank (SH m of shore instead of 14), not dug as deep
+  for (const LK of GD ? [...(ST.geo.lakes || []), ...(ST.geo.ponds || []).filter((p) => p[3]).map((p) => ({ xz: p[3], name: '' }))] : ST.lake ? [ST.lake] : []) {
     const lat0 = ST.pts[0][0], lon0 = ST.pts[0][1], kx = 6371000 * Math.PI / 180 * Math.cos(lat0 * Math.PI / 180), kz = 6371000 * Math.PI / 180;
-    const P = LK.ll.map(([la, lo]) => [(lo - lon0) * kx, -(la - lat0) * kz]), n = P.length;
+    const P = LK.xz ? LK.xz.reduce((a, v, k) => (k & 1 ? a[a.length - 1].push(v) : a.push([v]), a), []) : LK.ll.map(([la, lo]) => [(lo - lon0) * kx, -(la - lat0) * kz]), n = P.length;
     let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (const [px, pz] of P) { a0 = Math.min(a0, px); a1 = Math.max(a1, px); b0 = Math.min(b0, pz); b1 = Math.max(b1, pz); }
-    const PAD = 40;
+    const SH = LK.xz ? 5 : 14, PAD = LK.xz ? 14 : 40;
     const sd = (x, z) => {
       if (x < a0 - PAD || x > a1 + PAD || z < b0 - PAD || z > b1 + PAD) return 1e9;
       let d2 = 1e18, inside = false;
@@ -226,16 +229,28 @@ export function stageGround(o) {
       }
       return inside ? -Math.sqrt(d2) : Math.sqrt(d2);
     };
-    lakes.push({ P, sd, waterY: 0, name: LK.name, box: [a0, a1, b0, b1] });
+    lakes.push({ P, sd, SH, pond: !!LK.xz, waterY: 0, name: LK.name, box: [a0, a1, b0, b1] });
   }
-  const lake = lakes[0] || null;
+  const lake = lakes.find((l) => !l.pond) || null;
   const lakeSd = (x, z) => { let d = 1e9, w = null; for (const L of lakes) { const v = L.sd(x, z); if (v < d) { d = v; w = L; } } return [d, w]; };
+  // (step 121) streams and big ditches at least 6 m wide, each with its own falling water level: the bed is dug under them; [distance, level, width]
+  const streams = GD && ST.geo.streams ? ST.geo.streams.map((s) => { const pts = []; for (let k = 1; k < s.length; k += 3) pts.push([s[k], s[k + 1], s[k + 2] - 0.1]); return { w: s[0], pts }; }) : null, stCell = new Map();
+  if (streams) for (const S of streams) for (let k = 0; k < S.pts.length - 1; k++) {
+    const a = S.pts[k], b = S.pts[k + 1], q = [a, b, S.w];
+    for (let i = Math.floor((Math.min(a[0], b[0]) - 14) / 16); i <= Math.floor((Math.max(a[0], b[0]) + 14) / 16); i++) for (let j = Math.floor((Math.min(a[1], b[1]) - 14) / 16); j <= Math.floor((Math.max(a[1], b[1]) + 14) / 16); j++) { const key = i * 65536 + j; if (!stCell.has(key)) stCell.set(key, []); stCell.get(key).push(q); }
+  }
+  function streamAt(x, z) {
+    const L = stCell.get(Math.floor(x / 16) * 65536 + Math.floor(z / 16)); if (!L) return null; let best = null;
+    for (const [a, b, w] of L) { const sx = b[0] - a[0], sz = b[1] - a[1], t = clamp(((x - a[0]) * sx + (z - a[1]) * sz) / (sx * sx + sz * sz || 1e-9), 0, 1), d = Math.hypot(a[0] + sx * t - x, a[1] + sz * t - z); if (!best || d < best[0]) best = [d, a[2] + (b[2] - a[2]) * t, w]; }
+    return best;
+  }
   function baseH(x, z) {
     const b = baseH0(x, z);
     if (!lakes.length) return b;
     const [d, LK] = lakeSd(x, z);
-    if (d >= 14) return b;
+    if (d >= 14 || d >= LK.SH) return b;
     const w = LK.waterY;
+    if (LK.pond) return d < 0 ? Math.min(b, w - 0.15) - 0.9 * smooth(-d / 3) : w + 0.08 + (b - w - 0.08) * smooth(d / LK.SH);
     return d < 0 ? Math.min(b, w - 0.3) - 1.8 * smooth(-d / 12) : w + 0.12 + (b - w - 0.12) * smooth(d / 14); // (inside: below the water; the shore: just above it)
   }
   function baseH0(x, z) {
@@ -243,6 +258,7 @@ export function stageGround(o) {
     for (let k = 0; k < ponds.length; k++) { const p = ponds[k], d = Math.hypot(x - p.x, z - p.z); if (d < p.r + 14) b = Math.min(b, p.waterY - 1.0 + (b - p.waterY + 1.0) * smooth((d - p.r * 0.7) / 14)); }
     const dr = river ? river.dist(x, z) : 1e9;
     if (GD) { // (map data: the valley is in the ground model; only the bed under the water is dug out)
+      if (streams) { const q = streamAt(x, z); if (q && q[0] < q[2] / 2 + 5) b = Math.min(b, q[1] - 0.9 + (b - q[1] + 0.9) * smooth((q[0] - q[2] / 2 + 1.2) / 5)); }
       if (river && dr < river.w / 2 + 7) b = Math.min(b, river.waterY - 1.3 + (b - river.waterY + 1.3) * smooth((dr - river.w / 2 + 1.5) / 6.5));
       return b;
     }
@@ -309,12 +325,12 @@ export function stageGround(o) {
     if (GD) { // (map data: the ground model over the water is the water surface; take the low edge of it)
       const hs = []; for (const [px, pz] of LK.P) hs.push(baseH0(px, pz)); hs.sort((a, b) => a - b); w = hs[Math.floor(hs.length * 0.1)] - 0.15;
     } else for (const [px, pz] of LK.P) w = Math.min(w, baseH0(px, pz) - 0.5);
-    for (let i = 0; i < M; i += 2) if (LK.sd(rx[i], rz[i]) < 40) w = Math.min(w, ry[i] - 1.2);
+    if (!LK.pond) for (let i = 0; i < M; i += 2) if (LK.sd(rx[i], rz[i]) < 40) w = Math.min(w, ry[i] - 1.2);
     LK.waterY = w;
   }
   // (map data) what covers the ground: field, meadow, yard, garden, forest, bush, wetland, water (COVER), -1 outside the data
   const coverAt = GD ? (x, z) => { const [E, N2] = GD.enOf(x, z); return GD.coverAtEN(E, N2); } : null;
-  return { baseH, forestAt, kindAt, river, H, ponds, lake, lakes, roadDist, corridor: CORR, coverAt, canopy: GD ? canopy : null, geo: GD };
+  return { baseH, forestAt, kindAt, river, H, ponds, lake, lakes, roadDist, corridor: CORR, coverAt, cropAt: GD ? (x, z) => { const [E, N2] = GD.enOf(x, z); return GD.cropAtEN(E, N2); } : null, streams, canopy: GD ? canopy : null, geo: GD };
 }
 
 // ---------- buildings, villages and poles ----------
@@ -343,9 +359,10 @@ export function stageBuildings(o, rnd) {
     return true;
   };
   if (ST.geo) { // (27 Nov) every building of the map data near the road, as it stands (1-3 rectangles each)
-    for (let [x, z, rot, w, d, Ht, kind, roof, paint, oldKind, area, rk, eave, ridge] of ST.geo.houses) {
+    for (let [x, z, rot, w, d, Ht, kind, roof, paint, oldKind, area, rk, eave, ridge, nfl, plas] of ST.geo.houses) {
       if (kind === 'ruin') continue;
-      // (step 120) rk / eave / ridge: the real roof (LOD2 building models or the laser, tools/stagegeo/refine.py): 'x' ridge along w, 'y' along d, 'h' hip, 'f' flat
+      // (step 120) rk / eave / ridge: the real roof (LOD2 building models or the laser, tools/stagegeo/refine.py): 'x' ridge along w, 'y' along d, 'h' hip, 'f' flat;
+      // (step 121) nfl = storeys in the building register, plas = 1: plastered or brick walls, not boards; paint = the wall colour measured on the slanted aerial photos (tools/stagegeo/paint.py)
       if (rk === 'y') { [w, d] = [d, w]; rot += Math.PI / 2; rk = 'x'; }
       const Ht0 = Ht; let rn = rnd; if (rk) Ht = ridge;
       // (never on the road itself: the game road is one width, 6 m, so a house right at a narrow lane in town is left out)
@@ -376,7 +393,7 @@ export function stageBuildings(o, rnd) {
       // (step 97, stage `town`: Rally Tartu SS6) in town no barns: a building over 60 m2 or 7.5 m high (nDSM) is a plastered town building of
       // as many 3.2 m storeys as its height gives (1-8); the small wooden houses (Karlova, Tähtvere) stay houses, painted in town colours
       let floorsT = 0;
-      if (ST.town && K !== 'start' && (area > 60 || Ht > 7.5) && Math.min(w, d) > 5) { K = 'town'; floorsT = clamp(Math.round((rk ? eave - 0.6 : Ht > 0 ? Ht - 1.6 : 7) / 3.2), 1, 8); }
+      if (ST.town && K !== 'start' && (area > 60 || Ht > 7.5) && Math.min(w, d) > 5) { K = 'town'; floorsT = nfl || clamp(Math.round((rk ? eave - 0.6 : Ht > 0 ? Ht - 1.6 : 7) / 3.2), 1, 8); }
       // (houses.js: eave line at the 0.4 m overhang, floor 0.5 m up; so the ridge and the wall top come out at the measured heights)
       const real = rk && K !== 'start' ? { rk, rh: (Ht0 > 0 || rn(), rk === 'f') ? 0.3 : Math.max(0.3, (ridge - eave) * (d + 0.8) / d) } : null;
       const rh = real ? real.rh : 1.4 + d * 0.28, wallH = real ? Math.max(out ? 1.8 : 2.4, (rk === 'f' ? eave : ridge) - 0.5 - rh) : Ht > 0 ? clamp(Ht - 0.5 - rh, out ? 2.0 : 2.4, 12) : out ? 2.6 + rn() : 3 + rn() * 1.5;
@@ -387,7 +404,7 @@ export function stageBuildings(o, rnd) {
         let r2 = w > d ? rot + Math.PI / 2 : rot; if (Math.cos(r2) * (rx[kr] - x) - Math.sin(r2) * (rz[kr] - z) < 0) r2 += Math.PI; // (the model's front is its +x side)
         lib = { m: 'panel5', L: Math.max(w, d), D: Math.min(w, d), Ht, rot: r2 };
       }
-      houses.push({ x, z, rot, w, d, h: wallH, style: Math.floor(rn() * 4), barn: K === 'barn' || K === 'shed', kind: K, floors: K === 'town' ? floorsT : K === 'flats' ? Math.max(2, Math.round(wallH / 2.9)) : real ? Math.max(1, Math.round((wallH - 0.4) / 2.9)) : wallH > 5.4 ? 2 : 1, paint: K === 'town' ? undefined : paint >= 0 ? paint : ST.town && K === 'house' ? [0xdcc57a, 0x86a0ae, 0xe2d8c0, 0x7f9a6a, 0xd9b48a, 0xece8de, 0xa8b4a0][Math.floor(rn() * 7)] : undefined, roof, geo: true, near: dr < 40, tight: dr < Math.min(w, d) / 2 + 4.5, lib, ...real });
+      houses.push({ x, z, rot, w, d, h: wallH, style: Math.floor(rn() * 4), barn: K === 'barn' || K === 'shed', kind: K, floors: K === 'town' ? floorsT : K === 'flats' ? Math.max(2, Math.round(wallH / 2.9)) : real ? nfl || Math.max(1, Math.round((wallH - 0.4) / 2.9)) : wallH > 5.4 ? 2 : 1, paint: paint >= 0 ? paint : K === 'town' ? undefined : ST.town && K === 'house' ? [0xdcc57a, 0x86a0ae, 0xe2d8c0, 0x7f9a6a, 0xd9b48a, 0xece8de, 0xa8b4a0][Math.floor(rn() * 7)] : undefined, roof, geo: true, near: dr < 40, farm: oldKind === 'start' && ST.uru ? 'house' : oldKind === 'urubarn' ? 'barn' : oldKind === 'uruskip' ? 'skip' : undefined, tight: dr < Math.min(w, d) / 2 + 4.5, lib, ...real, plas: !!plas });
     }
     let first = true;
     // (step 98, Ats on Tartu SS3: 'several electric fences in the middle of the road') a power line's pole that the map puts on the stage road
@@ -528,10 +545,11 @@ export function geoDecode(G) {
   // land cover on 6 m cells
   const CO = G.cover, coRows = new Map();
   for (const row of CO.rows) { const p = row.split(','), j = +p[0], i0 = +p[1], arr = []; for (const m of p[2].matchAll(/([a-z])(\d*)/g)) { const c = m[1].charCodeAt(0) - 97, n = m[2] ? +m[2] : 1; for (let k = 0; k < n; k++) arr.push(c === 25 ? -1 : c); } coRows.set(j, { i0, a: Int8Array.from(arr) }); }
-  const coverAtEN = (E, N) => { const i = Math.floor((E - CO.E0) / CO.cs), j = Math.floor((N - CO.N0) / CO.cs), r = coRows.get(j); if (!r) return -1; const k = i - r.i0; return k >= 0 && k < r.a.length ? r.a[k] : -1; };
+  const coverAtEN = (E, N) => { const i = Math.floor((E - CO.E0) / CO.cs), j = Math.floor((N - CO.N0) / CO.cs), r = coRows.get(j); if (!r) return -1; const k = i - r.i0; return k >= 0 && k < r.a.length ? (r.a[k] >= 10 ? 1 : r.a[k]) : -1; };
+  const cropAtEN = (E, N) => { const i = Math.floor((E - CO.E0) / CO.cs), j = Math.floor((N - CO.N0) / CO.cs), r = coRows.get(j), v = r ? r.a[i - r.i0] : 0; return v >= 10 ? v - 10 : -1; }; // (step 121) codes 10-14 = a field with its real crop
   // single trees
   const trees = [];
   for (const t of G.trees.split(',')) { const [a, b, c] = t.split('.'); trees.push([parseInt(a, 36) / 10, parseInt(b, 36) / 10, parseInt(c, 36) / 10, G.tk ? +G.tk[trees.length] : -1]); } // (step 120: the 4th = its kind, 0 spruce 1 pine 2 leaf tree)
-  G._dec = { xzOf, enOf, hAtS, ptAtS, nearS, ground, coarse, canAt, mixAt, coverAtEN, trees, length: cum[np - 1] };
+  G._dec = { xzOf, enOf, hAtS, ptAtS, nearS, ground, coarse, canAt, mixAt, coverAtEN, cropAtEN, trees, length: cum[np - 1] };
   return G._dec;
 }

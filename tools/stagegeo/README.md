@@ -37,3 +37,12 @@ Work dir `stages/<ss>/` with `cfg.json` (id, const, gpx, title, optional `start`
 ## Checking the finished stages (step 120)
 `W=<work dir>`: `node tools/stagegeo/worlddump.mjs $W/dump`, `python3 tools/stagegeo/verify_fetch.py $W etak` (then `ndsm`, `dtm`, `cir`, `reg`, `lod2`), `python3 tools/stagegeo/verify.py $W`
 (the report), `python3 tools/stagegeo/refine.py $W $W/lod2 [ids]` (roofs, tree kinds, ground grid into src/geo). Run refine.py after building a new stage, too.
+
+## Fotoladu's slanted aerial photos (step 121)
+fotoladu.maaruum.ee has slanted aerial photos of nearly all of Estonia (Maa-amet open data, name the source; looked at and measured, never put into the game).
+In `$W` (the work dir of verify_fetch.py; `lod2/` in it), all scripts in `foto/`: `flist.py` (which photos exist along each stage -> foto.json), `pick.py` / `round2.py` / `round3.py`
+(which to use -> sel*.json), `runpose.py 0|1 [sel.json]` (two workers: downloads them and finds where each was taken from, `pose.py`: 17 of 20 to 1 of 3 succeed, spring photos best),
+`colours.py <id>` (every wall in every photo -> col_<id>.json; `walls.py`, `vote.py`), then `python3 tools/stagegeo/paint.py $W` puts colours, storeys and plaster into src/geo.
+`python3 tools/stagegeo/land.py $W` = fields and crops, ponds, rivers, streams, yards, sports grounds. Run refine.py, land.py, paint.py in this order after building a stage.
+To look: `airviews.py <id> 900`, `airgame.mjs <id>`, `airsheet.py <id>` = the photo beside the game from the same side; `zoom.py E N out.jpg [metres]` = one place on every photo; `surf.py` = road surface by colour.
+A photo's listed point is the middle of its view; the time in its file name is local summer time.

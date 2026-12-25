@@ -96,6 +96,24 @@ function pack(N, fn, srgbMap) {
   return { map: dataTexture(N, col, true), orm: dataTexture(N, orm, false) };
 }
 
+// (step 121) stone streets, 7.2 m along and hw * 2.28 across: 'cobble' = old split fieldstone cobbles (Lossi, Oru, Lille in Tartu), rounded, uneven, dark joints;
+// 'setts' = the flat cut paving of the pedestrian streets (Küütri, Rüütli, Raekoja plats, Küüni): rows of 20 x 12 cm stones, beige-grey with a pink cast
+export function makeStoneTextures(kind, wTot) {
+  const N = 512, fine = tileFbm(N, 64, 3, 5), big = tileFbm(N, 4, 3, 13), grain = tileValue(N, 256, 31), warp = tileFbm(N, 24, 3, 43), old = kind === 'cobble';
+  const nr = old ? 40 : 60, nc = Math.round(wTot / (old ? 0.2 : 0.21)); // (rows along the 7.2 m tile, stones across)
+  const h01 = (a, b, k) => { const v = Math.sin(a * 127.1 + b * 311.7 + k * 74.7) * 43758.5453; return v - Math.floor(v); };
+  return pack(N, (x, y, o) => {
+    const i = y * N + x, w = old ? 0.34 : 0.05, yy = y / N * nr + (warp[i] - 0.5) * w, row = Math.floor(yy), r = ((row % nr) + nr) % nr;
+    const xx = x / N * nc + (r % 2) * 0.5 + (old ? (h01(r, 0, 1) - 0.5) * 0.5 : 0) + (warp[(i + 9001) % (N * N)] - 0.5) * w, c = Math.floor(xx), id = h01(r, c, 2), id2 = h01(r, c, 3);
+    const ex = Math.min(xx - c, 1 - xx + c), ey = Math.min(yy - row, 1 - yy + row); // (0 at the joint .. 0.5 in the middle, in stones)
+    const jw = old ? 0.1 + 0.06 * id2 : 0.05, e = old ? Math.min(ex, ey, Math.hypot(ex, ey) * 0.72) : Math.min(ex, ey), st = Math.min(1, Math.max(0, (e - jw) / (old ? 0.13 : 0.05)));
+    let l = (old ? 92 + 62 * id : 142 + 30 * id) * (0.86 + 0.28 * fine[i]) * (0.88 + 0.24 * big[i]) * (0.94 + 0.12 * grain[i]);
+    let R = l * (old ? 1.02 + 0.1 * id2 : 1.05 + 0.05 * id2), G = l * (old ? 0.98 : 0.97), B = l * (old ? 0.97 - 0.07 * id2 : 0.9);
+    const j = 1 - st, jl = old ? 46 + 20 * grain[i] : 92; R += (jl * 1.04 - R) * j; G += (jl - G) * j; B += (jl * 0.88 - B) * j;
+    o[0] = R; o[1] = G; o[2] = B; o[3] = 255; o[4] = (old ? 0.2 + 0.62 * Math.sqrt(st) + 0.14 * (id - 0.5) : 0.45 + 0.2 * st) * 255; o[5] = (0.94 - (old ? 0.24 : 0.16) * st) * 255;
+  });
+}
+
 export function makeRoadTextures(kind, noLines) { // noLines: a narrow village road without painted lines (rally stages)
   const N = 512, hw = 3.6, wTot = hw * 2 * ROAD_WIDTH_FACTOR;
   const fine = tileFbm(N, 64, 3, 5), mid = tileFbm(N, 16, 4, 9), big = tileFbm(N, 4, 3, 13), grain = tileValue(N, 256, 31);

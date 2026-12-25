@@ -6,7 +6,7 @@ import { GEO_TARTU3 } from './geo/tartu3.js'; // (step 94) Rally Tartu SS3 Kärk
 import { GEO_TARTU4 } from './geo/tartu4.js'; // (step 95) Rally Tartu SS4 Lähte
 import { GEO_TARTU5 } from './geo/tartu5.js'; // (step 96) Rally Tartu SS5 Tõravere
 import { GEO_TARTU6 } from './geo/tartu6.js'; // (step 97) Rally Tartu SS6 Tartu town
-import { PAVED_TARTU6 } from './geo/tartu6_paved.js';
+import { PAVED_TARTU6, STONE_TARTU6 } from './geo/tartu6_paved.js';
 import { GEO_SAUGA6 } from './geo/sauga6.js'; // (4 Dec) SS6 from open map data
 import { GEO_SAUGA5 } from './geo/sauga5.js'; // (4 Dec) SS5 from open map data
 import { GEO_SAUGA4 } from './geo/sauga4.js'; // (27 Nov) SS4 from open map data
@@ -31,7 +31,7 @@ export const STAGES = [
     // Raudna, ETAK), the start of Tohvri tee 1475 -> 1668, the water tower 2040 -> 2087 (ETAK 'Torn'), the T-junction onto the Vastemõisa road
     // 4880 -> 4875, the fork off it 5100 -> 5094, road 92 7300 -> 7305; straight lines between them. NOTES 'Rally step 18'.
     sMap: [[0, 0], [945, 1013], [1475, 1668], [2040, 2087], [4880, 4875], [5100, 5094], [7300, 7305]],
-    geo: GEO_SAUGA1,
+    geo: GEO_SAUGA1, uru: true,
     pts: [
       [58.398924, 25.339050, 39.72], [58.399197, 25.339091, 38.17], [58.399323, 25.339113, 38.32], [58.399430, 25.339152, 38.37],
       [58.399497, 25.339231, 38.45], [58.399688, 25.339401, 38.05], [58.399905, 25.339640, 37.93], [58.399932, 25.339667, 37.96],
@@ -636,7 +636,7 @@ export const STAGES = [
     // Distances below are along the ETAK line in the national grid; `sMap` turns them into distances along the game road (0.2 % shorter:
     // the map projection's scale and the smoothed corners). Zones from the ETAK land cover 10-38 m out each side, every 50 m (notes_from_etak.py).
     sMap: [[0, 0], [500, 498], [1000, 996], [1500, 1494], [2000, 1995], [2500, 2493], [3000, 2991], [3500, 3489], [4000, 3987], [4500, 4488], [5000, 4986], [5500, 5484], [6000, 5985], [6500, 6483], [7000, 6981], [7500, 7479], [8000, 7980], [8500, 8478], [9000, 8979], [9500, 9477], [10000, 9978], [10500, 10476], [11000, 10977], [11500, 11478], [11522, 11499]],
-    geo: GEO_SAUGA5,
+    geo: GEO_SAUGA5, uru: true,
     houseCell: 512,
     pts: [
       [58.442653, 25.443919, 85.44], [58.442449, 25.443120, 84.71], [58.442418, 25.442951, 84.56], [58.442395, 25.442783, 84.45],
@@ -787,7 +787,7 @@ export const STAGES = [
     // Pärnu tänav. Heights: the 1 m LiDAR ground (9 sheets, 33.2-72.6 m); trees: the 1 m nDSM (56 sheets); roofs: the orthophoto; villages: EHAK.
     // The finish is 190 m from SS4's start (Suure-Jaani church). Distances below along the ETAK line (national grid); `sMap` -> the game road.
     sMap: [[0, 0], [1000, 999], [2000, 1998], [3000, 3000], [4000, 3996], [5000, 4995], [6000, 5994], [7000, 6993], [8000, 7992], [9000, 8988], [10000, 9987], [11000, 10986], [12000, 11985], [13000, 12984], [14000, 13983], [15000, 14982], [16000, 15981], [17000, 16980], [18000, 17979], [19000, 18978], [20000, 19977], [21000, 20976], [22000, 21975], [23000, 22977], [24000, 23976], [25000, 24975], [26000, 25974], [27000, 26976], [28000, 27975], [28201, 28176]],
-    geo: GEO_SAUGA6,
+    geo: GEO_SAUGA6, uru: true,
     houseCell: 512,
     pts: [
       [58.398924, 25.339050, 39.72], [58.399197, 25.339091, 38.17], [58.399323, 25.339113, 38.32], [58.399430, 25.339152, 38.37], // (step 73) the drive = SS1's first points [58.399412, 25.339070, 38.50],
@@ -1174,6 +1174,7 @@ const TARTU_STAGES = [
     sMap: [[0, 0], [508, 507], [1080, 1076], [1698, 1693], [2340, 2332], [2901, 2893], [3451, 3441], [3972, 3960], [4555, 4541], [5113, 5098], [5684, 5666], [5714, 5697]],
     geo: GEO_TARTU1,
     paved: PAVED_TARTU1,
+    solar: [[662260.4, 662355.5, 6477076.4, 12, -10, 0], [662260.4, 662355.5, 6476946.4, 12, -10, 0], [662367.5, 662461.3, 6477066.4, 24, -10, 0]], // (step 121) the solar park beside the runway: rows of panels [E0, E1, N of the first row, rows, step N, step E], read off the orthophoto
     pavedSand: SAND_TARTU1,     // the sand and gravel heaps the runway stores now (the aerial photo; the LiDAR ground over the concrete)
     ermEN: [660711.5, 6476181, 660390.5, 6476028, 71, 15], // ERM: the low end (where the old runway runs into its roof), the high end (the glass front), width, height
     houseCell: 512,
@@ -1297,6 +1298,7 @@ const TARTU_STAGES = [
     // the 4-storey blocks on Kooli tn: his panel-block model (`blocks`); bus stops + shelters: objects.js. Distances along the ETAK line; `sMap` -> the game road.
     sMap: [[0, 0], [512, 511], [1254, 1250], [1757, 1753], [2300, 2295], [2822, 2816], [3428, 3420], [4015, 4007], [4552, 4542], [5171, 5160], [5767, 5755], [6269, 6256], [6914, 6900], [7435, 7419], [7941, 7924], [8482, 8464], [8999, 8979], [9373, 9352]],
     geo: GEO_TARTU2,
+    solar: [[658644.4, 658754.2, 6478512.9, 13, -11.5, 4.16], [658752.4, 658807, 6478363.6, 1, 0, 0]], // (step 121) the solar park at Vahi, off the orthophoto
     houseCell: 512,
     pts: [
       [58.413653, 26.701564, 35.77],
@@ -2804,6 +2806,9 @@ const TARTU_STAGES = [
     town: true,                 // (step 97) plastered town buildings, no barns (stagegeo.js / houses.js)
     paved: PAVED_TARTU6,        // (step 97) streets + pavements + squares + parking from ETAK (tools/stagegeo/streets.py): asphalt ground, no grass or trees
     pavedStyle: 'street',
+    pavedStone: STONE_TARTU6,   // (step 121) the stone streets and squares (ETAK 'Kivikate', pedestrian areas)
+    // (step 121, Ats: 'yes do cobble') metres along the game road (not remapped): Oru, Lossi, Küütri - Rüütli - Raekoja plats, Küüni, Lille (ETAK 'Kivikate'; which kind: aerial photos)
+    cobbles: [[1857, 1947, 'cobble'], [2499, 2781, 'cobble'], [2847, 3195, 'setts'], [3405, 3717, 'setts'], [4011, 4299, 'cobble']],
     shelters: 'busmodern',      // (town stops: the modern glass shelter)
     libAt: [[659185.6, 6474287.8, 'raekoda'], [659052.4, 6474400.9, 'ylikool'], [658819.4, 6474299.8, 'toomkirik'], [658797.0, 6474300.1, 'none']], // (step 115) the town's landmarks (tartu.js)
     toome: [2451, 2586],        // (step 115) Kuradisild and Inglisild over Lossi tn

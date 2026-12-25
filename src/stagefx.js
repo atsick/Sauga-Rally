@@ -29,6 +29,10 @@ export function createStageFx(world, scene) {
   const uT = { value: 0 };
   let furniture = null;
 
+  const WATER = world.stage && world.stage.geo ? 0x36433d : 0x6a8a7e; // (step 121: the rivers, lakes and ponds here are dark, peaty water on every photo; the sky's reflection makes them lighter)
+  // the flat view across water mirrors the sky by the horizon (the fog's colour), also on Low; looking down into it stays dark
+  const SKYW = world.stage && world.stage.geo ? '#ifdef USE_FOG\n{ float fr = pow(1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal))), 4.0); outgoingLight = mix(outgoingLight, fogColor * 0.82, 0.62 * fr); }\n#endif\n' : '';
+  const skyWater = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', SKYW + '#include <opaque_fragment>'); };
   // ---------- river: a ribbon of water along its line, wider than the channel so the banks hide the edges ----------
   for (const rv of world.rivers || []) {
     if (rv.rail) { // a railway in the cut under a road viaduct: a ballast bed with two rails, instead of water
@@ -40,18 +44,18 @@ export function createStageFx(world, scene) {
       }
       continue;
     }
-    const wm = new THREE.MeshStandardMaterial({ color: 0x6a8a7e, roughness: 0.28, metalness: 0, envMapIntensity: 1.2, transparent: true, opacity: 0.92, side: THREE.DoubleSide }); // (double-sided: the ribbon's winding is not checked)
+    const wm = new THREE.MeshStandardMaterial({ color: WATER, roughness: world.stage && world.stage.geo ? 0.16 : 0.28, metalness: 0, envMapIntensity: 1.2, transparent: true, opacity: 0.92, side: THREE.DoubleSide }); // (double-sided: the ribbon's winding is not checked)
     wm.onBeforeCompile = (sh) => {
-      sh.uniforms.uT = uT;
+      skyWater(sh); sh.uniforms.uT = uT;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform float uT;')
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ vec2 p = vWP.xz; float a = sin(p.x * 1.1 + uT * 1.6) * cos(p.y * 0.9 - uT * 1.2) + 0.5 * sin(p.x * 2.6 - p.y * 2.1 + uT * 2.4); float b2 = cos(p.x * 0.9 - uT * 1.3) * sin(p.y * 1.2 + uT * 1.1); normal = normalize(normal + vec3(a, 0.0, b2) * 0.06); }');
     };
-    const P = rv.pts, n = P.length, w = rv.w / 2 + 5, pos = new Float32Array(n * 6), idx = [];
+    const P = rv.pts, n = P.length, w = rv.w / 2 + 5, pos = new Float32Array(n * 6), idx = [], inLake = P.map(([x, z]) => (world.lakes || []).some((L) => L.sd(x, z) < -3)); // (step 121: no second water surface where the river runs through a mill lake)
     for (let k = 0; k < n; k++) {
       const a = P[Math.max(0, k - 1)], b = P[Math.min(n - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
       pos.set([P[k][0] - nx * w, rv.waterY, P[k][1] - nz * w, P[k][0] + nx * w, rv.waterY, P[k][1] + nz * w], k * 6);
-      if (k < n - 1) { const q = k * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
+      if (k < n - 1 && !(inLake[k] && inLake[k + 1])) { const q = k * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 6).map((v, k) => (k % 3 === 1 ? 1 : 0)), 3)); g.setIndex(idx);
     const water = new THREE.Mesh(g, wm); water.renderOrder = 2; group.add(water);
@@ -63,15 +67,28 @@ export function createStageFx(world, scene) {
     const wm = group.children.find((c) => c.renderOrder === 2), geos = [];
     for (const p of world.ponds || []) { const g = new THREE.CircleGeometry(p.r + 3, 40); g.rotateX(-Math.PI / 2); g.translate(p.x, p.waterY, p.z); geos.push(g); }
     for (const LK of world.lakes && world.lakes.length ? world.lakes : world.lake ? [world.lake] : []) {
-      const sh = new THREE.Shape(LK.P.map(([x, z]) => new THREE.Vector2(x, -z)));
+      let P = LK.P; if (LK.pond) { // (step 121) a pond's water reaches 1.5 m under its bank, so the coarse ground never leaves a gap at the shore
+        const n = P.length, ar = P.reduce((s, p, k) => s + p[0] * P[(k + 1) % n][1] - P[(k + 1) % n][0] * p[1], 0) > 0 ? 1 : -1;
+        P = P.map((p, k) => { const a = P[(k + n - 1) % n], b = P[(k + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] + ar * (b[1] - a[1]) / l * 1.5, p[1] - ar * (b[0] - a[0]) / l * 1.5]; });
+      }
+      const sh = new THREE.Shape(P.map(([x, z]) => new THREE.Vector2(x, -z)));
       const g = new THREE.ShapeGeometry(sh, 2); g.rotateX(-Math.PI / 2); g.translate(0, LK.waterY, 0); geos.push(g);
+    }
+    for (const S of world.streams || []) { // (step 121) the wider streams and ditches: a ribbon with its own falling level
+      const P = S.pts, n = P.length, w = S.w / 2 + 1.2, pos = new Float32Array(n * 6), idx = [];
+      for (let k = 0; k < n; k++) {
+        const a = P[Math.max(0, k - 1)], b = P[Math.min(n - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
+        pos.set([P[k][0] - nx * w, P[k][2], P[k][1] - nz * w, P[k][0] + nx * w, P[k][2], P[k][1] + nz * w], k * 6);
+        if (k < n - 1) { const q = k * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); geos.push(g);
     }
     if (geos.length) {
       let nv = 0, ni = 0; for (const g of geos) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
       const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), idx = new Uint32Array(ni); let ov = 0, oi = 0;
       for (const g of geos) { const pa = g.attributes.position.array, c = g.attributes.position.count; pos.set(pa, ov * 3); for (let k = 0; k < c; k++) nrm[(ov + k) * 3 + 1] = 1; const ix = g.index ? g.index.array : Array.from({ length: c }, (_, k) => k); for (let k = 0; k < ix.length; k++) idx[oi + k] = ix[k] + ov; ov += c; oi += ix.length; g.dispose(); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
-      const water = new THREE.Mesh(g, wm ? wm.material : new THREE.MeshStandardMaterial({ color: 0x6a8a7e, roughness: 0.28 })); water.renderOrder = 2;
+      const water = new THREE.Mesh(g, wm ? wm.material : new THREE.MeshStandardMaterial({ color: WATER, roughness: world.stage && world.stage.geo ? 0.16 : 0.28, envMapIntensity: 1.2 })); water.renderOrder = 2; if (!wm) water.material.onBeforeCompile = skyWater;
       group.add(water); // (one mesh: a few thousand triangles, cheaper whole than in pieces)
     }
   }
@@ -901,6 +918,27 @@ export function createStageFx(world, scene) {
     const gm = new THREE.BufferGeometry(); gm.setAttribute('position', new THREE.BufferAttribute(pos, 3)); gm.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); gm.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); gm.computeBoundingSphere();
     const slab = new THREE.Mesh(gm, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.93, metalness: 0, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
     slab.receiveShadow = true; slab.name = 'paved'; group.add(slab);
+  }
+  // ---------- (step 121) solar parks: long rows of dark panels tilted south on steel posts (world.stage.solar); one mesh ----------
+  if (st && st.solar) {
+    const pos = [], nrm = [], uv = [], idx = [], T = 12, tilt = 0.5, ch = 4.6, cy = Math.sin(tilt) * ch, cz = Math.cos(tilt) * ch;
+    const quad = (a, b, c, d, n, u) => { const q = pos.length / 3; pos.push(...a, ...b, ...c, ...d); for (let k = 0; k < 4; k++) nrm.push(...n); uv.push(...u); idx.push(q, q + 1, q + 2, q, q + 2, q + 3); };
+    for (const [x0, z0, x1, z1] of st.solar) {
+      const l = Math.hypot(x1 - x0, z1 - z0), ax = (x1 - x0) / l, az = (z1 - z0) / l, sx = -az, sz = ax, n = Math.max(1, Math.round(l / T)), w = l / n; // (s = towards the south)
+      for (let k = 0; k < n; k++) {
+        const a = k * w + 0.12, b = (k + 1) * w - 0.12, p = (u, v, y) => [x0 + ax * u + sx * v, y, z0 + az * u + sz * v], y = Math.max(world.heightAt(x0 + ax * a, z0 + az * a), world.heightAt(x0 + ax * b, z0 + az * b)) + 0.8;
+        const A = p(a, cz / 2, y), B = p(b, cz / 2, y), C = p(b, -cz / 2, y + cy), D = p(a, -cz / 2, y + cy), nn = [sx * Math.sin(tilt), Math.cos(tilt), sz * Math.sin(tilt)], ub = (b - a) / 6;
+        quad(A, B, C, D, nn, [0, 0.02, ub, 0.02, ub, 0.88, 0, 0.88]); quad(B, A, D, C, nn.map((v) => -v), [0, 0.96, 0.1, 0.96, 0.1, 0.99, 0, 0.99]);
+        for (const u of [a + 1.6, b - 1.6]) { const q0 = p(u - 0.07, -0.3, y - 1.4), q1 = p(u + 0.07, -0.3, y - 1.4), q2 = p(u + 0.07, -0.3, y + cy * 0.56), q3 = p(u - 0.07, -0.3, y + cy * 0.56); for (const f of [1, -1]) quad(...(f > 0 ? [q0, q1, q2, q3] : [q1, q0, q3, q2]), [sx * f, 0, sz * f], [0, 0.96, 0.1, 0.96, 0.1, 0.99, 0, 0.99]); }
+      }
+    }
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d'); g.fillStyle = '#16233f'; g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = 'rgba(120,140,175,0.35)'; g.lineWidth = 1; for (let k = 0; k <= 36; k++) { g.beginPath(); g.moveTo(k * 256 / 36, 0); g.lineTo(k * 256 / 36, 256); g.stroke(); } for (let k = 0; k < 28; k++) { g.beginPath(); g.moveTo(0, 30 + k * 8.1); g.lineTo(256, 30 + k * 8.1); g.stroke(); }
+    g.strokeStyle = '#aab2bb'; g.lineWidth = 2.5; for (let k = 0; k <= 6; k++) { g.beginPath(); g.moveTo(k * 256 / 6, 28); g.lineTo(k * 256 / 6, 256); g.stroke(); } for (const y of [31, 142, 251]) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke(); }
+    g.fillStyle = '#8d9196'; g.fillRect(0, 0, 256, 14); // (the steel posts and the panels' backs)
+    const tex = new THREE.CanvasTexture(cv); tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const gm = new THREE.BufferGeometry(); gm.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gm.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); gm.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); gm.setIndex(idx); gm.computeBoundingSphere();
+    const m = new THREE.Mesh(gm, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.25, metalness: 0.1 })); m.name = 'solar'; group.add(m);
   }
   // ---------- (step 92) the Estonian National Museum (ERM) at Raadi, at the finish of Tartu SS1 (world.stage.erm, from `ermEN`) ----------
   // 356 x 71 m: the roof is the old runway rising out of the ground, from its low end (where the runway meets it) to 15 m over the glass

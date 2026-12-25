@@ -77,6 +77,7 @@ function clump(buf, C, size, tile, ctr, up, cA, rnd) {
   buf.quad(pts[0], pts[1], pts[2], pts[3]);
 }
 // tapered trunk
+let OUTW = false; // (step 121, rally stages) logs and stumps were built inside out (you saw their far inner side): the faces turned round
 function trunk(buf, x, y0, z, r0, r1, h, sides, bark, vscale, col) {
   const u0 = bark === 0 ? 0.0 : 0.5, u1 = bark === 0 ? 0.5 : 1.0;
   const rings = [];
@@ -89,10 +90,11 @@ function trunk(buf, x, y0, z, r0, r1, h, sides, bark, vscale, col) {
     }
     rings.push(ring);
   }
-  for (let s = 0; s < sides; s++) buf.quad(rings[0][s], rings[0][s + 1], rings[1][s + 1], rings[1][s]);
+  for (let s = 0; s < sides; s++) if (OUTW) buf.quad(rings[0][s], rings[1][s], rings[1][s + 1], rings[0][s + 1]); else buf.quad(rings[0][s], rings[0][s + 1], rings[1][s + 1], rings[1][s]);
 }
 
 export function createFoliage(world, colorAt, renderer) {
+  OUTW = !!world.stage;
   const atlas = makeFoliageAtlas();
   const barkTex = makeBarkTexture();
   const fixNormal = (sh) => {
@@ -223,7 +225,7 @@ export function createFoliage(world, colorAt, renderer) {
       for (let k = 0; k <= sides; k++) { const a = (k / sides) * 6.2832, ca = Math.cos(a), sa = Math.sin(a); const n = [-dz * ca, sa, dx * ca]; ring.push(buf.vtx([cx + n[0] * r, y + r + n[1] * r, cz + n[2] * r], n, k / sides * 0.5, e * len / 2, col)); }
       rings.push(ring);
     }
-    for (let k = 0; k < sides; k++) buf.quad(rings[0][k], rings[0][k + 1], rings[1][k + 1], rings[1][k]);
+    for (let k = 0; k < sides; k++) if (OUTW) buf.quad(rings[0][k], rings[1][k], rings[1][k + 1], rings[0][k + 1]); else buf.quad(rings[0][k], rings[0][k + 1], rings[1][k + 1], rings[1][k]);
   }
   const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, flatShading: true }); rockMat.name = 'rock';
   // forest floor next to a tree: windfall logs, stumps and mossy boulders
@@ -753,7 +755,7 @@ export function createFoliage(world, colorAt, renderer) {
         if (world.nearestRoad(x, z, hw + 1.6)) continue;
         let near = false;
         for (const v of world.villages) if (Math.hypot(v.x - x, v.z - z) < 40) near = true;
-        if (near || world.waterAt(x, z) > -1e8 || (world.pavedAt && (world.pavedAt(x, z) || world.sandAt(x, z)))) continue; // (not in a lake; step 92: not on the runway)
+        if (near || world.waterAt(x, z) > -1e8 || (world.pavedAt && (world.pavedAt(x, z) || world.sandAt(x, z) || (world.yardAt && world.yardAt(x, z))))) continue; // (not in a lake; step 92: not on the runway)
         const y = world.heightAt(x, z);
         if (r < 0.36) { // bush cluster
           const n = 4 + Math.floor(rnd() * 4), sz = 0.8 + rnd() * 1.0, tone = 0.7 + rnd() * 0.5;

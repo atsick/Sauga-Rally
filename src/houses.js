@@ -1,5 +1,6 @@
 // Village buildings: painted plank walls, tile / standing-seam roofs, windows with frames and curtains,
 // doors, porches, chimneys, stone foundations and picket-less farm fences. All textures are painted on canvases.
+import { drawUru } from './uru.js';
 import * as THREE from 'three';
 import { hash2 } from './noise.js';
 import { lin, joinGeometries } from './mesher.js';
@@ -218,8 +219,14 @@ class MB {
   constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; }
   get empty() { return this.p.length === 0; }
   v(p, n, u, v, c) { const k = this.p.length / 3; this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.u.push(u, v); this.c.push(c[0], c[1], c[2]); return k; }
-  quad(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
-  tri(a, b, c) { this.i.push(a, b, c); }
+  // (step 121) a face whose corners run the other way than its normal says was lit from behind (double-sided material): every second roof slope was
+  // nearly black. The order is turned round (rally stages; the open world keeps its look)
+  back(a, b, c) {
+    if (!MB.fix) return false; const p = this.p, n = this.n, ux = p[b * 3] - p[a * 3], uy = p[b * 3 + 1] - p[a * 3 + 1], uz = p[b * 3 + 2] - p[a * 3 + 2], vx = p[c * 3] - p[a * 3], vy = p[c * 3 + 1] - p[a * 3 + 1], vz = p[c * 3 + 2] - p[a * 3 + 2];
+    return (uy * vz - uz * vy) * n[a * 3] + (uz * vx - ux * vz) * n[a * 3 + 1] + (ux * vy - uy * vx) * n[a * 3 + 2] < 0;
+  }
+  quad(a, b, c, d) { if (this.back(a, b, c)) this.i.push(a, c, b, a, d, c); else this.i.push(a, b, c, a, c, d); }
+  tri(a, b, c) { if (this.back(a, b, c)) this.i.push(a, c, b); else this.i.push(a, b, c); }
   build() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
@@ -237,6 +244,7 @@ const TILE_ROOFS = [0x3f3c3c, 0x8b3a2a, 0x5a4a3a];
 const METAL_ROOFS = [0x6a3a2c, 0x4a5058, 0x32373b, 0x5a6b50];
 
 export function createHouses(world) {
+  MB.fix = !!world.stage;
   const strip = windowStripTextures(), plaster = plasterTexture(), plank = plankTexture(), roofT = roofTileTexture(), roofM = roofMetalTexture(), stone = stoneTexture(), win = windowTextures();
   const std = (map, extra) => new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.88, metalness: 0, side: THREE.DoubleSide, ...extra });
   const wallMat = std(plank, { bumpMap: plank, bumpScale: 1.6 });
@@ -313,12 +321,13 @@ export function createHouses(world) {
       B.quad(a, b, cc, dd);
     };
 
+    if (h.farm) { if (h.farm !== 'skip') drawUru(h, { W, NR, lin, world, box, B: { wallB, plasterB, metalB, stoneB, winB, wallD, metalD, stoneD } }); continue; } // (step 121) the farm at the Uru start
     // foundation: rubble plinth
     box(stoneB, 0, -1.4, 0, w + 0.24, base + 1.4, d + 0.24, lin(0x8a847a), 1.0);
 
     // walls: darker toward the ground (splash and dirt)
     const cLow = dirt(0.62), cMid = dirt(0.9), cHi = paint;
-    const WB = town ? plasterB : wallB, wt = town ? 3.0 : 1.2;
+    const WB = town || h.plas ? plasterB : wallB, wt = town || h.plas ? 3.0 : 1.2; // (step 121: h.plas = plaster or brick, no boards)
     const wallPanel = (x0, z0, x1, z1, n, uOff) => {
       panel(WB, x0, z0, x1, z1, base, base + 1.0, n, town ? dirt(0.78) : cLow, cMid, wt, uOff);
       panel(WB, x0, z0, x1, z1, base + 1.0, top, n, cMid, cHi, wt, uOff);
@@ -446,7 +455,7 @@ export function createHouses(world) {
     }
 
     // white corner boards (classic on red farmhouses)
-    if (!hip && !startH) for (const cx of [-hw, hw]) for (const cz of [-hd, hd]) box(wallD, cx, base, cz, 0.14, wallH + yEdge, 0.14, trim);
+    if (!hip && !startH && !h.plas) for (const cx of [-hw, hw]) for (const cz of [-hd, hd]) box(wallD, cx, base, cz, 0.14, wallH + yEdge, 0.14, trim);
     // (27 Nov) a stage from map data (h.geo): the real fences are drawn from the data, so no made-up farm fence; mailbox and firewood only
     // at the houses by the road (h.near), so the hundreds of houses behind the first row stay light
     const extras = !h.geo || (h.near && !h.tight); // (step 100: h.tight = its wall is within ~4.5 m of the stage road: no porch or steps, one stood in the road in Suure-Jaani)
