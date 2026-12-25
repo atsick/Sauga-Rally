@@ -619,9 +619,24 @@ export function createStageFx(world, scene) {
     fm.box(x, y + th / 2, z, tw, th, tw, rot, 0xeeeee8);                       // white tower
     fm.box(x, y + th + 0.15, z, tw + 0.5, 0.3, tw + 0.5, rot, 0xd8d8d0);        // cornice
     fm.box(x, y + th + 1.2, z, tw * 0.7, 2.1, tw * 0.7, rot, 0xeeeee8);         // belfry
-    fm.cone(x, y + th + 2.25, z, tw * 0.42, 0.06, sh, 8, 0x4a2e26);             // spire
+    fm.cone(x, y + th + 2.25, z, tw * 0.42, 0.06, sh, 8, 0x8e3b2c);             // spire (step 120: red, seen on the slanted aerial photo of 4 Oct 2021)
     fm.box(x, y + C.h + 0.4, z, 0.12, 1.4, 0.12, rot, 0xc8a850); fm.box(x, y + C.h + 0.6, z, 0.12, 0.12, 0.7, rot, 0xc8a850); // cross
     world.addCollider(x, z, tw * 0.7);
+  }
+  // (step 120) the towers the map has near the stage (STAGE_OBJECTS towers): church towers, small domes, chimneys, a water tower; the naves are ordinary buildings
+  for (const T of (st && st.mapObj && st.mapObj.towers) || []) {
+    const y = world.heightAt(T.x, T.z) - 0.3, H = T.h, x = T.x, z = T.z, rot = 0.3;
+    if (T.kind === 'chimney') { fm.box(x, y + H / 2, z, 1.5, H, 1.5, rot, T.wall, 0.62); fm.box(x, y + H, z, 1.1, 0.3, 1.1, rot, T.roof); world.addCollider(x, z, 1.0); }
+    else if (T.kind === 'water') { fm.cone(x, y, z, 2.6, 2.4, H * 0.68, 8, T.wall); fm.cone(x, y + H * 0.68, z, 2.4, 3.5, 1.2, 8, T.wall); fm.cone(x, y + H * 0.68 + 1.2, z, 3.5, 3.5, H * 0.32 - 3, 8, T.wall); fm.cone(x, y + H - 1.8, z, 3.8, 0.1, 1.8, 8, T.roof); world.addCollider(x, z, 2.7); }
+    else {
+      const tw = T.kind === 'church' ? 6.5 : 4.6, th = H * (T.kind === 'church' ? 0.52 : 0.66), up = H - th;
+      fm.box(x, y + th / 2, z, tw, th, tw, rot, T.wall); fm.box(x, y + th, z, tw + 0.5, 0.35, tw + 0.5, rot, 0xd8d2c4);
+      for (const sd of [-1, 1]) for (const q of [0, 1]) { const a = rot + q * Math.PI / 2, ox = Math.sin(a) * sd * (tw / 2 + 0.02), oz = Math.cos(a) * sd * (tw / 2 + 0.02); fm.box(x + ox, y + th - 2.6, z + oz, 1.5, 2.8, 0.1, a, 0x2c2a28); } // the belfry openings
+      if (T.kind === 'church') fm.cone(x, y + th + 0.2, z, tw * 0.62, 0.06, up - 1.2, 8, T.roof);
+      else { fm.cone(x, y + th + 0.2, z, tw * 0.34, tw * 0.34, up * 0.3, 8, T.wall); fm.cone(x, y + th + 0.2 + up * 0.3, z, tw * 0.44, tw * 0.3, up * 0.25, 8, T.roof); fm.cone(x, y + th + 0.2 + up * 0.55, z, tw * 0.3, 0.05, up * 0.3, 8, T.roof); }
+      fm.box(x, y + H - 0.2, z, 0.12, 1.5, 0.12, rot, 0xc8a850); fm.box(x, y + H + 0.1, z, 0.12, 0.12, 0.8, rot, 0xc8a850); // the cross
+      world.addCollider(x, z, tw * 0.6);
+    }
   }
   // fences and walls along the road (stage note `walls`: s0, s1, side, off from the road centre, h, kind 'plank' | 'stone' | 'dark'): drawn and solid
   let wallRuns = 0;

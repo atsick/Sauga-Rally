@@ -118,6 +118,9 @@ export function createWorld(seed = 11, opt = {}) {
     cand.sort((a, b) => b.sc - a.sc);
     const want = fin < 6000 ? 2 : 3;
     for (const c of cand) { if (jumps.length >= want) break; if (jumps.some((j) => Math.abs(j.s - c.s) < 1400)) continue; jumps.push({ s: c.s, h: c.tar ? 0.75 : 1.1, tar: c.tar }); }
+    // (step 120) map-data stages: the jumps stand where they were first put (STAGE_OBJECTS jumps, map coordinates)
+    const pin = ST.geo && STAGE_OBJECTS[ST.id] && STAGE_OBJECTS[ST.id].jumps;
+    if (pin) { const D = geoDecode(ST.geo); jumps.length = 0; for (const [E, N] of pin) { const [x, z] = D.xzOf(E, N); let b = 1e18, i = 0; for (let k = 0; k < M; k++) { const d = (rx[k] - x) ** 2 + (rz[k] - z) ** 2; if (d < b) { b = d; i = k; } } const tar = sf(i * DS) === SURF.TARMAC; jumps.push({ s: i * DS, h: tar ? 0.75 : 1.1, tar }); } }
     jumps.sort((a, b) => a.s - b.s);
     for (let i = 0; i < M; i++) ry[i] += jumpAt(i * DS);
   }
@@ -408,7 +411,11 @@ export function createWorld(seed = 11, opt = {}) {
     if (GEO) for (const w of ST.geo.walls || []) for (let k = 1; k + 1 < w.length; k += 2) tcell.add(key(Math.floor(w[k] / TCELL), Math.floor(w[k + 1] / TCELL))); // (the map's fences and walls: not across a landing)
     const nearTrackPre = (x, z) => { const cx = Math.floor(x / TCELL), cz = Math.floor(z / TCELL); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (tcell.has(key(cx + a, cz + b))) return true; return false; };
     const APP = 45, LAND = 115, cands = [];
-    for (let i = Math.ceil(s0 / DS); i < (fin - 500) / DS; i += 11) {
+    // (step 120) map-data stages: where they were first put (STAGE_OBJECTS hidden / quarry), so a corrected road does not move them (or onto somebody's house)
+    const PO = ST.geo && STAGE_OBJECTS[ST.id] && STAGE_OBJECTS[ST.id].hidden ? STAGE_OBJECTS[ST.id] : null;
+    const pinned = (P) => { const D = geoDecode(ST.geo), [x0, z0] = D.xzOf(P[0], P[1]), [x1, z1] = D.xzOf(P[2], P[3]), l = Math.hypot(x1 - x0, z1 - z0); let b = 1e18, i = 0; for (let k = 0; k < M; k++) { const d = (rx[k] - x0) ** 2 + (rz[k] - z0) ** 2; if (d < b) { b = d; i = k; } } return { i, s: i * DS, ux: (x1 - x0) / l, uz: (z1 - z0) / l, ex: x0, ez: z0, sc: 0 }; };
+    if (PO) for (const P of PO.hidden) cands.push(pinned(P));
+    else for (let i = Math.ceil(s0 / DS); i < (fin - 500) / DS; i += 11) {
       const s = i * DS; if (jumps.some((j) => Math.abs(j.s - s) < 250)) continue;
       for (const sd of [-1, 1]) {
         const nx = -tz[i] * sd, nz = tx[i] * sd, rot = 0.42 * (hash2(i, sd + 3, 611) - 0.5); // (a little off square to the road)
@@ -428,10 +435,10 @@ export function createWorld(seed = 11, opt = {}) {
       }
     }
     cands.sort((a, b) => b.sc - a.sc);
-    const want = fin < 6000 ? 2 : 3;
+    const want = PO ? cands.length : fin < 6000 ? 2 : 3;
     for (const c of cands) {
       if (hiddenJumps.length >= want) break;
-      if (hiddenJumps.some((h) => Math.abs(h.s - c.s) < 1200)) continue;
+      if (!PO && hiddenJumps.some((h) => Math.abs(h.s - c.s) < 1200)) continue;
       const pts = []; for (let d = 0; d <= APP + LAND; d += 5) pts.push([c.ex + c.ux * d, c.ez + c.uz * d]);
       const T = addTrack(pts, SURF.DIRT, ''); T.bump = true; T.hidden = true;
       const lx = c.ex + c.ux * APP, lz = c.ez + c.uz * APP;
@@ -442,8 +449,8 @@ export function createWorld(seed = 11, opt = {}) {
     hiddenJumps.sort((a, b) => a.s - b.s);
     // (3 Dec, step 62) THE OLD QUARRY's tunnel (quarry.js): one more dirt path, 70 m, to a tunnel mouth in a limestone mound; a small
     // rusty sign at the road. Open in the free drive only. Away from the hidden jumps (600 m); the most level place left.
-    let best = null;
-    for (const c of cands) {
+    let best = PO && PO.quarry ? pinned(PO.quarry) : null;
+    if (!PO) for (const c of cands) {
       if (hiddenJumps.some((h) => Math.abs(h.s - c.s) < 600)) continue;
       let ok = true; for (let d = 0; d <= 80 && ok; d += 5) { const x = c.ex + c.ux * d, z = c.ez + c.uz * d; if (nearTrackPre(x, z) && d > 10) ok = false; }
       if (ok && (!best || c.sc > best.sc)) best = c;
@@ -616,6 +623,7 @@ export function createWorld(seed = 11, opt = {}) {
       lo = Math.min(lo, heightAt(h.x + lx * c + lz * s, h.z - lx * s + lz * c));
     }
     h.y = lo;
+    if (h.rk) h.h += Math.min(2, Math.max(0, heightAt(h.x, h.z) - lo)); // (step 120: the measured heights are above the ground at the middle, the walls start at the lowest corner)
   }
 
   // (step 61) no building on a hidden jump's path or landing strip
@@ -737,7 +745,7 @@ export function createWorld(seed = 11, opt = {}) {
   const inHouse = (x, z, m) => { const a = ogrid.get(key(Math.floor(x / OG), Math.floor(z / OG))); if (a) for (const o of a) { const h = o.house; if (!h) continue; const c = Math.cos(h.rot), sn = Math.sin(h.rot), dx = x - h.x, dz = z - h.z, lx = dx * c - dz * sn, lz = dx * sn + dz * c; if (Math.abs(lx) < h.w / 2 + m && Math.abs(lz) < h.d / 2 + m) return true; } return false; };
   function geoTreeCells() {
     geoTrees = new Map();
-    for (const [x, z, h] of stageG.geo.trees) { if (h < 2.5 || (pavedAt && (pavedAt(x, z) || sandAt(x, z)))) continue; /* (step 92: none on the runway concrete) */ const k = key(Math.floor(x / TC), Math.floor(z / TC)); let a = geoTrees.get(k); if (!a) geoTrees.set(k, (a = [])); a.push([x, z, h]); }
+    for (const [x, z, h, kd] of stageG.geo.trees) { if (h < 2.5 || (pavedAt && (pavedAt(x, z) || sandAt(x, z)))) continue; /* (step 92: none on the runway concrete) */ const k = key(Math.floor(x / TC), Math.floor(z / TC)); let a = geoTrees.get(k); if (!a) geoTrees.set(k, (a = [])); a.push([x, z, h, kd]); }
   }
   function treesInCell(cx, cz) {
     const k = key(cx, cz);
@@ -748,14 +756,14 @@ export function createWorld(seed = 11, opt = {}) {
     if (GEO) {
       if (!geoTrees) geoTreeCells();
       const ex = geoTrees.get(k), x = (cx + hash2(cx, cz, seed + 1)) * TC, z = (cz + hash2(cx, cz, seed + 2)) * TC;
-      const kindOf = (x, z, h, n) => { const fk = stageG.kindAt(x, z), r = hash2(n, cz, seed + 4); return fk >= 0 && fk < 3 ? fk : fk === 3 ? (r < 0.72 ? 2 : r < 0.88 ? 0 : 1) : h < 9 ? (r < 0.75 ? 2 : 0) : r < 0.5 ? 0 : r < 0.8 ? 1 : 2; };
+      const kindOf = (x, z, h, n) => { const fk = stageG.kindAt(x, z), r = hash2(n, cz, seed + 4), m = fk >= 0 && fk < 3 ? null : stageG.geo.mixAt(...stageG.geo.enOf(x, z)); if (m) return r >= m[0] ? 2 : r < m[0] * m[1] ? 1 : 0; /* (step 120: the real mix of this 16 m cell; the rows of his notes stay) */ return fk >= 0 && fk < 3 ? fk : fk === 3 ? (r < 0.72 ? 2 : r < 0.88 ? 0 : 1) : h < 9 ? (r < 0.75 ? 2 : 0) : r < 0.5 ? 0 : r < 0.8 ? 1 : 2; };
       if (ex) {
         for (let n = 0; n < ex.length; n++) {
-          const [tx0, tz0, th] = ex[n];
+          const [tx0, tz0, th, tk] = ex[n];
           // (28 Nov) a trunk stands at least 2.2 m off the road edge (the ETAK line and the tree tops are each good to a metre or two), and a tree
           // within 6 m of the edge is never a spruce: our spruces have branches to the ground, a real roadside one is cut back / high-crowned
-          if (nearestRoad(tx0, tz0, halfW + 2.2) || nearestTrack(tx0, tz0, TW + 0.6) || inHouse(tx0, tz0, 0.6)) continue;
-          let kd = kindOf(tx0, tz0, th, n + cx); if (kd === 0 && nearestRoad(tx0, tz0, halfW + 6)) kd = 1;
+          if (nearestRoad(tx0, tz0, halfW + 2.2) || nearestTrack(tx0, tz0, TW + 0.6) || inHouse(tx0, tz0, 0.6) || rivers.some((r) => !r.rail && r.dist(tx0, tz0) < r.w / 2 + 2.5)) continue; // (step 120: nor in a river)
+          const row = stageG.kindAt(tx0, tz0); let kd = tk >= 0 && !(row >= 0 && row < 3) ? tk : kindOf(tx0, tz0, th, n + cx); if (kd === 0 && nearestRoad(tx0, tz0, halfW + 6)) kd = 1;
           // (step 34) site, for the tree models (foliage.js): 1 by a house (fruit trees, old oaks and lindens), 2 an alley, 3 leafy forest
           const fk = stageG.kindAt(tx0, tz0), site = fk === 2 ? 2 : fk === 3 ? 3 : kd === 2 && inHouse(tx0, tz0, 16) ? 1 : 0;
           list.push({ x: tx0, z: tz0, y: heightAt(tx0, tz0), r: 0.18 + Math.min(0.32, th * 0.014), h: th, kind: kd, site, rot: hash2(cx + n, cz, seed + 7) * 6.28 });
@@ -868,7 +876,7 @@ export function createWorld(seed = 11, opt = {}) {
           }
         } else {
           const h = o.house;
-          if (air && y > (h.y || 0) + (h.h || 4) + (h.d || 6) * 0.5 + 0.5) continue; // (walls + the roof)
+          if (air && y > (h.y || 0) + (h.h || 4) + (h.rk ? h.rh + 0.5 : (h.d || 6) * 0.5) + 0.5) continue; // (walls + the roof)
           const c = Math.cos(h.rot), s = Math.sin(h.rot);
           const dx = x - h.x, dz = z - h.z;
           // into house-local axes (inverse of the render rotation)
@@ -917,6 +925,7 @@ export function createWorld(seed = 11, opt = {}) {
     stageInfo.mapObj = {
       stones: O.stones.map(([E, N, size, pile]) => { const [x, z] = D.xzOf(E, N); return { x, z, size, pile }; }),
       trafo: O.trafo.map(([E, N]) => { const [x, z] = D.xzOf(E, N); return { x, z }; }),
+      towers: (O.towers || []).map(([E, N, kind, h, wall, roof]) => { const [x, z] = D.xzOf(E, N); return { x, z, kind, h, wall, roof }; }),
       culverts: O.culverts.map(([E1, N1, E2, N2]) => { const [x1, z1] = D.xzOf(E1, N1), [x2, z2] = D.xzOf(E2, N2); return { x1, z1, x2, z2 }; }),
     };
   }

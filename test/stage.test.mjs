@@ -84,7 +84,7 @@ test('stage 2 (SS2 Kõidama; 28 Nov: from open map data): the ETAK route, LiDAR 
   for (let s = 0; s < W2.L; s += 150) assert.equal(W2.roadSurfAt(s), SURF.TARMAC);
   const rv = W2.rivers[0]; assert.ok(rv && rv.rail && Math.abs(rv.s - 9136) < 4 && R2.ry[rv.idx] - rv.waterY > 4.5, 'the ETAK railway under the deck at 9.14 km');
   assert.ok(W2.bridges.length === 1 && W2.bridges[0].s0 < 9136 && W2.bridges[0].s1 > 9136);
-  assert.ok(W2.stage.railx === 11570 && W2.stage.railx - W2.stage.finishS > 60, 'the level crossing where ETAK has it, after the finish');
+  assert.ok(Math.abs(W2.stage.railx - 11569) < 2 && W2.stage.railx - W2.stage.finishS > 60, 'the level crossing where ETAK has it, after the finish');
   // water: the road never in a lake
   for (const LK of W2.lakes) for (let i = 0; i < W2.M; i += 3) assert.ok(LK.sd(R2.rx[i], R2.rz[i]) > W2.halfW, 'road out of ' + LK.name + ' at ' + i * W2.DS);
   // every building near the road, all clear of it and out of the water
@@ -108,14 +108,14 @@ test('stage 2 (SS2 Kõidama; 28 Nov: from open map data): the ETAK route, LiDAR 
 test('SS1 from open map data (28 Nov): the ETAK route along his new GPX, the notes moved to the real places, LiDAR heights, Tohvri bridge, the landmarks where ETAK has them', () => {
   const S = STAGES[0];
   assert.ok(S.geo && S.pts.length === 307, 'the ETAK centre line (307 points)');
-  assert.ok(OLD(0) === 0 && OLD(945) === 1013 && OLD(1475) === 1668 && OLD(4880) === 4875 && OLD(7300) === 7305, 'old pins -> the real junctions');
+  assert.ok(OLD(0) === 0 && Math.abs(OLD(945) - 1011) < 5 && Math.abs(OLD(1475) - 1664) < 5 && Math.abs(OLD(4880) - 4871) < 5 && Math.abs(OLD(7300) - 7301) < 5, 'old pins -> the real junctions');
   for (let k = 1; k < S.zones.length; k++) assert.ok(S.zones[k][0] === S.zones[k - 1][1], 'zones still join up at ' + S.zones[k][0]);
   assert.ok(Math.abs(R.ry[0] - 39.6) < 0.3, 'start height ' + R.ry[0].toFixed(2));
   let g = 0; for (let i = 10; i < W.M - 10; i++) g = Math.max(g, Math.abs(R.ry[i + 10] - R.ry[i - 10]) / 60);
   assert.ok(g < 0.08, 'steepest grade over 60 m ' + (g * 100).toFixed(1) + ' %');
   const rv = W.rivers[0]; assert.ok(rv && Math.abs(rv.s - 1013) < 4 && W.bridges[0].s0 < 1013 && W.bridges[0].s1 > 1013, 'Tohvri bridge over the Raudna where ETAK crosses it');
   assert.ok(Math.abs(W.stage.gate - 66) < 3, 'the gate at the end of the drive');
-  assert.ok(W.stage.tower.off === 32 && Math.abs(W.stage.tower.s - 2087) < 3 && W.stage.chimney.off === 23, 'water tower and chimney where ETAK has them');
+  assert.ok(W.stage.tower.off === 32 && Math.abs(W.stage.tower.s - 2083) < 3 && W.stage.chimney.off === 23, 'water tower and chimney where ETAK has them');
   let worst = 0; for (let i = 0; i < W.M - 20; i++) { const d = Math.abs(Math.atan2(R.tx[i] * R.tz[i + 20] - R.tz[i] * R.tx[i + 20], R.tx[i] * R.tx[i + 20] + R.tz[i] * R.tz[i + 20])); if (d > worst) worst = d; }
   assert.ok(worst < 140 * Math.PI / 180, 'no turn-back: sharpest 60 m turn ' + (worst * 57.3).toFixed(0));
   const seen = new Set(); let nt = 0;
@@ -127,7 +127,7 @@ test('SS1 from open map data (28 Nov): the ETAK route along his new GPX, the not
 test('stage 3 (SS3 Suure-Jaani; 27 Nov: from open map data): the ETAK route along Lõhavere allee, LiDAR heights, the junction turns, gravel / asphalt by the notes, the lakes, every building off the road, the measured trees', () => {
   const W3 = createWorld(11, { stage: STAGES[2] }), R3 = W3.road, S3 = STAGES[2];
   assert.equal(S3.id, 'sauga3'); assert.equal(W3.closed, false); assert.ok(S3.geo && S3.pts.length === 201, 'the ETAK centre line (201 points) and the map data');
-  assert.ok(Math.abs(W3.stage.finishS - 5372) < 15 && W3.L - W3.stage.finishS > 100 && W3.L - W3.stage.finishS < 160, 'finish and run-out: road ends ' + (W3.L - W3.stage.finishS) + ' m after the line');
+  assert.ok(Math.abs(W3.stage.finishS - 5360) < 15 && W3.L - W3.stage.finishS > 100 && W3.L - W3.stage.finishS < 160, 'finish and run-out: road ends ' + (W3.L - W3.stage.finishS) + ' m after the line');
   assert.ok(Math.abs(S3.km - W3.stage.finishS / 1000) < 0.02, 'km on the cards = the finish');
   assert.ok(W3.stage.splits.every((s, k) => s > (k ? W3.stage.splits[k - 1] : 0) && s < W3.stage.finishS));
   let worst = 0; for (let i = 0; i < W3.M - 20; i++) { const d = Math.abs(Math.atan2(R3.tx[i] * R3.tz[i + 20] - R3.tz[i] * R3.tx[i + 20], R3.tx[i] * R3.tx[i + 20] + R3.tz[i] * R3.tz[i + 20])); if (d > worst) worst = d; }

@@ -33,3 +33,7 @@ Work dir `stages/<ss>/` with `cfg.json` (id, const, gpx, title, optional `start`
 7. Roofs: the building centres from etak.json within 300 m (gen_stage.py can list them) -> `SK.roofs(list)` -> roofs.json.
 8. `gen_stage.py build <dir>` -> src/geo/<id>.js + pts.txt; add the stage to stages.js (geo, pts, notes), a test in
    test/stage.test.mjs, look at it (test/stageshots.mjs, test/topshots.mjs next to the aerial photo), perf4.sh.
+
+## Checking the finished stages (step 120)
+`W=<work dir>`: `node tools/stagegeo/worlddump.mjs $W/dump`, `python3 tools/stagegeo/verify_fetch.py $W etak` (then `ndsm`, `dtm`, `cir`, `reg`, `lod2`), `python3 tools/stagegeo/verify.py $W`
+(the report), `python3 tools/stagegeo/refine.py $W $W/lod2 [ids]` (roofs, tree kinds, ground grid into src/geo). Run refine.py after building a new stage, too.

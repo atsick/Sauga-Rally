@@ -61,7 +61,7 @@ def pack_grid_row(j, i0, dm):
 
 def pack_grid(E0, N0, cs, cells):
     """cells: {(j, i): height m} on the grid E = E0 + i*cs, N = N0 + j*cs (only where there is data). Runs of
-    consecutive columns become rows; a row with a gap is split (the decoder keeps one run per j, so keep the longest)."""
+    consecutive columns become rows; a row with a gap is stored in pieces (step 120: the decoder puts them together; before, all but the longest piece was lost)."""
     by = {}
     for (j, i), h in cells.items(): by.setdefault(j, {})[i] = round(h * 10)
     rows = []
@@ -71,8 +71,7 @@ def pack_grid(E0, N0, cs, cells):
             if c == cur[-1] + 1: cur.append(c)
             else: runs.append(cur); cur = [c]
         runs.append(cur)
-        run = max(runs, key=len)  # (one run per row: the decoder keys rows by j)
-        rows.append(pack_grid_row(j, run[0], [by[j][c] for c in run]))
+        for run in runs: rows.append(pack_grid_row(j, run[0], [by[j][c] for c in run]))
     return {'E0': E0, 'N0': N0, 'cs': cs, 'rows': rows}
 
 def can_char(cover, height):

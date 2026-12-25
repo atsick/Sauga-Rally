@@ -26,8 +26,8 @@ test('tipsOver: off by default, needs speed, energy and spin', () => {
 });
 
 const W = createWorld(11, { stage: STAGES[0] }), R = W.road, DS = W.DS;
-function slide(kmh) { // broadside off the road at s 2600, across the verge and the ditch
-  const i = Math.round(2600 / W.DS), car = createCar(W); Object.assign(car.P, HANDLING_CLASSIC, { rollOver: 2.5, rollAirW: 2.2 });
+function slide(kmh) { // broadside off the road at s 5195, across the verge and the ditch (step 120: s 2600 until the corners were put where the map has them)
+  const i = Math.round(5195 / W.DS), car = createCar(W); Object.assign(car.P, HANDLING_CLASSIC, { rollOver: 2.5, rollAirW: 2.2 });
   const nx = -R.tz[i], nz = R.tx[i], v = kmh / 3.6;
   car.reset(R.rx[i] - nx, R.rz[i] - nz, Math.atan2(-R.tx[i], -R.tz[i])); car.vx = nx * v + R.tx[i] * v * 0.3; car.vz = nz * v + R.tz[i] * v * 0.3;
   const seen = [];

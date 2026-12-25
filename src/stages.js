@@ -1,3 +1,4 @@
+import { STAGE_OBJECTS } from './geo/objects.js';
 import { GEO_TARTU1 } from './geo/tartu1.js'; // (step 92) Rally Tartu SS1 Raadi from open map data
 import { PAVED_TARTU1, SAND_TARTU1 } from './geo/tartu1_paved.js';
 import { GEO_TARTU2 } from './geo/tartu2.js'; // (step 93) Rally Tartu SS2 Vahi
@@ -173,7 +174,7 @@ export const STAGES = [
     villages: [{ s: 1750, name: 'Tohvri', noClear: true }],
   },
   {
-    id: 'sauga2', hour: 11, light: 'Late morning', /* (29 Nov) time of day */ short: 'SS2', name: 'Kõidama', title: 'Uru Rally SS2 - Kõidama', place: 'Kõidama - Reegoldi - Olustvere, Viljandimaa', km: 11.50,
+    id: 'sauga2', hour: 11, light: 'Late morning', /* (29 Nov) time of day */ short: 'SS2', name: 'Kõidama', title: 'Uru Rally SS2 - Kõidama', place: 'Kõidama - Reegoldi - Olustvere, Viljandimaa', km: 11.49,
     desc: 'All asphalt: Kõidama, the roundabout, north on road 57, the Navesti road through farms, hairpin at Jaska road, railway viaduct, Olustvere manor alley',
     // (28 Nov, Ats: SS2 the same as SS3 / SS4 - follow the map exactly; his GPX of 28 Nov is the same route as the 14 Nov one) THE ROAD AND
     // EVERYTHING AROUND IT NOW COME FROM OPEN MAP DATA (Maa- ja Ruumiamet, fetched in his browser): the route is the ETAK centre line chained
@@ -324,7 +325,7 @@ export const STAGES = [
     villages: [{ s: 610, name: 'Kõidama' }, { s: 6395, name: 'Reegoldi' }, { s: 9880, name: 'Olustvere' }],
   },
   {
-    id: 'sauga3', hour: 14.5, light: 'Afternoon', /* (29 Nov) time of day */ short: 'SS3', name: 'Suure-Jaani', title: 'Uru Rally SS3 - Suure-Jaani', place: 'Kõidama - Lõhavere - Suure-Jaani, Viljandimaa', km: 5.37,
+    id: 'sauga3', hour: 14.5, light: 'Afternoon', /* (29 Nov) time of day */ short: 'SS3', name: 'Suure-Jaani', title: 'Uru Rally SS3 - Suure-Jaani', place: 'Kõidama - Lõhavere - Suure-Jaani, Viljandimaa', km: 5.36,
     desc: 'Mixed: Kõidama, the Lõhavere gravel lanes, the straight avenue of Lõhavere allee, into Suure-Jaani town past the lake, then gravel round the cemetery and the reservoir',
     // gpx.studio route from Ats (16 Nov), cleaned: 153 -> 140 points. Dropped: a doubled point at the Lõhavere tee turn, a 1 m jog at 1.2 km,
     // a doubled point at the T-junction onto the main road, a 7 m wiggle where the road 57 junction is, a click kink (two points) at the
@@ -451,7 +452,7 @@ export const STAGES = [
       [5150, 5250, 'D', 'V'],                      // Lai tn: the park's trees left, houses right
       [5250, 1e9, 'Y', 'V'],                       // Ilmatari tn: the culture house and the park left, houses right
     ],
-    spire: { s: 3449, side: 1, off: 186, h: 34 }, // Suure-Jaani church (27 Nov: where ETAK has the tower, 186 m left; it was 175): the white west tower and the dark spire (the nave is a building below)
+    spire: { s: 3449, side: 1, off: 186, h: 38 }, // Suure-Jaani church (27 Nov: where ETAK has the tower, 186 m left; it was 175): the white west tower and the dark spire (the nave is a building below)
     chimney: { s: 1557, side: -1, off: 53, h: 26 }, // (27 Nov) the only chimney in ETAK: the boiler house behind the Lõhavere care home, 53 m right (it was at 5042, guessed off Street View; ETAK has none there)
     crowds: [{ s: 258, side: 1, n: 12 }, { s: 610, side: -1, n: 10 }, { s: 1060, side: -1, n: 10 }, { s: 1450, side: 1, n: 10 }, { s: 2085, side: 1, n: 14 },
       { s: 2212, side: -1, n: 10 }, { s: 2732, side: -1, n: 14 }, { s: 3042, side: 1, n: 16 }, { s: 3557, side: -1, n: 12 }, { s: 3972, side: -1, n: 10 },
@@ -463,7 +464,7 @@ export const STAGES = [
     villages: [{ s: 100, name: 'Kõidama', noClear: true }, { s: 1650, name: 'Lõhavere', noClear: true }, { s: 3042, name: 'Suure-Jaani', noClear: true }],
   },
   {
-    id: 'sauga4', hour: 17.2, lamps: true, light: 'Sunset · headlights on', /* (29 Nov) time of day */ short: 'SS4', name: 'Vastemõisa', title: 'Uru Rally SS4 - Vastemõisa', place: 'Suure-Jaani - Kobruvere - Vastemõisa, Viljandimaa', km: 11.10,
+    id: 'sauga4', hour: 17.2, lamps: true, light: 'Sunset · headlights on', /* (29 Nov) time of day */ short: 'SS4', name: 'Vastemõisa', title: 'Uru Rally SS4 - Vastemõisa', place: 'Suure-Jaani - Kobruvere - Vastemõisa, Viljandimaa', km: 11.09,
     desc: 'Fast tarmac: from Suure-Jaani church on the gravel lanes round the old cemetery, a hairpin onto the Viljandi road, then 10 km of quick two-lane asphalt through fields and forest, over the Lemmjõgi at Kobruvere, to Vastemõisa',
     // (27 Nov, Ats: "follow the Street View, the satellite and the incline numbers perfectly; houses, forests, single trees exactly where
     // they are, and the houses behind the first row too") THE ROAD AND EVERYTHING AROUND IT NOW COME FROM OPEN MAP DATA (Maa- ja Ruumiamet,
@@ -613,7 +614,7 @@ export const STAGES = [
       [11000, 1e9, 'V', 'V'],                      // Vastemõisa: the farm complex left, the shop and the culture house right
     ],
     river: { s: 8595, exact: true, w: 8, name: 'Lemmjõgi', via: [[-155, -40], [-138, -36], [-90, -44], [-47, -31], [-12, -7], [0, 0], [31, -13], [70, -17], [121, -9], [186, -6], [216, 9]] },
-    spire: { s: 15, side: 1, off: 31, h: 34 },   // Suure-Jaani church right at the start: the west tower and spire (the nave is a building below)
+    spire: { s: 15, side: 1, off: 31, h: 38 },   // Suure-Jaani church right at the start: the west tower and spire (the nave is a building below)
     crowds: [{ s: 40, side: -1, n: 14 }, { s: 205, side: -1, n: 12 }, { s: 530, side: 1, n: 12 }, { s: 845, side: 1, n: 14 }, { s: 1730, side: -1, n: 12 },
       { s: 2470, side: 1, n: 12 }, { s: 4125, side: -1, n: 14 }, { s: 4740, side: 1, n: 12 }, { s: 7410, side: -1, n: 12 }, { s: 7890, side: -1, n: 14 },
       { s: 8560, side: -1, n: 12 }, { s: 9710, side: 1, n: 14 }, { s: 10430, side: 1, n: 12 }, { s: 10905, side: 1, n: 14 }],
@@ -623,7 +624,7 @@ export const STAGES = [
     villages: [{ s: 400, name: 'Suure-Jaani', noClear: true }, { s: 8760, name: 'Kobruvere', noClear: true }, { s: 10980, name: 'Vastemõisa', noClear: true }],
   },
   {
-    id: 'sauga5', hour: 23.25, lamps: true, light: 'Night · headlights', /* (4 Dec) his choice: a night stage after SS4's sunset */ short: 'SS5', name: 'Metsküla-Kildu', title: 'Uru Rally SS5 - Metsküla-Kildu', place: 'Vastemõisa - Lemmakõnnu - Ivaski - Metsküla, Viljandimaa', km: 11.42,
+    id: 'sauga5', hour: 23.25, lamps: true, light: 'Night · headlights', /* (4 Dec) his choice: a night stage after SS4's sunset */ short: 'SS5', name: 'Metsküla-Kildu', title: 'Uru Rally SS5 - Metsküla-Kildu', place: 'Vastemõisa - Lemmakõnnu - Ivaski - Metsküla, Viljandimaa', km: 11.41,
     desc: 'Night stage: 3 km of narrow asphalt out of Vastemõisa past Lemmakõnnu, left onto the Metsküla - Kildu gravel through the Ivaski farms and fields, then the Poolaka - Kuura and Tohvri silla forest roads in the dark, round the Sauga ring to the finish at the gate of the start house',
     // (3-4 Dec, Ats: his GPX 'SS5 Metsküla-Kildu' + a Street View / satellite recording; night stage; 'the finish just before the house and the
     // gates, the exact place where SS1 starts') ALL FROM OPEN MAP DATA (Maa- ja Ruumiamet), fetched by the sandbox itself this time
@@ -777,7 +778,7 @@ export const STAGES = [
     villages: [{ s: 150, name: 'Vastemõisa', noClear: true }, { s: 3950, name: 'Lemmakõnnu', noClear: true }, { s: 7300, name: 'Ivaski', noClear: true }, { s: 11400, name: 'Metsküla', noClear: true }],
   },
   {
-    id: 'sauga6', hour: 10.5, light: 'Final · morning sun', /* (4 Dec) the final: the morning after SS5's night */ short: 'SS6', name: 'Kildu-Suure-Jaani', title: 'Uru Rally SS6 - Final: Kildu-Suure-Jaani', place: 'Metsküla - Ilbaku - Kildu - Võlli - Arjadi - Ängi - Suure-Jaani, Viljandimaa', km: 28.02,
+    id: 'sauga6', hour: 10.5, light: 'Final · morning sun', /* (4 Dec) the final: the morning after SS5's night */ short: 'SS6', name: 'Kildu-Suure-Jaani', title: 'Uru Rally SS6 - Final: Kildu-Suure-Jaani', place: 'Metsküla - Ilbaku - Kildu - Võlli - Arjadi - Ängi - Suure-Jaani, Viljandimaa', km: 28.01,
     desc: 'The final, 28 km: from the start house back along the SS5 forest roads (the Sauga ring, Tohvri silla tee, Poolaka - Kuura tee), north on the Ilbaku gravel, then asphalt from Ilbaku past Kildu and 15 km of fast two-lane road through Võlli, Arjadi and Ängi into Suure-Jaani, the finish on Pärnu tänav',
     // (4 Dec, Ats: 'SS6.gpx and Final SS6, do this next now' + a satellite / Street View recording, 321 s) FROM OPEN MAP DATA fetched by the
     // sandbox (tools/stagegeo, NOTES 'Rally step 72'): the ETAK line along his GPX (318 points after one doubled point; 569 road points, mean
@@ -1114,7 +1115,7 @@ export const STAGES = [
     ],
     crowds: [{ s: 150, side: -1, n: 12 }, { s: 960, side: -1, n: 12 }, { s: 2910, side: -1, n: 12 }, { s: 3450, side: -1, n: 12 }, { s: 5390, side: -1, n: 12 }, { s: 6990, side: -1, n: 12 }, { s: 8140, side: -1, n: 12 }, { s: 10374, side: -1, n: 14 }, { s: 10700, side: -1, n: 12 }, { s: 12326, side: -1, n: 14 }, { s: 13868, side: -1, n: 12 }, { s: 17990, side: -1, n: 14 }, { s: 19400, side: -1, n: 12 }, { s: 22400, side: 1, n: 12 }, { s: 24728, side: -1, n: 12 }, { s: 26695, side: 1, n: 12 }, { s: 27760, side: -1, n: 14 }, { s: 27980, side: -1, n: 12 }],
     marshals: [395, 2915, 5389, 6988, 8140, 10374, 11547, 12326, 13188, 15661, 17969, 20598, 22323, 24728, 26695, 27470, 27779],
-    spireEN: [585497.7, 6489116.1, 34], // (step 73) Suure-Jaani church, 180 m from the end, where SS4 has it (its tower and spire over the town at the finish)
+    spireEN: [585497.7, 6489116.1, 38], // (step 73) Suure-Jaani church, 180 m from the end, where SS4 has it (its tower and spire over the town at the finish)
     // (step 73) the Lemmjõgi under Võlli sild (ETAK 'Sild' + the river's centre line, chained over the dam 23 m downstream; ~5 m wide there)
     river: { s: 17849, exact: true, w: 6, name: 'Lemmjõgi', via: [[194, 54], [187, 46], [156, 24], [127, 47], [99, 59], [71, 30], [38, 7], [0, 0], [-39, -8], [-34, -25], [-38, -25], [-72, -46], [-86, -36], [-96, -55], [-129, -72], [-168, -72], [-196, -83]] },
     ads: [[300, 1, 'uuskruus'], [10420, -1, 'kartul'], [12400, 1, 'vastemoisa'], [27500, -1, 'summuti']],
@@ -1128,7 +1129,14 @@ export const STAGES = [
 // ([[old s, new s], ...], the same spots on the old and the new road). Every distance in the notes is converted here, once.
 function remapStage(ST) {
   const M = ST.sMap; if (!M || ST._remapped) return;
-  const f = (s) => {
+  // (step 120) then onto the road with its corners where the map has them (STAGE_OBJECTS sfix: up to 33 m shorter in Tartu's town stage)
+  const F = (STAGE_OBJECTS[ST.id] || {}).sfix || [[0, 0], [1, 1]];
+  const f = (s) => fix(old(s)), fix = (s) => {
+    if (!(s < 1e8)) return s;
+    let k = 1; while (k < F.length - 1 && s > F[k][0]) k++;
+    return s <= F[0][0] ? s : Math.round(F[k - 1][1] + (F[k][1] - F[k - 1][1]) * (Math.min(s, F[k][0]) - F[k - 1][0]) / (F[k][0] - F[k - 1][0]) + Math.max(0, s - F[k][0]));
+  };
+  const old = (s) => {
     if (!(s < 1e8)) return s; // (1e9 = 'to the end')
     if (s <= M[0][0]) return s;
     for (let k = 1; k < M.length; k++) if (s <= M[k][0]) return Math.round(M[k - 1][1] + (M[k][1] - M[k - 1][1]) * (s - M[k - 1][0]) / (M[k][0] - M[k - 1][0]));
@@ -1144,7 +1152,7 @@ function remapStage(ST) {
   for (const k of ['river', 'tower', 'chimney', 'spire']) if (ST[k]) ST[k].s = f(ST[k].s);
   if (ST.ads) ST.ads = ST.ads.map((a) => [f(a[0])].concat(a.slice(1)));
   if (ST.signs) ST.signs = ST.signs.map((a) => [f(a[0])].concat(a.slice(1)));
-  if (ST.finishNew) ST.finishS = ST.finishNew;
+  if (ST.finishNew) ST.finishS = ST.finishNew = fix(ST.finishNew);
   ST._remapped = true; ST.sOld = f; // (kept for tools: old distance -> new)
 }
 for (const ST of STAGES) remapStage(ST);
@@ -1155,7 +1163,7 @@ for (const ST of STAGES) remapStage(ST);
 // open-data pipeline as SS5 / SS6). Appended to STAGES (src/rallies.js puts every non-Uru stage in Rally Tartu, in this order).
 const TARTU_STAGES = [
   {
-    id: 'tartu1', rally: 'tartu', hour: 16.3, light: 'Evening · low sun', short: 'SS1', name: 'Raadi', title: 'Rally Tartu SS1 - Raadi', place: 'Raadi airfield - Estonian National Museum (ERM), Tartu', km: 5.23,
+    id: 'tartu1', rally: 'tartu', hour: 16.3, light: 'Evening · low sun', short: 'SS1', name: 'Raadi', title: 'Rally Tartu SS1 - Raadi', place: 'Raadi airfield - Estonian National Museum (ERM), Tartu', km: 5.22,
     desc: 'The opening stage, as Rally Estonia starts at Raadi: from the Raadi streets onto the old airfield, flat out down the 80 m wide concrete runway, the connector and Lennuvälja tee, a short gravel link and the old runway that rises into the roof of the ERM, the finish in front of the museum',
     // (step 92) the route: his Raadi pin (Nõlvakaare tänav), Ermi tänav, the runway (ETAK 'Muu tee', 80 m: driven down its clear north lane,
     // 24 m north of its centre line, as the aerial photo shows sand and gravel heaps and parked lorries on the rest), the connector south, Lennuvälja tee,
@@ -1281,7 +1289,7 @@ const TARTU_STAGES = [
     villages: [{ s: 150, name: 'Raadi', noClear: true }],
   },
   {
-    id: 'tartu2', rally: 'tartu', hour: 10.2, light: 'Morning', short: 'SS2', name: 'Vahi', title: 'Rally Tartu SS2 - Vahi', place: 'Vahi - Kõrveküla school, Tartu vald', km: 9.12,
+    id: 'tartu2', rally: 'tartu', hour: 10.2, light: 'Morning', short: 'SS2', name: 'Vahi', title: 'Rally Tartu SS2 - Vahi', place: 'Vahi - Kõrveküla school, Tartu vald', km: 9.11,
     desc: 'North of the town: out of the Vahi streets, across the Jõgeva road, then six kilometres of narrow gravel - Vahi tee through the fields, Vahi - Pärna into the forest past the lake, Allika and Metsaveere tee through Lombi - and onto Kooli tänav, past the Kõrveküla blocks to the school.',
     // (step 93) the route (stages/t2/t2.gpx, drafted on the ETAK roads, stages/tartu_plan): his Vahi pin, Mõlla tn, Müta tn, across the
     // Tartu-Jõgeva-Aravete tee, Viinapruuli tn, Vahi tee (gravel), Vahi - Pärna, Allika tee, Metsaveere tee, Kooli tn to Kõrveküla school.
@@ -1574,6 +1582,9 @@ const TARTU_STAGES = [
     // roofs: the orthophoto; the Vasula and Lähte blocks: his panel-block model (`blocks`); bus stops + shelters: objects.js. Distances along the ETAK line.
     sMap: [[0, 0], [506, 505], [1013, 1011], [1542, 1539], [2054, 2050], [2693, 2687], [3202, 3195], [3949, 3941], [4461, 4451], [5031, 5021], [5538, 5526], [6065, 6052], [6620, 6606], [7162, 7147], [8613, 8595], [9119, 9099], [9717, 9696], [10420, 10398], [11072, 11049], [11598, 11574], [12115, 12090], [12618, 12592], [12985, 12959]],
     geo: GEO_TARTU3,
+    // (step 120) the Amme (14 m wide, ETAK's own line, metres from the bridge): it was missing, the road crossed dry land
+    // (w: on land as flat as this the water shows about 7 m wider than w)
+    river: { s: 9415, exact: true, name: 'Amme jõgi', w: 7, span: 12, via: [[109,-51],[97,-62],[83,-86],[71,-99],[48,-89],[34,-76],[34,-55],[27,-33],[20,-19],[0,0],[-28,10],[-43,35],[-119,142],[-151,185],[-187,198],[-222,181],[-252,161]] },
     houseCell: 512,
     pts: [
       [58.423994, 26.763587, 57.77],
@@ -2089,7 +2100,7 @@ const TARTU_STAGES = [
     villages: [{ s: 5, name: 'Lähte', noClear: true }, { s: 480, name: 'Kastli', noClear: true }, { s: 2686, name: 'Võibla', noClear: true }],
   },
   {
-    id: 'tartu5', rally: 'tartu', hour: 15.6, light: 'Afternoon · low sun', short: 'SS5', name: 'Tõravere', title: 'Rally Tartu SS5 - Tõravere', place: 'Vellavere - Vissi - Meeri - Tõravere observatory, Nõo vald', km: 12.45,
+    id: 'tartu5', rally: 'tartu', hour: 15.6, light: 'Afternoon · low sun', short: 'SS5', name: 'Tõravere', title: 'Rally Tartu SS5 - Tõravere', place: 'Vellavere - Vissi - Meeri - Tõravere observatory, Nõo vald', km: 12.44,
     desc: 'South of Tartu: from Vellavere by the lake, gravel through Vissi, across the Valga highway, then five kilometres of forest and earth tracks through Tõravere and Meeri, and the fast run on the Rõhu road to the finish at the Tartu Observatory with its domes.',
     // (step 96) the route (stages/t5/t5.gpx, drafted on the ETAK roads, stages/tartu_plan): Peedi - Viisjaagu tee, Vapramäe-Vellavere tee, Vissi - Mosina,
     // Jürijaani, Vapramäe-Vellavere tee, across / along the Jõhvi-Tartu-Valga tee, Vapramäe - Tõravere, Männiku, Tepripalu - Tiksu, Mosina, Meeri - Mosina,
@@ -2097,6 +2108,8 @@ const TARTU_STAGES = [
     // The observatory: ETAK building 69997's dome wing = his observatory model, its 5 telescope huts in the meadow = domes (`libAt`). Distances along the ETAK line.
     sMap: [[0, 0], [518, 517], [1018, 1016], [1539, 1535], [2055, 2050], [2556, 2549], [3063, 3054], [3650, 3640], [4155, 4143], [4661, 4648], [5168, 5154], [5677, 5662], [6206, 6191], [6775, 6758], [7298, 7280], [7816, 7797], [8325, 8305], [8831, 8810], [9389, 9366], [9987, 9963], [10539, 10515], [11043, 11018], [11587, 11561], [12126, 12099], [12632, 12603], [12699, 12670]],
     geo: GEO_TARTU5,
+    // (step 120) the Elva river, dammed up to 25-30 m wide here, under the old highway's bridge beside the new one (ETAK)
+    river: { s: 4034, exact: true, name: 'Elva jõgi', w: 17, span: 20, via: [[385,-31],[353,-34],[306,-19],[262,-6],[221,-3],[165,-3],[145,3],[132,16],[116,34],[98,38],[14,6],[0,0],[-29,-13],[-54,-30],[-81,-47],[-144,-76],[-198,-83],[-216,-93]] },
     houseCell: 512,
     pts: [
       [58.267085, 26.431594, 38.56],
@@ -2643,7 +2656,7 @@ const TARTU_STAGES = [
     villages: [{ s: 70, name: 'Vellavere', noClear: true }, { s: 163, name: 'Vissi', noClear: true }, { s: 4037, name: 'Tõravere', noClear: true }, { s: 6259, name: 'Meeri', noClear: true }, { s: 11383, name: 'Tõravere', noClear: true }],
   },
   {
-    id: 'tartu6', rally: 'tartu', hour: 15.4, light: 'Afternoon · low sun', short: 'SS6', name: 'Tartu', title: 'Rally Tartu SS6 - Tartu', place: 'Maaülikool - Tähtvere - Toome - Raekoja plats - Karlova, Tartu', km: 5.47,
+    id: 'tartu6', rally: 'tartu', hour: 15.4, light: 'Afternoon · low sun', short: 'SS6', name: 'Tartu', title: 'Rally Tartu SS6 - Tartu', place: 'Maaülikool - Tähtvere - Toome - Raekoja plats - Karlova, Tartu', km: 5.43,
     desc: 'The final, through the town: from the University of Life Sciences down Kreutzwaldi and Laulupeo puiestee through Tähtvere, Baeri tänav, Lossi tänav over Toome hill past the university main building, the cobbles of Küütri and Raekoja plats past the town hall, along the river, Küüni, Riia, Kalevi and Lille into Karlova, and down Tähe tänav to the finish.',
     // (step 97) the route (stages/t6/t6.gpx, drafted on the ETAK roads, stages/tartu_plan): Tartu-Tiksoja tee (Kreutzwaldi), Laulupeo pst, Hermanni, Oru, Baeri,
     // Lossi, Ülikooli, Küütri, Rüütli, Raekoja plats, Vabaduse pst (Tartu-Tiksoja tee), Poe, Küüni, Riia, Kalevi, Lille, Tähe. Cobbles ('Kivikate') on Lossi / Ülikooli,

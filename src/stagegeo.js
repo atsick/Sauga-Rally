@@ -14,6 +14,12 @@ export function stageRoad(ST, DS, N) {
     if (P.length && Math.hypot(p[0] - P[P.length - 1][0], p[1] - P[P.length - 1][1]) < 0.8) continue;
     P.push(p);
   }
+  // (step 120) map-data stages: the curve below swings 5-10 m wide of the real road beside a corner between long straight pieces (found by
+  // tools/stagegeo/verify.py at 15 junctions): a point 5 m either side of every bend point holds it on the ETAK line
+  if (ST.geo) for (let i = P.length - 2; i >= 0; i--) {
+    const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 14) continue;
+    const at = (d) => [0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * d / l); P.splice(i + 1, 0, at(5), at(l - 5));
+  }
   const nGpx = P.length;
   { // the run-out after the finish: straight on, level
     const a = P[nGpx - 2], b = P[nGpx - 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l;
@@ -337,20 +343,43 @@ export function stageBuildings(o, rnd) {
     return true;
   };
   if (ST.geo) { // (27 Nov) every building of the map data near the road, as it stands (1-3 rectangles each)
-    for (const [x, z, rot, w, d, Ht, kind, roof, paint, oldKind, area] of ST.geo.houses) {
+    for (let [x, z, rot, w, d, Ht, kind, roof, paint, oldKind, area, rk, eave, ridge] of ST.geo.houses) {
       if (kind === 'ruin') continue;
+      // (step 120) rk / eave / ridge: the real roof (LOD2 building models or the laser, tools/stagegeo/refine.py): 'x' ridge along w, 'y' along d, 'h' hip, 'f' flat
+      if (rk === 'y') { [w, d] = [d, w]; rot += Math.PI / 2; rk = 'x'; }
+      const Ht0 = Ht; let rn = rnd; if (rk) Ht = ridge;
       // (never on the road itself: the game road is one width, 6 m, so a house right at a narrow lane in town is left out)
       let onRoad = false; const c = Math.cos(rot), sn = Math.sin(rot);
       for (let k = 0; k < M && !onRoad; k++) { const dx = rx[k] - x, dz = rz[k] - z; if (dx * dx + dz * dz > 6400) continue; const lx = dx * c - dz * sn, lz = dx * sn + dz * c; if (Math.hypot(Math.max(0, Math.abs(lx) - w / 2), Math.max(0, Math.abs(lz) - d / 2)) < halfW + 0.4) onRoad = true; }
-      if (onRoad) continue;
+      // (step 120: it is cut back to the road's edge if at least half of it is left, instead of leaving a gap in the street: 20 houses in Tartu and Suure-Jaani)
+      if (onRoad) {
+        let u0 = -w / 2, u1 = w / 2, v0 = -d / 2, v1 = d / 2; const R = halfW + 0.45;
+        for (let pass = 0; pass < 40; pass++) {
+          let worst = 0, side = -1;
+          for (let k = 0; k < M; k++) {
+            const dx = rx[k] - x, dz = rz[k] - z; if (dx * dx + dz * dz > 6400) continue; const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+            const q = R - Math.hypot(Math.max(0, u0 - lx, lx - u1), Math.max(0, v0 - lz, lz - v1)); if (q <= worst) continue;
+            const cut = [(lx - u0 + R) * (v1 - v0), (u1 - lx + R) * (v1 - v0), (lz - v0 + R) * (u1 - u0), (v1 - lz + R) * (u1 - u0)]; worst = q; side = cut.indexOf(Math.min(...cut));
+          }
+          if (side < 0) break;
+          if (side === 0) u0 += 0.5; else if (side === 1) u1 -= 0.5; else if (side === 2) v0 += 0.5; else v1 -= 0.5;
+          if (u1 - u0 < 3 || v1 - v0 < 3) break;
+        }
+        if ((u1 - u0) * (v1 - v0) < 0.5 * w * d || u1 - u0 < 3 || v1 - v0 < 3) continue;
+        rn = () => Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1; // (its own dice, so every other house keeps its look)
+        const mu = (u0 + u1) / 2, mv = (v0 + v1) / 2; x += mu * c + mv * sn; z += -mu * sn + mv * c; w = u1 - u0; d = v1 - v0;
+        let hit = false; for (let k = 0; k < M && !hit; k++) { const dx = rx[k] - x, dz = rz[k] - z; if (dx * dx + dz * dz > 6400) continue; hit = Math.hypot(Math.max(0, Math.abs(dx * c - dz * sn) - w / 2), Math.max(0, Math.abs(dx * sn + dz * c) - d / 2)) < halfW + 0.4; } if (hit) continue;
+      }
       let dr = 1e9, kr = 0; for (let k = 0; k < M; k += 3) { const dx = rx[k] - x, dz = rz[k] - z; if (Math.abs(dx) < 60 && Math.abs(dz) < 60 && Math.hypot(dx, dz) < dr) { dr = Math.hypot(dx, dz); kr = k; } }
       const out = kind !== 'house', big = out && area > 110;
       let K = oldKind === 'flats' || oldKind === 'start' ? oldKind : big ? 'barn' : out ? 'shed' : 'house';
       // (step 97, stage `town`: Rally Tartu SS6) in town no barns: a building over 60 m2 or 7.5 m high (nDSM) is a plastered town building of
       // as many 3.2 m storeys as its height gives (1-8); the small wooden houses (Karlova, Tähtvere) stay houses, painted in town colours
       let floorsT = 0;
-      if (ST.town && K !== 'start' && (area > 60 || Ht > 7.5) && Math.min(w, d) > 5) { K = 'town'; floorsT = clamp(Math.round((Ht > 0 ? Ht - 1.6 : 7) / 3.2), 1, 8); }
-      const rh = 1.4 + d * 0.28, wallH = Ht > 0 ? clamp(Ht - 0.5 - rh, out ? 2.0 : 2.4, 12) : out ? 2.6 + rnd() : 3 + rnd() * 1.5;
+      if (ST.town && K !== 'start' && (area > 60 || Ht > 7.5) && Math.min(w, d) > 5) { K = 'town'; floorsT = clamp(Math.round((rk ? eave - 0.6 : Ht > 0 ? Ht - 1.6 : 7) / 3.2), 1, 8); }
+      // (houses.js: eave line at the 0.4 m overhang, floor 0.5 m up; so the ridge and the wall top come out at the measured heights)
+      const real = rk && K !== 'start' ? { rk, rh: (Ht0 > 0 || rn(), rk === 'f') ? 0.3 : Math.max(0.3, (ridge - eave) * (d + 0.8) / d) } : null;
+      const rh = real ? real.rh : 1.4 + d * 0.28, wallH = real ? Math.max(out ? 1.8 : 2.4, (rk === 'f' ? eave : ridge) - 0.5 - rh) : Ht > 0 ? clamp(Ht - 0.5 - rh, out ? 2.0 : 2.4, 12) : out ? 2.6 + rn() : 3 + rn() * 1.5;
       // (step 93, stage `blocks`: Rally Tartu) a Soviet 4-5 storey block (11-17.5 m high, 9.5-16 m deep, 30 m or longer) is his Sketchfab
       // panel block cut to its length and storeys (libmodel.js libCut), the entrances and balconies towards the stage road; collider as before
       let lib = null;
@@ -358,7 +387,7 @@ export function stageBuildings(o, rnd) {
         let r2 = w > d ? rot + Math.PI / 2 : rot; if (Math.cos(r2) * (rx[kr] - x) - Math.sin(r2) * (rz[kr] - z) < 0) r2 += Math.PI; // (the model's front is its +x side)
         lib = { m: 'panel5', L: Math.max(w, d), D: Math.min(w, d), Ht, rot: r2 };
       }
-      houses.push({ x, z, rot, w, d, h: wallH, style: Math.floor(rnd() * 4), barn: K === 'barn' || K === 'shed', kind: K, floors: K === 'town' ? floorsT : K === 'flats' ? Math.max(2, Math.round(wallH / 2.9)) : wallH > 5.4 ? 2 : 1, paint: K === 'town' ? undefined : paint >= 0 ? paint : ST.town && K === 'house' ? [0xdcc57a, 0x86a0ae, 0xe2d8c0, 0x7f9a6a, 0xd9b48a, 0xece8de, 0xa8b4a0][Math.floor(rnd() * 7)] : undefined, roof, geo: true, near: dr < 40, tight: dr < Math.min(w, d) / 2 + 4.5, lib });
+      houses.push({ x, z, rot, w, d, h: wallH, style: Math.floor(rn() * 4), barn: K === 'barn' || K === 'shed', kind: K, floors: K === 'town' ? floorsT : K === 'flats' ? Math.max(2, Math.round(wallH / 2.9)) : real ? Math.max(1, Math.round((wallH - 0.4) / 2.9)) : wallH > 5.4 ? 2 : 1, paint: K === 'town' ? undefined : paint >= 0 ? paint : ST.town && K === 'house' ? [0xdcc57a, 0x86a0ae, 0xe2d8c0, 0x7f9a6a, 0xd9b48a, 0xece8de, 0xa8b4a0][Math.floor(rn() * 7)] : undefined, roof, geo: true, near: dr < 40, tight: dr < Math.min(w, d) / 2 + 4.5, lib, ...real });
     }
     let first = true;
     // (step 98, Ats on Tartu SS3: 'several electric fences in the middle of the road') a power line's pole that the map puts on the stage road
@@ -463,7 +492,10 @@ export function geoDecode(G) {
   };
   // coarse ground: 10 m grid in the national grid
   const GR = G.grid, gRows = new Map();
-  for (const row of GR.rows) { const p = row.split(','), j = +p[0], i0 = +p[1], v0 = +p[2], d = geoVals(p.slice(3).join(','), [v0]); for (let k = 1; k < d.length; k++) d[k] += d[k - 1]; gRows.set(j, { i0, v: Float32Array.from(d, (v) => v / 10) }); }
+  for (const row of GR.rows) { const p = row.split(','), j = +p[0], i0 = +p[1], v0 = +p[2], d = geoVals(p.slice(3).join(','), [v0]); for (let k = 1; k < d.length; k++) d[k] += d[k - 1];
+    // (step 120) a row with a gap is stored in pieces: put them together (the last piece used to replace the others: flat land at road height beside the road)
+    const v = Float32Array.from(d, (q) => q / 10), o = gRows.get(j); if (!o) { gRows.set(j, { i0, v }); continue; }
+    const a = Math.min(o.i0, i0), m = new Float32Array(Math.max(o.i0 + o.v.length, i0 + v.length) - a).fill(NaN); m.set(o.v, o.i0 - a); m.set(v, i0 - a); gRows.set(j, { i0: a, v: m }); }
   const gAt = (j, i) => { const r = gRows.get(j); if (!r) return NaN; const k = i - r.i0; return k >= 0 && k < r.v.length ? r.v[k] : NaN; };
   const coarse = (x, z) => {
     const [E, N] = enOf(x, z), fi = (E - GR.E0) / GR.cs, fj = (N - GR.N0) / GR.cs, i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j;
@@ -489,15 +521,17 @@ export function geoDecode(G) {
   };
   // forest cover (0..1) and canopy height on 16 m cells
   const CA = G.can, cRows = new Map();
-  for (const row of CA.rows) { const p = row.split(','), j = +p[0], i0 = +p[1], s = p.slice(2).join(','); cRows.set(j, { i0, s }); }
+  for (const row of CA.rows) { const p = row.split(','), j = +p[0], i0 = +p[1], s = p.slice(2).join(','); cRows.set(j, { i0, s, ck: G.ck ? G.ck[cRows.size] : '' }); }
   const canAt = (E, N) => { const i = Math.floor(E / CA.cs) - CA.I0, j = Math.floor(N / CA.cs) - CA.J0, r = cRows.get(j); if (!r) return null; const k = i - r.i0; if (k < 0 || k >= r.s.length) return null; const v = GEO_IDX[r.s.charCodeAt(k)]; return [Math.floor(v / 17) / 4, (v % 17) * 1.5]; };
+  // (step 120) what grows in the cell: [share of conifers, share of pines among them], from the infrared photo and the forest register
+  const mixAt = (E, N) => { if (!G.ck) return null; const i = Math.floor(E / CA.cs) - CA.I0, j = Math.floor(N / CA.cs) - CA.J0, r = cRows.get(j); if (!r) return null; const v = r.ck.charCodeAt(i - r.i0) - 65; return v >= 0 ? [Math.floor(v / 5) / 4, (v % 5) / 4] : null; };
   // land cover on 6 m cells
   const CO = G.cover, coRows = new Map();
   for (const row of CO.rows) { const p = row.split(','), j = +p[0], i0 = +p[1], arr = []; for (const m of p[2].matchAll(/([a-z])(\d*)/g)) { const c = m[1].charCodeAt(0) - 97, n = m[2] ? +m[2] : 1; for (let k = 0; k < n; k++) arr.push(c === 25 ? -1 : c); } coRows.set(j, { i0, a: Int8Array.from(arr) }); }
   const coverAtEN = (E, N) => { const i = Math.floor((E - CO.E0) / CO.cs), j = Math.floor((N - CO.N0) / CO.cs), r = coRows.get(j); if (!r) return -1; const k = i - r.i0; return k >= 0 && k < r.a.length ? r.a[k] : -1; };
   // single trees
   const trees = [];
-  for (const t of G.trees.split(',')) { const [a, b, c] = t.split('.'); trees.push([parseInt(a, 36) / 10, parseInt(b, 36) / 10, parseInt(c, 36) / 10]); }
-  G._dec = { xzOf, enOf, hAtS, ptAtS, nearS, ground, coarse, canAt, coverAtEN, trees, length: cum[np - 1] };
+  for (const t of G.trees.split(',')) { const [a, b, c] = t.split('.'); trees.push([parseInt(a, 36) / 10, parseInt(b, 36) / 10, parseInt(c, 36) / 10, G.tk ? +G.tk[trees.length] : -1]); } // (step 120: the 4th = its kind, 0 spruce 1 pine 2 leaf tree)
+  G._dec = { xzOf, enOf, hAtS, ptAtS, nearS, ground, coarse, canAt, mixAt, coverAtEN, trees, length: cum[np - 1] };
   return G._dec;
 }

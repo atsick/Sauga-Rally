@@ -266,7 +266,7 @@ export function createHouses(world) {
     // (rally stages: h.kind 'start' = the start house, 'flats' = two-storey brick apartment block, 'shed' = a plain woodshed; h.paint / h.roof override colours)
     // (step 97) 'town' = a plastered town building (Rally Tartu SS6): h.floors storeys of 3.2 m, low hip roof, windows on every wall and floor,
     // a string course over the ground floor, the door flush in the wall; Tartu's pastel render colours
-    const K = h.kind || 'house', flats = K === 'flats', startH = K === 'start', town = K === 'town', hip = flats || town;
+    const K = h.kind || 'house', flats = K === 'flats', startH = K === 'start', town = K === 'town', hip = flats || town, hipR = h.rk ? h.rk === 'h' : hip, flatR = h.rk === 'f'; // (step 120: hipR / flatR = the real roof, where it is known)
     const TOWNC = [0xe6d49a, 0xd9be80, 0xebe6da, 0xdcb7a2, 0xbcc6c8, 0xcfd5b4, 0xd8a878, 0xe4dcc6, 0xc9b9a0];
     const paint = lin(h.paint !== undefined ? h.paint : town ? TOWNC[Math.floor(hp * 997) % TOWNC.length] : flats ? 0x8e4632 : startH ? 0xd6b65a : K === 'shed' ? 0x6a4a38 : WALLS[paintIdx]).map((v) => v * jit());
     const trim = lin(0xefece4);
@@ -284,8 +284,8 @@ export function createHouses(world) {
     const front = dxr * s + dzr * c >= 0 ? 1 : -1;
 
     const floors = h.floors || 1;
-    const base = 0.5, w = h.w, d = h.d, hw = w / 2, hd = d / 2, wallH = town ? floors * 3.2 + 0.5 : flats ? floors * 2.9 : h.h;
-    const o = town ? 0.3 : 0.4, hx = hw + o, hz = hd + o, rh = startH ? d * 0.8 : town ? 0.9 + Math.min(d, 16) * 0.13 : flats ? 1.2 + d * 0.16 : 1.4 + d * 0.28;
+    const base = 0.5, w = h.w, d = h.d, hw = w / 2, hd = d / 2, wallH = h.rk ? h.h : town ? floors * 3.2 + 0.5 : flats ? floors * 2.9 : h.h, fh = h.rk ? (wallH - 0.5) / floors : 3.2;
+    const o = town ? 0.3 : 0.4, hx = hw + o, hz = hd + o, rh = h.rk ? h.rh : startH ? d * 0.8 : town ? 0.9 + Math.min(d, 16) * 0.13 : flats ? 1.2 + d * 0.16 : 1.4 + d * 0.28;
     const yEdge = rh * o / hz;
     const top = base + wallH + yEdge;
 
@@ -333,8 +333,8 @@ export function createHouses(world) {
       const q2 = WB.v(W(x, top, hd * sx), nw, d / wt, top / wt, cHi), q3 = WB.v(W(x, top, -hd * sx), nw, 0, top / wt, cHi);
       WB.quad(q0, q1, q2, q3);
       const cG = startH ? lin(0x4a3426) : cHi; // the start house: dark brown boards in the gables over the yellow plaster
-      const t0 = wallB.v(W(x, top, -hd * sx), nw, 0, top / 1.2, cG), t1 = wallB.v(W(x, top, hd * sx), nw, d / 1.2, top / 1.2, cG), t2 = wallB.v(W(x, base + wallH + rh, 0), nw, d / 2.4, (base + wallH + rh) / 1.2, cG);
-      if (!hip) wallB.tri(t0, t1, t2); // (the brick blocks and town buildings have hip roofs: no gable)
+      const t0 = WB.v(W(x, top, -hd * sx), nw, 0, top / wt, cG), t1 = WB.v(W(x, top, hd * sx), nw, d / wt, top / wt, cG), t2 = WB.v(W(x, base + wallH + rh, 0), nw, d / wt / 2, (base + wallH + rh) / wt, cG);
+      if (!hipR) WB.tri(t0, t1, t2); // (the brick blocks and town buildings have hip roofs: no gable)
     }
 
     // roof: two slopes, white fascia boards and rake boards
@@ -344,27 +344,27 @@ export function createHouses(world) {
       const nw = NR(n[0], n[1], n[2]);
       const cE = roofCol.map((v) => v * 0.92), cR = roofCol;
       const a = RB.v(W(-hx, y0, sz * hz), nw, 0, 0, cE), b = RB.v(W(hx, y0, sz * hz), nw, (2 * hx) / rt, 0, cE);
-      const rx2 = hip ? Math.max(0.3, hx - hz) : hx; // hip roof: the ridge is shorter by the roof's depth at each end
+      const rx2 = hipR ? Math.max(0.3, hx - hz) : hx; // hip roof: the ridge is shorter by the roof's depth at each end
       const cc = RB.v(W(rx2, y0 + rh, 0), nw, (hx + rx2) / rt, slope / rt, cR), dd = RB.v(W(-rx2, y0 + rh, 0), nw, (hx - rx2) / rt, slope / rt, cR);
       RB.quad(a, b, cc, dd);
       // fascia along the eave
       panel(wallD, -hx, sz * hz, hx, sz * hz, y0 - 0.14, y0 + 0.04, [0, 0, sz], trim, trim, 1.2);
       // rake boards on both gable ends (follow the slope)
-      if (!hip) for (const sx of [1, -1]) {
+      if (!hipR) for (const sx of [1, -1]) {
         const nr = NR(sx, 0, 0);
         const r0 = wallD.v(W(sx * hx, y0, sz * hz), nr, 0, 0, trim), r1 = wallD.v(W(sx * hx, y0 + rh, 0), nr, slope / 1.2, 0, trim);
         const r2 = wallD.v(W(sx * hx, y0 + rh - 0.16, 0), nr, slope / 1.2, 0.13, trim), r3 = wallD.v(W(sx * hx, y0 - 0.16, sz * hz), nr, 0, 0.13, trim);
         wallD.quad(r0, r1, r2, r3);
       }
     }
-    if (hip) for (const sx of [1, -1]) { // the two hipped ends
+    if (hipR) for (const sx of [1, -1]) { // the two hipped ends
       const y0 = base + wallH, rx2 = Math.max(0.3, hx - hz), n = [sx * rh, hx - rx2, 0], l = Math.hypot(n[0], n[1]), nw = NR(n[0] / l, n[1] / l, 0);
       const a = RB.v(W(sx * hx, y0, -sx * hz), nw, 0, 0, roofCol), b = RB.v(W(sx * hx, y0, sx * hz), nw, (2 * hz) / rt, 0, roofCol), cc = RB.v(W(sx * rx2, y0 + rh, 0), nw, hz / rt, Math.hypot(hx - rx2, rh) / rt, roofCol);
       RB.tri(a, b, cc);
       panel(wallD, sx * hx, -sx * hz, sx * hx, sx * hz, y0 - 0.14, y0 + 0.04, [sx, 0, 0], trim, trim, 1.2);
     }
     // ridge cap
-    box(RBD, 0, base + wallH + rh - 0.04, 0, hip ? 2 * Math.max(0.3, hx - hz) + 0.3 : w + 2 * o + 0.1, 0.12, 0.34, roofCol.map((v) => v * 0.8), 1.4);
+    if (!flatR) box(RBD, 0, base + wallH + rh - 0.04, 0, hipR ? 2 * Math.max(0.3, hx - hz) + 0.3 : w + 2 * o + 0.1, 0.12, 0.34, roofCol.map((v) => v * 0.8), 1.4);
 
     // chimney
     if (!h.barn && !hip) {
@@ -374,7 +374,7 @@ export function createHouses(world) {
     }
 
     // windows
-    const wy = town ? base + 1.0 : base + 0.9 + wallH * 0.16;
+    const wy = town ? base + 1.0 : h.rk ? base + Math.min(0.9 + fh * 0.16, wallH - 1.4) : base + 0.9 + wallH * 0.16;
     const winQuad = (lx, lz, nz, ww, wh, y, variant, col) => {
       const nw = NR(0, 0, nz), z = lz + nz * 0.025;
       const u0 = variant / 4 + 0.001, u1 = (variant + 1) / 4 - 0.001;
@@ -394,13 +394,13 @@ export function createHouses(world) {
       for (const [len, fixed, alongX] of [[w, hd, true], [d, hw, false]]) {
         const nW = Math.max(1, Math.round(len / 3.1)), uPer = { bay: len / nW, off: len / 2 };
         for (let fl = 0; fl < floors; fl++) for (const side of [1, -1]) {
-          const y = base + fl * 3.2 + (fl === 0 ? 0.55 : 0.75), hgt = fl === 0 ? 2.25 : 1.95;
+          const y = base + fl * fh + (fl === 0 ? 0.55 : 0.75), hgt = fl === 0 ? 2.25 : 1.95;
           const dl = side > 0 ? dx : -dx; // (the door's position along this wall as stripQ counts it)
           if (fl === 0 && alongX && side === front) { if (dl - 1.2 > -len / 2) stripQ(true, side, fixed, -len / 2, dl - 1.2, y, hgt, uPer); if (dl + 1.2 < len / 2) stripQ(true, side, fixed, dl + 1.2, len / 2, y, hgt, uPer); }
           else stripQ(alongX, side, fixed, -len / 2, len / 2, y, hgt, uPer);
         }
       }
-      for (const yb of floors > 1 ? [base + 3.35, base + wallH - 0.35] : [base + wallH - 0.35]) box(plasterD, 0, yb, 0, w + 0.16, 0.22, d + 0.16, band, 3.0);
+      for (const yb of floors > 1 ? [base + fh + 0.15, base + wallH - 0.35] : [base + wallH - 0.35]) box(plasterD, 0, yb, 0, w + 0.16, 0.22, d + 0.16, band, 3.0);
       winQuad(dx, front * hd, front, 1.3, 2.3, base, 3, white); // the street door, flush
       box(stoneD, dx, 0, front * (hd + 0.35), 1.9, base, 0.7, lin(0x8a847a), 1.0);
     } else if (!h.barn) {
@@ -410,7 +410,7 @@ export function createHouses(world) {
           const lx = -hw + (w / (nWin + 1)) * (k + 1);
           if (fl === 0 && side === front && Math.abs(lx - w * 0.3) < 1.4) continue;
           const rr = rnd(), variant = rr < 0.35 ? 0 : rr < 0.68 ? 1 : 2;
-          winQuad(lx, side * hd, side, 1.0, 1.25, wy + fl * (flats ? 2.9 : wallH / floors), variant, white);
+          winQuad(lx, side * hd, side, 1.0, 1.25, wy + fl * (flats && !h.rk ? 2.9 : wallH / floors), variant, white);
         }
       }
       if (startH) { // a dormer on the front slope
@@ -425,20 +425,20 @@ export function createHouses(world) {
       box(stoneD, dx, 0, front * (hd + 0.75), 2.4, base - 0.15, 1.5, lin(0x8a847a), 1.0);
       for (const px of [-1.05, 1.05]) box(wallD, dx + px, base, front * (hd + 1.35), 0.12, 2.2, 0.12, trim);
       // mono-pitch canopy
-      sheet(RBD, dx - 1.35, base + 2.62, front * hd, 2.7, 0, 0, 0, -0.35, front * 1.9, [0, 0.95, front * 0.3], roofCol, [0, 0, 2.7 / rt, 1.9 / rt]);
+      sheet(RBD, dx - 1.35, base + (h.rk ? Math.min(2.62, wallH) : 2.62), front * hd, 2.7, 0, 0, 0, -0.35, front * 1.9, [0, 0.95, front * 0.3], roofCol, [0, 0, 2.7 / rt, 1.9 / rt]);
       // attic windows in the gable ends
-      if (!flats) for (const sx of [1, -1]) {
+      if (h.rk ? !hipR && rh > 1.6 : !flats) for (const sx of [1, -1]) {
         const nw = NR(sx, 0, 0), x = sx * (hw + 0.025), y = base + wallH + 0.25, a = winD.v(W(x, y, -0.35), nw, 0.001, 0, white), b = winD.v(W(x, y, 0.35), nw, 0.249, 0, white);
         const cc = winD.v(W(x, y + 0.8, 0.35), nw, 0.249, 1, white), dd = winD.v(W(x, y + 0.8, -0.35), nw, 0.001, 1, white);
         if (sx > 0) winD.quad(a, b, cc, dd); else winD.quad(b, a, dd, cc);
       }
     } else { // barn: big door on the road side and a hayloft hatch
-      const bx = -hw * 0.2, nz = front, z = front * hd + nz * 0.03;
+      const dw = h.rk ? Math.min(1.5, hw * 0.6) : 1.5, dhB = h.rk ? Math.min(3.1, wallH - 0.1) : 3.1, bx = -hw * 0.2, nz = front, z = front * hd + nz * 0.03;
       const nw = NR(0, 0, nz), dk = [0.55, 0.5, 0.45];
-      const a = winB.v(W(bx - 1.5, base, z), nw, 0.751, 0, dk), b = winB.v(W(bx + 1.5, base, z), nw, 0.999, 0, dk);
-      const cc = winB.v(W(bx + 1.5, base + 3.1, z), nw, 0.999, 1, dk), dd = winB.v(W(bx - 1.5, base + 3.1, z), nw, 0.751, 1, dk);
+      const a = winB.v(W(bx - dw, base, z), nw, 0.751, 0, dk), b = winB.v(W(bx + dw, base, z), nw, 0.999, 0, dk);
+      const cc = winB.v(W(bx + dw, base + dhB, z), nw, 0.999, 1, dk), dd = winB.v(W(bx - dw, base + dhB, z), nw, 0.751, 1, dk);
       winB.quad(a, b, cc, dd);
-      for (const sx of [1, -1]) {
+      if (!h.rk || (!hipR && rh > 1.9)) for (const sx of [1, -1]) {
         const nx = NR(sx, 0, 0), x = sx * (hw + 0.025), y = base + wallH + 0.2;
         const q0 = winB.v(W(x, y, -0.5), nx, 0.751, 0, dk), q1 = winB.v(W(x, y, 0.5), nx, 0.999, 0, dk), q2 = winB.v(W(x, y + 1.1, 0.5), nx, 0.999, 1, dk), q3 = winB.v(W(x, y + 1.1, -0.5), nx, 0.751, 1, dk);
         if (sx > 0) winB.quad(q0, q1, q2, q3); else winB.quad(q1, q0, q3, q2);

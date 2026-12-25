@@ -71,7 +71,7 @@ for S in ST:
                 c = list(part.coords); A, B = Point(c[0]), Point(c[-1])
                 if part.length < 45 and min(R.distance(A), R.distance(B)) < 14:
                     culv.append([round(A.x, 1), round(A.y, 1), round(B.x, 1), round(B.y, 1)])
-    OBJ[S['id']] = {'signs': sg, 'stones': stones, 'trafo': trafo, 'culverts': culv}
+    OBJ[S['id']] = {**{k: v for k, v in OBJ.get(S['id'], {}).items() if k in ('towers', 'jumps', 'hidden', 'quarry', 'sfix')}, 'signs': sg, 'stones': stones, 'trafo': trafo, 'culverts': culv} # (step 120: the towers and the pinned spots are kept)
     print('%s: %d signs (%s), %d stones, %d transformers, %d culverts' % (S['id'], len(sg), ', '.join(sorted(set(s[3] for s in sg))), len(stones), len(trafo), len(culv)))
 with open(out_path, 'w', encoding='utf-8') as f:
     f.write('// Roadside objects of every stage from open data (tools/stagegeo/objects.py, step 74), in map coordinates (L-EST97 E, N):\n')
