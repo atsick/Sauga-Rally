@@ -294,6 +294,9 @@ export function createFoliage(world, colorAt, renderer) {
   const NV = 4, TS = 128, IB = 192, FADE = 22;
   const MT = __RALLY__ && renderer && world.stage && FLAGS.trees && FLAGS.mtrees ? treeModels() : null;
   let mtReady = !MT, flat = null, IC = NV, IR = 3, IMP_TILE = 256; // (billboard atlas: IC columns by IR rows of IMP_TILE pixels)
+  // (step 122) model trees: IV pictures of each prototype, taken round the half circle (from behind a tree is its mirror image, so IV
+  // pictures are 2 IV directions), and IS stacked strips that follow its outline instead of one rectangle that is mostly air
+  let IV = 1, IS = 1, impT = null;
   const lod2U = { value: new THREE.Vector2(24, 30) };
   const windU = { value: 0 }, windAmp = { value: FLAGS.wind ? 0.0011 : 0 }, lodU = { value: new THREE.Vector2(100, 122) }, edgeU = { value: new THREE.Vector2(450, 514) };
   const DN = 'float dn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));';
@@ -363,6 +366,44 @@ export function createFoliage(world, colorAt, renderer) {
     return m;
   }
 
+  // (step 122) the billboard of a model tree: aOff = (x, y) of the outline point, the tree's own turn, its first tile; uv = inside the tile.
+  // The picture is the one taken from where the camera stands; half way to the next picture one dissolves into the other (one texture
+  // read per pixel, not two). So the billboard shows the side of the tree that the model in front of it showed.
+  function impMatViews() {
+    const m = new THREE.MeshStandardMaterial({ map: imp.albedo.texture, vertexColors: true, roughness: 0.82, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.45, alphaToCoverage: true });
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uFill = foliageFill; sh.uniforms.uWindT = windU; sh.uniforms.uWindAmp = windAmp; sh.uniforms.uLod = lodU; sh.uniforms.uEdge = edgeU; sh.uniforms.impNormal = { value: imp.normal.texture };
+      sh.uniforms.uGrid = { value: new THREE.Vector3(IC, IR, IV) };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', `#include <common>
+          attribute vec4 aOff; uniform vec3 uGrid; uniform float uWindT, uWindAmp; uniform vec2 uLod, uEdge; varying vec3 vImpR; varying vec3 vImpF; varying vec2 vKeep; varying vec4 vPic; varying vec3 vMix;
+          vec3 pic(float k) { // -> the atlas uv of picture k (0 .. 2 IV - 1) of this tree, and its mirroring
+            k = mod(k, 2.0 * uGrid.z); float back = step(uGrid.z, k), t = aOff.w + k - back * uGrid.z, row = floor((t + 0.5) / uGrid.x);
+            return vec3((t - row * uGrid.x + mix(uv.x, 1.0 - uv.x, back)) / uGrid.x, (row + uv.y) / uGrid.y, 1.0 - 2.0 * back);
+          }`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          { vec2 tc = cameraPosition.xz - position.xz; float td = max(length(tc), 0.001); tc /= td;
+            vImpF = vec3(tc.x, 0.0, tc.y); vImpR = vec3(tc.y, 0.0, -tc.x);
+            vKeep = vec2(1.0 - smoothstep(uLod.x, uLod.y, td), 1.0 - smoothstep(uEdge.x, uEdge.y, td));
+            float a = (atan(tc.x, tc.y) - aOff.z) * uGrid.z / PI, k = floor(a); vec3 A = pic(k), B = pic(k + 1.0);
+            vPic = vec4(A.xy, B.xy); vMix = vec3(smoothstep(0.3, 0.7, a - k), A.z, B.z);
+            vec3 tb = position; float th = aOff.y; ` + SWAY + `
+            transformed += vImpR * aOff.x + vec3(sw.x, aOff.y, sw.y); }`)
+        .replace('#include <fog_vertex>', '#include <fog_vertex>\n  if (vKeep.x >= 1.0 || vKeep.y <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // a real tree stands here, or it is past the edge: no pixels');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 uFill; uniform sampler2D impNormal; varying vec3 vImpR; varying vec3 vImpF; varying vec2 vKeep; varying vec4 vPic; varying vec3 vMix; vec2 pUv; float pFlip, pLod;')
+        .replace('#include <map_fragment>', '{ ' + DN + ` if (dn < vKeep.x || dn >= vKeep.y) discard;
+          bool second = fract(dn * 7.0) < vMix.x; pUv = second ? vPic.zw : vPic.xy; pFlip = second ? vMix.z : vMix.y;
+          vec2 px = vec2(textureSize(map, 0)); pLod = 0.5 * log2(max(length(dFdx(vPic.xy) * px) * length(dFdy(vPic.xy) * px), 1e-6)); // (the mip level is worked out once: neighbours can be reading different pictures)
+          vec4 it = textureLod(map, pUv, max(pLod - 0.5, 0.0)); diffuseColor.rgb *= it.rgb * it.rgb; diffuseColor.a *= it.a; }`)
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  { vec3 nn = textureLod(impNormal, pUv, max(pLod, 0.0)).xyz * 2.0 - 1.0; nn.x *= pFlip; normal = normalize((viewMatrix * vec4(vImpR * nn.x + vec3(0.0, nn.y, 0.0) + vImpF * nn.z, 0.0)).xyz); }')
+        .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * uFill;\n#include <opaque_fragment>');
+    };
+    m.customProgramCacheKey = () => 'tree-impv';
+    m.name = 'impostor';
+    return m;
+  }
+
   // ---- prototypes: NV shapes per species, near and mid detail, leaves and wood separate ----
   const protos = [];
   let imp = null;
@@ -403,6 +444,11 @@ export function createFoliage(world, colorAt, renderer) {
     const sc = new THREE.Scene(), leaf = new THREE.Mesh(MT ? flat[0].geo[0] : flat[0].leaf[0], mL[0]), bark = new THREE.Mesh(MT ? new THREE.BufferGeometry() : flat[0].bark[0], mB[0]);
     bark.visible = !MT;
     leaf.frustumCulled = false; bark.frustumCulled = false; sc.add(leaf, bark);
+    if (MT) for (const P of flat) { // (the half width that holds the tree from every side it is pictured from)
+      const a = P.geo[0].attributes.position.array; let w = 0;
+      for (let k = 0; k < IV; k++) { const c = Math.cos(k * Math.PI / IV), sn = Math.sin(k * Math.PI / IV); for (let i = 0; i < a.length; i += 3) w = Math.max(w, Math.abs(a[i] * c - a[i + 2] * sn)); }
+      P.iw = w + 0.1;
+    }
     const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
     cam.position.set(0, 0, 100);
     const prevRT = renderer.getRenderTarget(), prevCol = new THREE.Color(), prevA = renderer.getClearAlpha(), prevAuto = renderer.autoClear, prevTM = renderer.toneMapping;
@@ -411,17 +457,59 @@ export function createFoliage(world, colorAt, renderer) {
     for (let pass = 0; pass < 2; pass++) {
       const rt = pass ? imp.normal : imp.albedo;
       if (pass) renderer.setClearColor(new THREE.Color(0.5, 0.8, 0.8), 0); else renderer.setClearColor(new THREE.Color(0.3, 0.36, 0.25), 0);
-      for (let p = 0; p < flat.length; p++) {
-        const P = flat[p], c = p % IC, r = Math.floor(p / IC);
+      for (let q = 0; q < flat.length * IV; q++) {
+        const P = flat[Math.floor(q / IV)], c = q % IC, r = Math.floor(q / IC);
+        leaf.rotation.y = -(q % IV) * Math.PI / IV;
         if (MT) { leaf.geometry = P.geo[0]; leaf.material = mL[pass]; } else { leaf.geometry = P.leaf[0]; bark.geometry = P.bark[0]; leaf.material = mL[pass]; bark.material = mB[pass]; }
-        cam.left = -P.hw; cam.right = P.hw; cam.bottom = P.y0; cam.top = P.y1; cam.updateProjectionMatrix();
+        cam.left = -(P.iw || P.hw); cam.right = P.iw || P.hw; cam.bottom = P.y0; cam.top = P.y1; cam.updateProjectionMatrix();
         rt.viewport.set(c * IMP_TILE, r * IMP_TILE, IMP_TILE, IMP_TILE); rt.scissor.set(c * IMP_TILE, r * IMP_TILE, IMP_TILE, IMP_TILE);
         renderer.setRenderTarget(rt);
         renderer.render(sc, cam);
       }
     }
+    if (MT) outlines();
     renderer.setRenderTarget(prevRT); renderer.setClearColor(prevCol, prevA); renderer.autoClear = prevAuto; renderer.toneMapping = prevTM;
     for (const m of [...mL, ...mB]) m.dispose();
+  }
+  // (step 122) the outline of each prototype: IS strips stacked on each other, the same on both sides of the trunk, that hold everything
+  // its pictures show with the least empty air. P.out = IS + 1 points [half width, height], both as fractions of the picture
+  const ON = 16; // (heights and widths are tried in sixteenths of the picture)
+  function outlines() {
+    const px = new Uint8Array(IMP_TILE * IMP_TILE * 4), half = IMP_TILE / 2, MARGIN = 2.5; // (pixels kept round the tree for the smaller mip levels)
+    for (let p = 0; p < flat.length; p++) {
+      const need = new Float32Array(IMP_TILE); // per row of pixels: how far from the middle there is tree
+      for (let k = 0; k < IV; k++) {
+        const q = p * IV + k;
+        renderer.readRenderTargetPixels(imp.albedo, (q % IC) * IMP_TILE, Math.floor(q / IC) * IMP_TILE, IMP_TILE, IMP_TILE, px);
+        for (let y = 0; y < IMP_TILE; y++) for (let x = 0; x < IMP_TILE; x++) if (px[(y * IMP_TILE + x) * 4 + 3] > 80) {
+          const w = Math.min(1, (Math.abs(x + 0.5 - half) + 0.5 + MARGIN) / half);
+          for (let j = Math.max(0, y - 2); j <= Math.min(IMP_TILE - 1, y + 2); j++) if (w > need[j]) need[j] = w;
+        }
+      }
+      let lo = 0, hi = IMP_TILE; while (lo < hi && !need[lo]) lo++; while (hi > lo && !need[hi - 1]) hi--;
+      flat[p].out = fitStrips(need, lo, hi);
+    }
+  }
+  // the least area with IS strips: best[height][width] after s strips, tried from every lower height and width (a small table, once a tree)
+  function fitStrips(need, lo, hi) {
+    const Y = (i) => lo + (hi - lo) * i / ON, fits = (i0, w0, i1, w1) => {
+      const a = Y(i0), b = Y(i1);
+      for (let y = Math.floor(a); y < b; y++) { const u = Math.max(0, (y - a) / (b - a)), v = Math.min(1, (y + 1 - a) / (b - a)); if (Math.min(w0 + (w1 - w0) * u, w0 + (w1 - w0) * v) < need[y] * ON - 1e-3) return false; }
+      return true;
+    };
+    let best = [new Float64Array(ON + 1)]; const from = []; // (strip 0 starts at the bottom, at any width)
+    for (let s = 1; s <= IS; s++) {
+      const B = [], F = [];
+      for (let i = 0; i <= ON; i++) { B.push(new Float64Array(ON + 1).fill(1e9)); F.push(new Int32Array(ON + 1)); }
+      for (let i0 = 0; i0 < ON; i0++) { if (!best[i0]) continue; for (let i1 = i0 + 1; i1 <= ON; i1++) { if (s === IS && i1 < ON) continue; for (let w0 = 0; w0 <= ON; w0++) { if (best[i0][w0] >= 1e9) continue; for (let w1 = 0; w1 <= ON; w1++) {
+        const A = best[i0][w0] + (i1 - i0) * (w0 + w1); if (A < B[i1][w1] && fits(i0, w0, i1, w1)) { B[i1][w1] = A; F[i1][w1] = i0 * 32 + w0; }
+      } } } }
+      best = B; from.push(F);
+    }
+    let i = ON, w = 0; for (let k = 1; k <= ON; k++) if (best[ON][k] < best[ON][w]) w = k;
+    const out = [[w / ON, Y(i) / IMP_TILE]];
+    for (let s = IS - 1; s >= 0; s--) { const f = from[s][i][w]; i = f >> 5; w = f & 31; out.unshift([w / ON, Y(i) / IMP_TILE]); }
+    return out;
   }
   // every tree gets its prototype, size and colour from its own position, so the instanced tree and its billboard always agree
   const treeBase = (cx, cz, kind) => Math.floor(hash2(cx, cz, 101 + kind) * NV) % NV; // (cx, cz: the near cell)
@@ -481,6 +569,7 @@ export function createFoliage(world, colorAt, renderer) {
   function makeBlock(bx, bz) {
     const x0 = bx * IB, z0 = bz * IB, list = treesIn(x0, z0, IB).filter((t) => !t.broken), n = list.length, R = { bx, bz, x: x0 + IB / 2, z: z0 + IB / 2, mesh: null }; // (step 38: a broken tree has no billboard)
     if (!n) return R;
+    if (MT) return makeBlockMT(R, list);
     const pos = new Float32Array(n * 12), off = new Float32Array(n * 12), uv = new Float32Array(n * 8), col = new Float32Array(n * 12), nrm = new Float32Array(n * 12), idx = new Uint16Array(n * 6);
     let ymin = 1e9, ymax = -1e9;
     for (let i = 0; i < n; i++) {
@@ -507,6 +596,42 @@ export function createFoliage(world, colorAt, renderer) {
     R.mesh.layers.enable(MIRROR_LAYER); // (the rear-view mirror shows every tree as its billboard)
     treeGroup.add(R.mesh);
     return R;
+  }
+  // (step 122) the same block of model trees: strips round the outline, and the tree's turn, so that the shader can pick the picture
+  function makeBlockMT(R, list) {
+    const n = list.length, nv = (IS + 1) * 2, V = n * nv;
+    const pos = new Float32Array(V * 3), off = new Float32Array(V * 4), uv = new Float32Array(V * 2), col = new Float32Array(V * 3), nrm = new Int8Array(V * 3), idx = V > 65535 ? new Uint32Array(n * IS * 6) : new Uint16Array(n * IS * 6);
+    let ymin = 1e9, ymax = -1e9, v = 0, w = 0;
+    for (const t of list) {
+      const o = treeLook(t, look), y = t.y - 0.2, P = flat[o.p], h = P.y1 - P.y0;
+      for (let s = 0; s <= IS; s++) for (const side of [-1, 1]) {
+        const [hw, hy] = P.out[s];
+        pos[v * 3] = t.x; pos[v * 3 + 1] = y; pos[v * 3 + 2] = t.z; nrm[v * 3 + 1] = 127;
+        off[v * 4] = side * hw * P.iw * o.sx; off[v * 4 + 1] = (P.y0 + hy * h) * o.s; off[v * 4 + 2] = t.rot; off[v * 4 + 3] = o.p * IV;
+        uv[v * 2] = 0.5 + side * hw / 2; uv[v * 2 + 1] = hy;
+        col[v * 3] = o.r; col[v * 3 + 1] = o.g; col[v * 3 + 2] = o.g;
+        if (s < IS && side < 0) { idx[w++] = v; idx[w++] = v + 1; idx[w++] = v + 3; idx[w++] = v; idx[w++] = v + 3; idx[w++] = v + 2; }
+        v++;
+      }
+      if (y < ymin) ymin = y; if (y + P.y1 * o.s > ymax) ymax = y + P.y1 * o.s;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true)); g.setAttribute('aOff', new THREE.BufferAttribute(off, 4));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(R.x, (ymin + ymax) / 2, R.z), Math.hypot(IB * 0.71 + 12, (ymax - ymin) / 2));
+    R.mesh = new THREE.Mesh(g, treeMats.imp);
+    R.mesh.layers.enable(MIRROR_LAYER);
+    treeGroup.add(R.mesh);
+    return R;
+  }
+  // the pictures for this preset: T.imp = [pictures of the half circle, pixels a picture, strips] (scene.js TREES)
+  function bakeViews(T) {
+    if (imp) { imp.albedo.dispose(); imp.normal.dispose(); treeMats.imp.dispose(); }
+    for (const R of [...blocks.values()]) dropBlock(R);
+    bScanX = 1e9;
+    impT = T.imp; [IV, IMP_TILE, IS] = impT;
+    IC = IV * Math.max(1, Math.floor(4096 / IMP_TILE / IV)); IR = Math.ceil(flat.length * IV / IC);
+    bakeImpostors(); treeMats.imp = impMatViews();
   }
   function dropBlock(R) { if (R.mesh) { treeGroup.remove(R.mesh); R.mesh.geometry.dispose(); } blocks.delete(pKey(R.bx, R.bz)); }
 
@@ -691,6 +816,7 @@ export function createFoliage(world, colorAt, renderer) {
     windU.value = time;
     if (falling.length) stepFalls(time);
     if (!mtReady) return 0; // (model trees: until their texture is in and the billboards are baked)
+    if (MT && T.imp !== impT) bakeViews(T);
     if (MT && T.lod0M) T = { ...T, lod0: T.lod0M };
     lodU.value.set(T.lod0, T.lod0 + FADE); edgeU.value.set(T.dist - 70, T.dist - 6);
     { const L = Math.min(T.lodM || 24, T.lod0 - 12); if (L !== lod2U.value.x) { lod2U.value.set(L, L + 6); nScanX = 1e9; } }
@@ -733,9 +859,9 @@ export function createFoliage(world, colorAt, renderer) {
   }
   function clearTreesNew() { for (const C of [...tCells.values()]) dropCell(C); for (const R of [...blocks.values()]) dropBlock(R); nQueue = []; bQueue = []; nScanX = 1e9; bScanX = 1e9; }
   if (FLAGS.trees && renderer && MT) {
-    flat = MT.protos; IC = 8; IR = Math.ceil(flat.length / IC); IMP_TILE = 192;
+    flat = MT.protos;
     treeMats.mt0 = modelMat(0); treeMats.mt1 = modelMat(1); mtDepth = modelMat(0, true);
-    MT.ready.then(() => { bakeImpostors(); treeMats.imp = impMat(); mtReady = true; });
+    MT.ready.then(() => { mtReady = true; }); // (updateTreesNew bakes the billboards: how many pictures is up to the preset)
   } else if (FLAGS.trees && renderer) { buildProtos(); bakeImpostors(); treeMats.leaf = instMat(true); treeMats.bark = instMat(false); treeMats.imp = impMat(); }
 
   // ---------------- roadside: bushes, rocks, delineator posts ----------------
@@ -1021,6 +1147,6 @@ export function createFoliage(world, colorAt, renderer) {
   // wetness darkening and quality changes have to reach the new tree materials too
   function setTint(lm, bk) { for (const k of ['leaf', 'mt0', 'mt1', 'imp']) if (treeMats[k]) treeMats[k].color.setScalar(lm); if (treeMats.bark) treeMats.bark.color.setScalar(bk); }
   function refreshMats() { for (const k in treeMats) if (treeMats[k]) treeMats[k].needsUpdate = true; rockMat.needsUpdate = true; }
-  return { lodU, treeGroup, treeModelOf: (t) => (MT ? MT.protos[treeLook(t, {}).p].name : null), updateTrees: updateTreesNew, clearTrees: clearTreesNew, setTint, refreshMats, get treeCells() { return tCells.size + blocks.size; },
+  return { lodU, treeGroup, impInfo: () => ({ imp, IV, IS, IC, IR, IMP_TILE, flat }), treeModelOf: (t) => (MT ? MT.protos[treeLook(t, {}).p].name : null), updateTrees: updateTreesNew, clearTrees: clearTreesNew, setTint, refreshMats, get treeCells() { return tCells.size + blocks.size; },
     leafMat, barkMat, grassMat, buildTrees, buildRoadside, grassGroup, updateGrass, setDensity(d) { if (d !== density) { density = d; for (const [, c] of cells) { if (c.mesh) { grassGroup.remove(c.mesh); c.mesh.geometry.dispose(); } } cells.clear(); } }, setCastShadow(on) { /* trees only */ } };
 }

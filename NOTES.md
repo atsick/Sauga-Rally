@@ -996,7 +996,24 @@ Ats wants a WRC-style rally game on the same base: timed stages on REAL routes h
 - ROAD SURFACE by colour on the photo (surf.py): agrees with the map except short pieces it cannot settle (earth roads, pale old asphalt). Lennuvälja tee (Tartu SS1 3.2-3.9 km) was gravel on the photo of April 2024, paved in the map of May 2026: kept as asphalt.
 - NOT checked: driving by hand, his Mac, night / rain / snow pictures of the new water and yards; the other houses (about 5,800, mostly sheds and houses away from the road) still have a made-up colour: no clear photo.
 
-## NEXT: his playtest of 121 (the Uru start first); the open world has the same dark roof slopes: fix there too if he wants; then as listed under step 120.
+## Rally step 122 DONE (25 Dec): FAR TREES CUT TO THEIR OUTLINE, AND SEEN FROM THE RIGHT SIDE - src/foliage.js, src/scene.js (TREES.imp), NEW tools/impfill.mjs, tools/impmatch.mjs, test/treestat.mjs
+
+- HIS ASK: the trick from a YouTube short on GTA 6's far trees (youtube.com/shorts/aG7pv5rwcMI), researched first, better on Low and High.
+- WHAT WAS WRONG: every far tree was one rectangle, 70-75 % of it air that the graphics chip still tests pixel by pixel, and it showed the same side of the tree from everywhere, so a tree changed shape where the 3D model handed over.
+- NOW (rally tree models only; the open world keeps its rectangles):
+  1. OUTLINE: `outlines` / `fitStrips` read the baked pictures and fit 2 (Low) or 3 stacked strips round the tree with the least area. SS1 Low draws 61 % of the old pixels, Tartu SS3 78 %, High SS1 59 %. A 4th strip gains 1-2 %.
+  2. SIDES: pictures round the half circle (the other half is their mirror image): Low 2, Medium 4, High 6, Ultra 8 = 4 / 8 / 12 / 16 directions. The shader takes the one for the camera's side and the tree's own turn (t.rot) and dissolves into the next; one read per texture, not two or three.
+  3. Edge cut 0.33 -> 0.45: the billboards were fuller than the models.
+- WHY NOT THE FULL 64 VIEWS (octahedral impostor): those are for helicopters; the rally camera is at eye height. Sources: humus.name ID=266 (particle trimming), arycama's impostor notes, the three.js forum's octahedral forest, cinevva part 19 (dropped the views from above for a ring), dtf.ru 5439763 (GTA 6's shader).
+- MEASURED, billboards against the 3D models they replace, SS1 3000 m, beyond 60 m (tools/impmatch.mjs, mean difference / clearly wrong pixels): Low 5.47 / 2.99 % -> 4.97 / 2.46 %; High 7.04 / 3.25 % -> 5.77 / 2.26 %. Other spots before the edge cut changed: 0-5 % better.
+- MEASURED (perf4 Low, Ridge, calls / triangles, step 121 -> 122): Uru SS1 95 / 213,527 -> 95 / 223,611, SS4 122 / 219,514 -> 122 / 226,073, SS6 101 / 257,605 -> 101 / 268,101, Tartu SS3 123 / 175,997 -> 123 / 179,533, SS6 140 / 288,594 -> 140 / 291,359. So 0 draw calls, +1 to +5 % triangles, texture +7.5 MB in the tool (it counts the colour sheet only; with the normals about +15 MB on Low, +70 MB on High), in exchange for the pixels. Open world identical.
+- Changing the preset bakes the pictures again (a moment). The outline fit is ~0.15 s once at load.
+- Checked: tests 150/150; presets high / low / ultra / medium / low in turn; a snapped tree; pictures of SS1, SS4 (rain), Tartu SS3.
+- NOT CHECKED: real fps on his Mac (no graphics chip here: the pixels are counted, not timed); load time there; the look of the dissolve in motion; Safari; night.
+
+## NEXT: his playtest of 121 and 122 (fps in SS1's forest on Low, before / after; does a far tree still change as he nears it?). If High has room to spare: 256-pixel pictures, or the models drawn further out. Then as under the older NEXT lines.
+
+## (older) NEXT: his playtest of 121 (the Uru start first); the open world has the same dark roof slopes: fix there too if he wants; then as listed under step 120.
 
 ## (older) NEXT: his answers on SS1's asphalt (and SS3 / SS4 / the cobbles), his playtest of 102-117 and 120 (the corners!). If he allows fotoladu.maaruum.ee: wall colours by the road. Then as before: 105 rival pace from reference times (needs his Results > Stage times), 106 hay-bale chicanes (his OK), 107 pace-note timing, 112 rally school at Raadi, 114 winter, 118 gamepad and keys (small car.js hook, his OK), 119 Estonian menus.
 

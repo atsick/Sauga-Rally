@@ -33,11 +33,12 @@ export const QUALITY = {
 // distant tree costs two triangles; the vertex load is still a quarter to a third lower than before on every preset.
 // lodM, lod0M (step 34, rally tree models only): where the full model hands over to its lighter copy (a fifth of the leaf cards),
 // and where that one dissolves into the billboard (a little nearer than for the old trees: a model tree has more triangles).
+// imp (step 122, tree models only): [pictures of each tree round the half circle, pixels a picture, strips in the billboard's outline].
 const TREES = {
-  low: { lod0: 64, dist: 300, lodM: 16, lod0M: 52 },
-  medium: { lod0: 100, dist: 520, lodM: 30, lod0M: 86 },
-  high: { lod0: 128, dist: 800, lodM: 48, lod0M: 116 },
-  ultra: { lod0: 230, dist: 1300, lodM: 90, lod0M: 210 },
+  low: { lod0: 64, dist: 300, lodM: 16, lod0M: 52, imp: [2, 192, 2] },
+  medium: { lod0: 100, dist: 520, lodM: 30, lod0M: 86, imp: [4, 192, 3] },
+  high: { lod0: 128, dist: 800, lodM: 48, lod0M: 116, imp: [6, 192, 3] },
+  ultra: { lod0: 230, dist: 1300, lodM: 90, lod0M: 210, imp: [8, 192, 3] },
 };
 
 const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -1021,7 +1022,7 @@ export function createScene(world, renderer) {
     sun.shadow.mapSize.set(Q.shadowSize, Q.shadowSize);
     { const r = Q.shadowRange || 55; const c = sun.shadow.camera; c.left = -r; c.right = r; c.top = r; c.bottom = -r; c.updateProjectionMatrix(); }
     foliage.setDensity(Q.grassDensity || 1);
-    { const t = TREES[name]; TQ = { lod0: t.lod0, dist: t.dist, lodM: t.lodM, lod0M: t.lod0M, shadows: Q.treeShadows }; }
+    { const t = TREES[name]; TQ = { lod0: t.lod0, dist: t.dist, lodM: t.lodM, lod0M: t.lod0M, imp: t.imp, shadows: Q.treeShadows }; }
     foliage.refreshMats();
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     camera.far = Q.drawDist * 1.25;

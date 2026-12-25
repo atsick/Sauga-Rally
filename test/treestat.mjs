@@ -21,7 +21,7 @@ for (const s of list.split(',').map(Number)) {
         out.meshes++; out.nearTris += t * o.count; out.near += o.material.name === 'bark' ? 0 : o.count;
         if (o.userData.j !== undefined) { const L = out.lod[o.userData.j]; L[0]++; L[1] += o.count; L[2] += t * o.count; }
       }
-      if (o.isMesh && o.material && o.material.name === 'impostor' && o.visible) out.impTrees += o.geometry.index.count / 6;
+      if (o.isMesh && o.material && o.material.name === 'impostor' && o.visible) out.impTrees += o.geometry.index.count / 6 / (window.__game.sc.foliage.impInfo ? window.__game.sc.foliage.impInfo().IS : 1);
     });
     return out;
   })));
